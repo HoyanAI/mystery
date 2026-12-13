@@ -26,8 +26,8 @@
           {{ initial }}
         </div>
         <div class="meta">
-          <div class="name">{{ authStore.userInfo.user?.nickName || authStore.userInfo.user?.userName || '用户' }}</div>
-          <div class="role">{{ (authStore.userInfo.roles || []).join(' / ') || '用户' }}</div>
+          <div class="name">{{ authStore.userInfo.nickName || '访问员' }}</div>
+          <div class="role">访问员</div>
         </div>
         <span class="account-caret">▾</span>
       </div>
@@ -46,25 +46,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { useTenantStore } from '@/stores/tenant'
 import defaultLogo from '@/assets/logo2.svg'
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
-const tenantStore = useTenantStore()
 const menuOpen = ref(false)
 
-const brand = computed(() => tenantStore.brand)
-const brandName = computed(() => '神秘访客管理系统')
-const displayLogoUrl = computed(() => brand.value?.logoUrl?.trim() || defaultLogo)
-
-onMounted(() => {
-  tenantStore.loadBrand()
-})
+const brandName = '神秘访客'
+const displayLogoUrl = defaultLogo
 
 const navItems = [
   { to: '/', label: '首页', icon: 'wap-home-o' },
@@ -77,7 +70,7 @@ function isActive(to: string) {
 }
 
 const initial = computed(() => {
-  const name = authStore.userInfo?.user?.nickName || authStore.userInfo?.user?.userName || 'U'
+  const name = authStore.userInfo?.nickName || 'U'
   return String(name).slice(0, 1).toUpperCase()
 })
 const avatarStyle = computed(() => ({}))

@@ -1,5 +1,7 @@
 package org.dromara.web.listener;
 
+import org.dromara.common.core.enums.UserType;
+import org.dromara.gs.visitor.service.IGsVisitorAuthService;
 import cn.dev33.satoken.listener.SaTokenListener;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.stp.parameter.SaLoginParameter;
@@ -36,6 +38,7 @@ import java.time.Duration;
 public class UserActionListener implements SaTokenListener {
 
     private final SysLoginService loginService;
+    private final IGsVisitorAuthService visitorAuthService;
 
     /**
      * 每次登录时触发
@@ -72,8 +75,13 @@ public class UserActionListener implements SaTokenListener {
         logininforEvent.setMessage(MessageUtils.message("user.login.success"));
         logininforEvent.setRequest(ServletUtils.getRequest());
         SpringUtils.context().publishEvent(logininforEvent);
-        // 更新登录信息
-        loginService.recordLoginInfo((Long) loginParameter.getExtra(LoginHelper.USER_KEY), ip);
+        // 更新登录信息。访问员记在 gs_visitor：按编号去更新 sys_user 会改到编号相同的后台用户（06 方案 C5）
+        Long userId = (Long) loginParameter.getExtra(LoginHelper.USER_KEY);
+        if (String.valueOf(loginId).startsWith(UserType.VISITOR.getUserType() + ":")) {
+            visitorAuthService.recordLogin(userId, ip);
+        } else {
+            loginService.recordLoginInfo(userId, ip);
+        }
         log.info("user doLogin, userId:{}, token:***{}", loginId, StringUtils.right(tokenValue, 8));
     }
 

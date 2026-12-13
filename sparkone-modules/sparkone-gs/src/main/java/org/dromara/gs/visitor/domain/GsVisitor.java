@@ -1,0 +1,56 @@
+package org.dromara.gs.visitor.domain;
+
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableLogic;
+import com.baomidou.mybatisplus.annotation.TableName;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+import org.dromara.common.mybatis.core.domain.BaseEntity;
+
+import java.util.Date;
+
+/**
+ * 访问员。平台级实体，不属于任何租户，表在 tenant.excludes 里（02 实体与闭环梳理第 4 节）。
+ *
+ * @author jin
+ */
+@Data
+@EqualsAndHashCode(callSuper = true)
+@TableName("gs_visitor")
+public class GsVisitor extends BaseEntity {
+
+    /** 访问员编号 */
+    @TableId
+    private Long visitorId;
+
+    /** 手机号，登录账号，平台内唯一 */
+    private String mobile;
+
+    /** 邮箱，接收邀请和提醒 */
+    private String email;
+
+    /** 密码（BCrypt） */
+    private String password;
+
+    /** 昵称 */
+    private String nickName;
+
+    /** 认证状态，见 GsVisitorConstants */
+    private String authStatus;
+
+    /** 账号状态：0 正常，1 停用 */
+    private String status;
+
+    /** 最后登录 IP */
+    private String loginIp;
+
+    /** 最后登录时间 */
+    private Date loginDate;
+
+    /** 删除标志：0 存在，1 删除 */
+    @TableLogic
+    private String delFlag;
+
+    /** 备注 */
+    private String remark;
+}

@@ -170,6 +170,8 @@ tenant:
     - sys_user_role
     - sys_client
     - sys_oss_config
+    # 神访平台级表（不属于任何租户）
+    - gs_visitor
 
 # MyBatisPlus配置
 # https://baomidou.com/config/
@@ -177,11 +179,11 @@ mybatis-plus:
   # 自定义配置 是否全局开启逻辑删除 关闭后 所有逻辑删除功能将失效
   enableLogicDelete: true
   # 精确指定 mapper 包路径，避免全包扫描（优化启动速度）
-  mapperPackage: org.dromara.system.mapper
+  mapperPackage: org.dromara.system.mapper,org.dromara.gs.**.mapper
   # 对应的 XML 文件位置
   mapperLocations: classpath*:mapper/**/*Mapper.xml
   # 精确指定实体包路径，避免全包扫描（优化启动速度）
-  typeAliasesPackage: org.dromara.system.domain
+  typeAliasesPackage: org.dromara.system.domain,org.dromara.gs.**.domain
   global-config:
     dbConfig:
       # 主键类型
@@ -245,6 +247,8 @@ springdoc:
       packages-to-scan: org.dromara.web
     - group: 2.系统模块
       packages-to-scan: org.dromara.system
+    - group: 3.神访模块
+      packages-to-scan: org.dromara.gs
 
 # 防止XSS攻击
 xss:
@@ -287,3 +291,13 @@ management:
 sse:
   enabled: false
   path: /resource/sse
+
+# 神访业务配置
+gs:
+  visitor:
+    sms:
+      # 是否用 sms4j 真实发送访问员短信验证码。关闭且未配置 mock-code 时拒绝发送
+      enabled: ${GS_VISITOR_SMS_ENABLED:false}
+      # sms4j 配置名与模板编号
+      config-name: ${GS_VISITOR_SMS_CONFIG:config1}
+      template-id: ${GS_VISITOR_SMS_TEMPLATE:}

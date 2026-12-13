@@ -1,8 +1,8 @@
 <template>
   <div class="home-page">
     <SurfaceCard tier="lowest" class="placeholder-card">
-      <SectionHeader title="首页" subtitle="神秘访客管理系统" />
-      <van-empty description="功能建设中" />
+      <SectionHeader title="首页" subtitle="神秘访客" />
+      <van-empty description="我的任务将在这里显示" />
     </SurfaceCard>
   </div>
 </template>

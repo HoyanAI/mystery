@@ -4,7 +4,6 @@ import { useAuthStore } from '@/stores/auth'
 import router from '@/router'
 import { encryptBase64, encryptWithAes, generateAesKey, decryptWithAes, decryptBase64 } from '@/utils/crypto'
 import { encrypt, decrypt } from '@/utils/jsencrypt'
-import { resolveTenantCode } from '@/utils/tenant'
 
 const encryptHeader = 'encrypt-key'
 const CLIENT_ID = import.meta.env.VITE_APP_CLIENT_ID as string
@@ -25,14 +24,6 @@ request.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   }
   if (authStore.token && !isToken) {
     config.headers['Authorization'] = `Bearer ${authStore.token}`
-  }
-
-  // localhost 没有子域名可供 Vite 代理解析租户，开发时允许使用控制台写入的
-  // tenantCodeOverride（例如 root）作为请求头。生产环境仍由域名/Nginx 统一注入。
-  const isLocalDev = import.meta.env.DEV && ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)
-  if (isLocalDev && !config.headers['X-Tenant-Code']) {
-    const tenantCode = resolveTenantCode()
-    if (tenantCode) config.headers['X-Tenant-Code'] = tenantCode
   }
 
   if (ENCRYPT_ENABLED && isEncrypt && (config.method === 'post' || config.method === 'put')) {

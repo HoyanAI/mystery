@@ -25,12 +25,27 @@ def check(name, ok, detail=""):
     print(("通过 " if ok else "失败 ") + name + ("" if ok else f"  ->  {detail}"))
 
 
+def parse(text):
+    try:
+        return json.loads(text)
+    except ValueError:
+        return {}
+
+
 def data(text):
-    return json.loads(text).get("data")
+    return parse(text).get("data")
 
 
 def rows(text):
-    return json.loads(text).get("rows", [])
+    return parse(text).get("rows", [])
+
+
+def denied(status, text):
+    """被拒绝：HTTP 403，或者 HTTP 200 而业务码为 401/403（Sa-Token 的权限校验返回这种形式）"""
+    if status in (400, 403):
+        return True
+    # Sa-Token 防火墙拦下不规范的路径（含 ;、//、..）时返回纯文本“非法请求”
+    return status == 200 and (ub.body_code(text) in (401, 403) or text.startswith("非法请求"))
 
 
 def user_names(token, headers=None):
@@ -122,7 +137,121 @@ def b1():
           f"HTTP {status} {names}")
 
 
-BATCHES = {"b1": b1}
+# ---------------------------------------------------------------- B2
+
+VISITOR_CLIENT = "9f3c2a7e5b1d4c8e8a6f0b2d4e6c8a10"
+QA_VISITOR_MOBILE = "13900000001"
+MOCK_SMS = "123456"
+
+
+def vcall(method, path, token=None, body=None, client=VISITOR_CLIENT):
+    return ub.call(method, path, token, body, headers={"clientid": client})
+
+
+def visitor_login(grant, mobile, secret, client=VISITOR_CLIENT):
+    body = {"clientId": client, "grantType": grant, "mobile": mobile}
+    body["password" if grant == "visitor_password" else "smsCode"] = secret
+    status, t = vcall("POST", "/auth/login", body=body, client=client)
+    d = json.loads(t)
+    return (d.get("data") or {}).get("access_token"), d
+
+
+def ensure_visitor(mobile):
+    # 已能登录就不再注册：发送验证码同一手机号 60 秒只能一次，留给后面的短信登录检查
+    token, _ = visitor_login("visitor_password", mobile, QA_PASSWORD)
+    if token:
+        vcall("POST", "/auth/logout", token)
+        return
+    status, t = vcall("POST", "/gs/m/auth/sms-code", body={"mobile": mobile, "scene": "register"})
+    if ub.body_code(t) != 200:
+        # 60 秒内重复发送会被限流；账号已存在时可以忽略
+        return
+    vcall("POST", "/gs/m/auth/register", body={"mobile": mobile, "smsCode": MOCK_SMS, "password": QA_PASSWORD,
+                                               "email": "qa-visitor@example.com", "nickName": "QA访问员"})
+
+
+def b2():
+    """访问员登录与接口隔离：访问员只能用访问员端接口，后台用户不能用访问员端接口。"""
+    ensure_visitor(QA_VISITOR_MOBILE)
+
+    token, d = visitor_login("visitor_password", QA_VISITOR_MOBILE, QA_PASSWORD)
+    check("B2-1 访问员密码登录成功", bool(token), str(d)[:200])
+    status, t = vcall("GET", "/gs/m/profile", token)
+    profile = data(t) or {}
+    check("B2-2 访问员取得本人信息，不含密码", profile.get("mobile") == QA_VISITOR_MOBILE and "password" not in profile
+          and profile.get("authStatus") == "registered", f"HTTP {status} {t[:200]}")
+
+    status, t = vcall("GET", "/system/user/list?pageNum=1&pageSize=10", token)
+    check("B2-3 访问员调后台接口被拒绝", denied(status, t) and not rows(t), f"HTTP {status} {t[:120]}")
+    status, t = vcall("GET", "/system/user/getInfo", token)
+    check("B2-3b 访问员调只需登录的后台接口也被拒绝（G1）", status == 403, f"HTTP {status} {t[:120]}")
+    admin = ub.admin_token()
+    status, t = ub.call("GET", "/gs/m/profile", admin)
+    check("B2-4 后台用户调访问员端接口被拒绝（403）", status == 403, f"HTTP {status} {t[:120]}")
+    status, t = ub.call("GET", "/gs/m/profile", token)
+    check("B2-5 访问员令牌配后台客户端标识被拒绝", status == 401 or ub.body_code(t) == 401, f"HTTP {status} {t[:120]}")
+
+    _, d = visitor_login("visitor_password", QA_VISITOR_MOBILE, QA_PASSWORD, client=ub.CLIENT_ID)
+    check("B2-6 后台客户端不能用访问员登录方式", d.get("code") != 200, str(d)[:160])
+    status, t = vcall("POST", "/auth/login", body={"clientId": VISITOR_CLIENT, "grantType": "password",
+                                                   "tenantId": "000000", "username": "admin", "password": "admin123"})
+    check("B2-7 访问员客户端不能用后台密码登录（授权类型精确匹配）", ub.body_code(t) != 200, t[:160])
+
+    _, d = visitor_login("visitor_password", QA_VISITOR_MOBILE, "wrong-password")
+    check("B2-8 密码错误登录失败", d.get("code") != 200, str(d)[:160])
+    _, d = visitor_login("visitor_sms", QA_VISITOR_MOBILE, "000000")
+    check("B2-9 短信验证码错误登录失败", d.get("code") != 200, str(d)[:160])
+
+    status, t = vcall("POST", "/gs/m/auth/register", body={"mobile": QA_VISITOR_MOBILE, "smsCode": MOCK_SMS,
+                                                          "password": QA_PASSWORD, "email": "x@example.com"})
+    check("B2-10 已注册的手机号不能再注册", ub.body_code(t) != 200, t[:160])
+    status, t = vcall("POST", "/gs/m/auth/register", body={"mobile": "123", "smsCode": "1", "password": "1",
+                                                          "email": "bad"})
+    check("B2-11 注册参数校验", ub.body_code(t) != 200, t[:160])
+
+    status, t = vcall("POST", "/auth/logout", token)
+    status2, t2 = vcall("GET", "/gs/m/profile", token)
+    check("B2-12 退出后令牌失效", ub.body_code(t) == 200 and (status2 == 401 or ub.body_code(t2) == 401),
+          f"logout {t[:80]} / profile HTTP {status2} {t2[:80]}")
+
+    token3, _ = visitor_login("visitor_password", QA_VISITOR_MOBILE, QA_PASSWORD)
+    status, t = vcall("DELETE", "/auth/unlock/1", token3)
+    check("B2-15 访问员不能调后台的认证接口（解锁、绑定等）", status == 403, f"HTTP {status} {t[:120]}")
+    status, t = vcall("GET", "/gs/m/../system/user/list?pageNum=1&pageSize=10", token3)
+    check("B2-16 访问员用 .. 路径绕不到后台接口", denied(status, t) and not rows(t),
+          f"HTTP {status} {t[:120]}")
+    vcall("POST", "/auth/logout", token3)
+    for variant in ["/gs;x/m/profile", "/gs//m/profile"]:
+        status, t = ub.call("GET", variant, admin)
+        check(f"B2-17 后台用户用变形路径 {variant} 访问访问员端被拒绝", denied(status, t) or status == 404,
+              f"HTTP {status} {t[:120]}")
+
+    import re
+    def norm(msg):
+        return re.sub(r"\d+", "N", msg or "")
+    _, wrong = visitor_login("visitor_password", QA_VISITOR_MOBILE, "wrong-password")
+    _, unknown = visitor_login("visitor_password", "13900000077", "wrong-password")
+    check("B2-18 未注册与密码错误的提示相同，不暴露手机号是否注册",
+          norm(wrong.get("msg")) == norm(unknown.get("msg")) and wrong.get("code") != 200, f"{wrong} / {unknown}")
+    token4, _ = visitor_login("visitor_password", QA_VISITOR_MOBILE, QA_PASSWORD)  # 清掉 QA 账号的失败计数
+    vcall("POST", "/auth/logout", token4)
+    last = {}
+    for _ in range(6):
+        _, last = visitor_login("visitor_password", "13900000088", "wrong-password")
+    check("B2-19 连续失败后锁定（未注册的手机号同样计数）", "锁定" in (last.get("msg") or ""), str(last)[:160])
+
+    # 短信登录放在最后：发送验证码同一手机号 60 秒只能一次
+    status, t = vcall("POST", "/gs/m/auth/sms-code", body={"mobile": QA_VISITOR_MOBILE, "scene": "login"})
+    if ub.body_code(t) == 200:
+        token2, d = visitor_login("visitor_sms", QA_VISITOR_MOBILE, MOCK_SMS)
+        check("B2-13 访问员短信登录成功", bool(token2), str(d)[:160])
+        _, d = visitor_login("visitor_sms", QA_VISITOR_MOBILE, MOCK_SMS)
+        check("B2-14 短信验证码只能用一次", d.get("code") != 200, str(d)[:160])
+    else:
+        check("B2-13 访问员短信登录（发送验证码被限流，60 秒后重跑）", False, t[:160])
+
+
+BATCHES = {"b1": b1, "b2": b2}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in list(BATCHES) + ["all"]:

@@ -2,91 +2,87 @@ import request from '@/utils/request'
 
 const CLIENT_ID = import.meta.env.VITE_APP_CLIENT_ID as string
 
-export interface LoginData {
-  username: string
+export type SmsScene = 'login' | 'register'
+
+export type AuthStatus = 'registered' | 'pending' | 'verified' | 'rejected'
+
+export interface RegisterData {
+  mobile: string
+  smsCode: string
   password: string
-  tenantId?: string
-  tenantCode?: string
-  code?: string
-  uuid?: string
+  email: string
+  nickName?: string
 }
 
-export function login(data: LoginData) {
+export interface LoginResult {
+  access_token: string
+  expire_in: number
+  client_id: string
+}
+
+export interface VisitorProfile {
+  visitorId: string
+  mobile: string
+  email: string
+  nickName: string
+  authStatus: AuthStatus
+  status: string
+}
+
+const loginHeaders = { isToken: false, isEncrypt: true, repeatSubmit: false }
+
+/** 发送短信验证码（免登录） */
+export function sendSmsCode(mobile: string, scene: SmsScene) {
   return request({
-    url: '/auth/login',
+    url: '/gs/m/auth/sms-code',
     method: 'post',
-    headers: {
-      isToken: false,
-      isEncrypt: true,
-      repeatSubmit: false
-    },
-    data: {
-      ...data,
-      clientId: CLIENT_ID,
-      grantType: 'password'
-    }
+    headers: { isToken: false, repeatSubmit: false },
+    data: { mobile, scene }
   })
 }
 
-export function logout() {
-  return request({ url: '/auth/logout', method: 'post' })
-}
-
-export function getUserInfo() {
-  return request({ url: '/system/user/getInfo', method: 'get' })
-}
-
-export function getTenantList() {
+/** 访问员注册（免登录） */
+export function register(data: RegisterData) {
   return request({
-    url: '/auth/tenant/list',
-    method: 'get',
-    headers: { isToken: false }
-  })
-}
-
-export function getCodeImg() {
-  return request({
-    url: '/auth/code',
-    method: 'get',
-    headers: { isToken: false },
-    timeout: 20000
-  })
-}
-
-/**
- * 企微 / 钉钉 / 飞书 H5 容器内免登：用 code 换 LoginVo
- * （企微走 OAuth2 重定向，回传 state；钉钉/飞书走 SDK，无 state）
- */
-export function ssoSilentLogin(data: { platform: string; code: string; state?: string }) {
-  return request({
-    url: '/auth/sso/silent-login',
+    url: '/gs/m/auth/register',
     method: 'post',
-    headers: { isToken: false },
+    headers: { isToken: false, isEncrypt: true, repeatSubmit: false },
     data
   })
 }
 
-/**
- * 企微 H5 网页授权(OAuth2)跳转链接：服务端用租户配置拼好 authorize URL，前端整页跳转
- */
-export function ssoAuthorizeUrl(params: { platform: string; redirect: string }) {
+/** 手机号 + 密码登录 */
+export function passwordLogin(mobile: string, password: string): Promise<{ data: LoginResult }> {
   return request({
-    url: '/auth/sso/authorize-url',
-    method: 'get',
-    headers: { isToken: false },
-    params
+    url: '/auth/login',
+    method: 'post',
+    headers: loginHeaders,
+    data: { clientId: CLIENT_ID, grantType: 'visitor_password', mobile, password }
   })
 }
 
-/**
- * 企微 wx.config / 飞书 h5sdk.config 注入所需的服务端签名
- * （钉钉 dd.runtime SDK 不需要，故无 dingtalk 分支）
- */
-export function ssoJsapiConfig(params: { platform: string; url: string }) {
+/** 手机号 + 短信验证码登录 */
+export function smsLogin(mobile: string, smsCode: string): Promise<{ data: LoginResult }> {
   return request({
-    url: '/auth/sso/jsapi-config',
-    method: 'get',
-    headers: { isToken: false },
-    params
+    url: '/auth/login',
+    method: 'post',
+    headers: loginHeaders,
+    data: { clientId: CLIENT_ID, grantType: 'visitor_sms', mobile, smsCode }
+  })
+}
+
+/** 当前访问员信息 */
+export function getProfile(): Promise<{ data: VisitorProfile }> {
+  return request({ url: '/gs/m/profile', method: 'get' })
+}
+
+/**
+ * 退出。显式传入令牌：调用方会先清掉本地登录态，避免退出请求返回 401 时再次触发退出而循环
+ */
+export function logout(accessToken: string) {
+  return request({
+    url: '/auth/logout',
+    method: 'post',
+    headers: { isToken: false, Authorization: `Bearer ${accessToken}` }
   })
 }

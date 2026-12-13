@@ -35,7 +35,7 @@ const open = ref(false)
 
 const title = computed(() => (route.meta.title as string) || '')
 const displayName = computed(
-  () => authStore.userInfo?.user?.nickName || authStore.userInfo?.user?.userName || '用户'
+  () => authStore.userInfo?.nickName || '访问员'
 )
 const initial = computed(() => String(displayName.value).slice(0, 1).toUpperCase())
 

@@ -297,6 +297,13 @@
                 <version>1.0.0</version>
             </dependency>
 
+            <!-- 神访业务模块 -->
+            <dependency>
+                <groupId>org.dromara</groupId>
+                <artifactId>sparkone-gs</artifactId>
+                <version>1.0.0</version>
+            </dependency>
+
         </dependencies>
     </dependencyManagement>
 

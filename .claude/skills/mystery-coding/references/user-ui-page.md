@@ -4,17 +4,17 @@
 
 目前只有登录、首页占位、个人中心三个页面。神访的访问员端在这里建。
 
-**注意：当前登录的是后台用户**（`/auth/login` 密码登录，再调 `/system/user/getInfo`，对应 `sys_user`）。访问员登录尚未建立，不要在现有登录上直接叠加访问员页面。
+`user-ui` 是**访问员端**：登录的是访问员（`/auth/login`，授权类型 `visitor_password`、`visitor_sms`，访问员客户端的 clientId 见 `.env.*`），不属于任何租户，不带 `X-Tenant-Code`，不显示租户品牌。访问员只能调 `/gs/m/**` 和 `/auth/**`，调其他接口返回 403。
 
 ## 参照文件
 
 | 内容 | 文件（都在 `user-ui/src/` 下） |
 |---|---|
-| 接口定义 | `api/profile.ts`、`api/auth.ts` |
-| 页面 | `pages/profile/index.vue`、`pages/home/index.vue` |
+| 接口定义 | `api/auth.ts` |
+| 页面 | `pages/login/index.vue`、`pages/register/index.vue`、`pages/profile/index.vue`、`pages/home/index.vue` |
 | 请求封装 | `utils/request.ts` |
 | 路由与登录守卫 | `router/index.ts` |
-| 登录态与租户 | `stores/auth.ts`、`stores/tenant.ts`、`utils/tenant.ts` |
+| 登录态 | `stores/auth.ts`；短信倒计时 `composables/useSmsCode.ts`；格式校验 `utils/validate.ts` |
 | 布局 | `components/layout/` 下的 `AppShell.vue`、`MobileLayout.vue`、`MobileTabBar.vue` |
 | 公共组件 | `components/common/` 下的 `SurfaceCard.vue`、`SectionHeader.vue`、`AppCard.vue`、`StatTile.vue` |
 | 设计令牌 | `styles/tokens.css` |
@@ -54,7 +54,7 @@
 
 实现前先读 `docs/mystery/02-实体与闭环梳理.md` 第 4 节和 `docs/mystery/05-问卷模块方案_form-create.md`。
 
-- 访问员不是后台用户，登录入口、登录态与现有的后台用户登录分开。账号方案见 `docs/mystery/06-账号与租户方案.md`，定稿前先确认。
+- 访问员不是后台用户，后端接口一律放在 `/gs/m/**`，服务层用 `VisitorScope` 取本人编号、查交叉数据（跨租户但只查本人）。方案见 `docs/mystery/06-账号与租户方案.md`。
 - 问卷题目的渲染用 form-create 的移动端渲染器，一个模块一页。
 - 每题作答后立即保存；断网时先存在手机本地，联网后补传。
 - 大附件用自研的上传组件，支持分片和续传，不用 Vant 自带的上传组件。

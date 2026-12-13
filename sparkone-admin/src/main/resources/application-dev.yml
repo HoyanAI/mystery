@@ -269,3 +269,9 @@ justauth:
 # API 加解密 - 开发环境关闭
 api-decrypt:
   enabled: false
+
+--- # 神访：开发环境访问员短信验证码固定为 123456（生产环境不得配置 mock-code）
+gs:
+  visitor:
+    sms:
+      mock-code: 123456

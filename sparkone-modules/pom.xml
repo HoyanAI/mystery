@@ -11,6 +11,7 @@
 
     <modules>
         <module>sparkone-system</module>
+        <module>sparkone-gs</module>
     </modules>
 
     <artifactId>sparkone-modules</artifactId>

@@ -4,7 +4,7 @@
 mybatis-plus:
   # Mapper 扫描包的安全默认值。入口应用可在 application.yml 中用名配置覆盖。
   # 避免 IDE 或精简启动产物暂时缺失 application.yml 时，@MapperScan 占位符直接使容器启动失败。
-  mapperPackage: org.dromara.system.mapper
+  mapperPackage: org.dromara.system.mapper,org.dromara.gs.**.mapper
   # 启动时是否检查 MyBatis XML 文件的存在，默认不检查
   checkConfigLocation: false
   configuration:

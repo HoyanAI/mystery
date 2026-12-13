@@ -22,29 +22,10 @@ export default defineConfig(({ mode, command }) => {
     .map((s) => s.trim())
     .filter(Boolean)
 
-  // 代理钩子：从 host 的第一段子域提取租户编码注入 X-Tenant-Code。
-  // 兼容 {code}.domain 与 admin-{code}.domain 两种联调访问方式。
-  // 开发环境使用，生产环境由 Nginx 注入。
-  const injectTenantHeader = (proxy: any) => {
-    proxy.on('proxyReq', (proxyReq: any, req: any) => {
-      const host = (req.headers?.host || '').toString().toLowerCase().split(':')[0]
-      const parts = host.split('.')
-      let code = ''
-      if (parts.length >= 3) {
-        const subdomain = parts[0]
-        const candidate = subdomain.startsWith('admin-') ? subdomain.slice(6) : subdomain
-        if (/^[a-z0-9]+$/.test(candidate)) code = candidate
-      }
-      if (!code && env.VITE_DEV_TENANT_CODE) code = env.VITE_DEV_TENANT_CODE
-      if (code) proxyReq.setHeader('X-Tenant-Code', code)
-    })
-  }
-
   const backend = 'http://localhost:8084'
   const baseProxy = (extra: Record<string, any> = {}) => ({
     target: backend,
     changeOrigin: true,
-    configure: injectTenantHeader,
     ...extra
   })
 
@@ -67,8 +48,7 @@ export default defineConfig(({ mode, command }) => {
       proxy: {
         '/api': baseProxy(),
         '/auth': baseProxy(),
-        '/system': baseProxy(),
-        '/tenant': baseProxy()
+        '/gs': baseProxy()
       }
     }
   }
