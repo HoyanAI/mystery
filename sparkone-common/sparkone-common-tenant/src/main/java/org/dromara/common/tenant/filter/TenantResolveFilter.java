@@ -91,14 +91,17 @@ public class TenantResolveFilter extends OncePerRequestFilter {
         }
 
         // 3. 决定本次请求生效的动态租户：
-        //    - 已登录超管：允许通过 X-Tenant-Dynamic 头覆盖租户（Per-Request）
+        //    - 已登录超管，或默认租户下持有切换权限的内部员工：允许通过 X-Tenant-Dynamic 头覆盖租户（Per-Request）
         //    - 匿名请求：以域名租户为上下文（供 /tenant/brand 等公共接口使用）
         String effectiveDynamic = null;
         if (StpUtil.isLogin()) {
             String override = request.getHeader(DYNAMIC_HEADER_NAME);
-            if (StrUtil.isNotBlank(override) && LoginHelper.isSuperAdmin()) {
+            if (StrUtil.isNotBlank(override) && !TenantHelper.isValidTenantId(override)) {
+                // 动态租户会拼进 SQL，格式不对的一律忽略
+                log.warn("忽略格式不合法的 {}：userId={}", DYNAMIC_HEADER_NAME, LoginHelper.getUserId());
+            } else if (StrUtil.isNotBlank(override) && TenantHelper.canSwitchTenant()) {
                 effectiveDynamic = override;
-                log.debug("Dynamic tenant override by superadmin: tenantId={}", override);
+                log.debug("Dynamic tenant override: userId={}, tenantId={}", LoginHelper.getUserId(), override);
             }
         } else if (StrUtil.isNotBlank(domainTenantId)) {
             effectiveDynamic = domainTenantId;

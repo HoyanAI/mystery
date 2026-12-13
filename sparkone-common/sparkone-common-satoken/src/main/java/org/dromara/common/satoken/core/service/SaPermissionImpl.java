@@ -28,6 +28,12 @@ public class SaPermissionImpl implements StpInterface {
     public List<String> getPermissionList(Object loginId, String loginType) {
         LoginUser loginUser = LoginHelper.getLoginUser();
         if (ObjectUtil.isNull(loginUser) || !loginUser.getLoginId().equals(loginId)) {
+            // 令牌会话里取不到登录信息时，按登录标识查后台用户的权限。
+            // 只对后台用户（sys_user:编号）这样做：其他用户类型的编号和 sys_user 不是同一套，
+            // 按数字去查会拿到某个后台用户的权限
+            if (!isSysUserLoginId(loginId)) {
+                return new ArrayList<>();
+            }
             PermissionService permissionService = getPermissionService();
             if (ObjectUtil.isNotNull(permissionService)) {
                 List<String> list = StringUtils.splitList(loginId.toString(), ":");
@@ -55,6 +61,9 @@ public class SaPermissionImpl implements StpInterface {
     public List<String> getRoleList(Object loginId, String loginType) {
         LoginUser loginUser = LoginHelper.getLoginUser();
         if (ObjectUtil.isNull(loginUser) || !loginUser.getLoginId().equals(loginId)) {
+            if (!isSysUserLoginId(loginId)) {
+                return new ArrayList<>();
+            }
             PermissionService permissionService = getPermissionService();
             if (ObjectUtil.isNotNull(permissionService)) {
                 List<String> list = StringUtils.splitList(loginId.toString(), ":");
@@ -73,6 +82,13 @@ public class SaPermissionImpl implements StpInterface {
         } else {
             return new ArrayList<>();
         }
+    }
+
+    /**
+     * 登录标识是否为后台用户，形如 sys_user:1
+     */
+    static boolean isSysUserLoginId(Object loginId) {
+        return loginId != null && loginId.toString().startsWith(UserType.SYS_USER.getUserType() + ":");
     }
 
     private PermissionService getPermissionService() {

@@ -52,7 +52,7 @@ update_time timestamp without time zone,
 
 规则：
 
-- 编号固定，不用自动生成。框架已占用 1 到 2103。神访从 20000 起，每个子域占 1000 个，区段登记在 `docs/ARCHITECTURE.md` 第 5 节。子域内每个页面占 20 个：页面本身用 20 的整数倍，按钮依次加 1。
+- 编号固定，不用自动生成。框架已占用 1 到 2104，框架新增菜单从 2105 起顺延。神访从 20000 起，每个子域占 1000 个，区段登记在 `docs/ARCHITECTURE.md` 第 5 节。子域内每个页面占 20 个：页面本身用 20 的整数倍，按钮依次加 1。
 - 插入语句末尾加 `ON CONFLICT (menu_id) DO NOTHING`。
 - 页面的权限码与后端 `@SaCheckPermission`、前端 `v-hasPermi` 三处一致。
 - 超级管理员自动拥有全部菜单。其他角色要在 `sys_role_menu` 里关联。

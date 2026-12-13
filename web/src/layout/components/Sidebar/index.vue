@@ -22,7 +22,7 @@
     <div class="sidebar-bottom" :style="{ backgroundColor: bgColor }">
       <!-- 超管常驻租户徽章：独立一行，点击弹出切换器 -->
       <el-popover
-        v-if="isSuperAdminUser && tenantEnabled"
+        v-if="canSwitch && tenantEnabled"
         placement="right-end"
         :width="300"
         trigger="click"
@@ -126,6 +126,7 @@ import type { ElMessageBoxOptions } from 'element-plus';
 import { RouteRecordRaw } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { getTenantList } from '@/api/login';
+import { canSwitchTenant } from '@/utils/permission';
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 
@@ -141,7 +142,8 @@ const { locale } = useI18n();
 
 // 租户相关
 // 超管判定：兼容后端可能序列化为 string 的情况（Jackson 默认是 number，但保险点）
-const isSuperAdminUser = computed(() => Number(userStore.userId) === 1);
+// 超管或持有切换权限的内部员工才显示租户切换器
+const canSwitch = computed(() => canSwitchTenant());
 const tenantEnabled = ref(false);
 // 从 store 初始化：页面重载后下拉框能回显当前生效的动态租户
 const companyName = ref<string>(dynamicTenantStore.tenantId || '');
@@ -254,7 +256,7 @@ const emit = defineEmits(['setLayout']);
 // 组件挂载时初始化租户列表
 // 仅超管需要：/auth/tenant/list 后端限定 X-Tenant-Code=root，非 root 子域/非超管调用会 403
 onMounted(() => {
-  if (isSuperAdminUser.value) initTenantList();
+  if (canSwitch.value) initTenantList();
 });
 </script>
 

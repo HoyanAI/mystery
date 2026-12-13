@@ -232,8 +232,8 @@ public class AuthController {
         List<SysTenantVo> tenantList = TenantHelper.ignore(() -> tenantService.queryList(new SysTenantBo()));
         List<TenantListVo> voList = MapstructUtils.convert(tenantList, TenantListVo.class);
         try {
-            // 如果只超管返回所有租户
-            if (LoginHelper.isSuperAdmin()) {
+            // 超管和持有切换权限的内部员工返回所有租户，供租户切换器选择（与 TenantResolveFilter 同一规则）
+            if (TenantHelper.canSwitchTenant()) {
                 result.setVoList(voList);
                 return R.ok(result);
             }

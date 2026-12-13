@@ -77,3 +77,7 @@ sms-accounts-credentials.csv
 *.local.env
 application-local.yml
 application-local.properties
+
+# Python
+__pycache__/
+*.pyc

@@ -1,7 +1,6 @@
 package org.dromara.common.tenant.manager;
 
 import com.baomidou.mybatisplus.core.plugins.InterceptorIgnoreHelper;
-import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.core.constant.GlobalConstants;
 import org.dromara.common.core.utils.StringUtils;
 import org.dromara.common.redis.manager.PlusSpringCacheManager;
@@ -13,7 +12,6 @@ import org.springframework.cache.Cache;
  *
  * @author Lion Li
  */
-@Slf4j
 public class TenantSpringCacheManager extends PlusSpringCacheManager {
 
     public TenantSpringCacheManager() {
@@ -29,7 +27,9 @@ public class TenantSpringCacheManager extends PlusSpringCacheManager {
         }
         String tenantId = TenantHelper.getTenantId();
         if (StringUtils.isBlank(tenantId)) {
-            log.error("无法获取有效的租户id -> Null");
+            // 没有租户（访问员等平台级请求、后台任务）：不加租户前缀，与 TenantKeyPrefixHandler 一致。
+            // 以前会拼成 "null:" 前缀并打错误日志
+            return super.getCache(name);
         }
         if (StringUtils.startsWith(name, tenantId)) {
             // 如果存在则直接返回

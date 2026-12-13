@@ -1,5 +1,8 @@
 package org.dromara.common.tenant.helper;
 
+import org.dromara.common.core.enums.UserType;
+import org.dromara.common.core.constant.TenantConstants;
+import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.context.SaHolder;
 import cn.dev33.satoken.context.model.SaStorage;
 import cn.hutool.core.collection.CollectionUtil;
@@ -202,12 +205,10 @@ public class TenantHelper {
      * @param handle 处理执行方法
      */
     public static void dynamic(String tenantId, Runnable handle) {
-        setDynamic(tenantId);
-        try {
+        dynamic(tenantId, () -> {
             handle.run();
-        } finally {
-            clearDynamic();
-        }
+            return null;
+        });
     }
 
     /**
@@ -216,11 +217,74 @@ public class TenantHelper {
      * @param handle 处理执行方法
      */
     public static <T> T dynamic(String tenantId, Supplier<T> handle) {
-        setDynamic(tenantId);
+        if (!isEnable()) {
+            return handle.get();
+        }
+        // 只在线程内临时切换，结束时恢复原值。
+        // 以前结束时调用 clearDynamic()，会把请求级的动态租户（员工切换租户时由过滤器设置）一并清掉，
+        // 之后同一请求里的查询就回到了登录租户；还会误删 Redis 里的全局切换记录
+        String previous = TEMP_DYNAMIC_TENANT.get();
+        TEMP_DYNAMIC_TENANT.set(tenantId);
         try {
             return handle.get();
         } finally {
-            clearDynamic();
+            if (previous == null) {
+                TEMP_DYNAMIC_TENANT.remove();
+            } else {
+                TEMP_DYNAMIC_TENANT.set(previous);
+            }
+        }
+    }
+
+    /**
+     * 租户编号的合法格式。动态租户的值会被拼进 SQL（JSqlParser 的 StringValue 不转义单引号），
+     * 来自请求头的值必须先校验
+     */
+    private static final java.util.regex.Pattern TENANT_ID_PATTERN = java.util.regex.Pattern.compile("^[0-9A-Za-z_-]{1,20}$");
+
+    /**
+     * 是否为合法格式的租户编号
+     */
+    public static boolean isValidTenantId(String tenantId) {
+        return tenantId != null && TENANT_ID_PATTERN.matcher(tenantId).matches();
+    }
+
+    /**
+     * 当前登录用户能否切换租户视角：超管；或登录在默认租户、类型为后台用户、持有切换权限的内部员工。
+     * 客户账号（登录在品牌租户）和访问员（没有租户）一律不能切换。未登录返回 false。
+     * 过滤器决定是否采信 X-Tenant-Dynamic、租户列表接口决定是否返回全部租户，都用这一个判断
+     */
+    public static boolean canSwitchTenant() {
+        if (!LoginHelper.isLogin()) {
+            return false;
+        }
+        if (LoginHelper.isSuperAdmin()) {
+            return true;
+        }
+        return TenantConstants.DEFAULT_TENANT_ID.equals(LoginHelper.getTenantId())
+            && UserType.SYS_USER == LoginHelper.getUserType()
+            && StpUtil.hasPermission(TenantConstants.TENANT_SWITCH_PERMISSION);
+    }
+
+    /**
+     * 在线程内切换到指定租户，返回切换前的值，配合 {@link #restoreDynamic(String)} 使用。
+     * 用于没法写成 {@link #dynamic(String, Supplier)} 的长代码块；不要用 setDynamic + clearDynamic 配对，
+     * 后者会清掉请求级的动态租户
+     */
+    public static String pushDynamic(String tenantId) {
+        String previous = TEMP_DYNAMIC_TENANT.get();
+        TEMP_DYNAMIC_TENANT.set(tenantId);
+        return previous;
+    }
+
+    /**
+     * 恢复 {@link #pushDynamic(String)} 之前的动态租户
+     */
+    public static void restoreDynamic(String previous) {
+        if (previous == null) {
+            TEMP_DYNAMIC_TENANT.remove();
+        } else {
+            TEMP_DYNAMIC_TENANT.set(previous);
         }
     }
 

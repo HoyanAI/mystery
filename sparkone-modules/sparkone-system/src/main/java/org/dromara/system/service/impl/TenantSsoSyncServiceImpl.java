@@ -283,7 +283,8 @@ public class TenantSsoSyncServiceImpl implements ITenantSsoSyncService {
         int created = 0, updated = 0, failed = 0;
         boolean isWecom = PLATFORM_WECOM.equalsIgnoreCase(platform);
 
-        TenantHelper.setDynamic(tenantId);
+        // 不用 setDynamic + clearDynamic：后者会清掉员工切换租户时的请求级动态租户
+        String previousTenant = TenantHelper.pushDynamic(tenantId);
         try {
             for (PlatformUser u : remote) {
                 try {
@@ -412,7 +413,7 @@ public class TenantSsoSyncServiceImpl implements ITenantSsoSyncService {
             // 仅修改 sys_user.status，不删除员工资料及 sys_user_role 角色关联。
             disableMissingUsers(tenantId, platform, seenUserIds);
         } finally {
-            TenantHelper.clearDynamic();
+            TenantHelper.restoreDynamic(previousTenant);
         }
 
         syncLog.setCreatedCount(created);
