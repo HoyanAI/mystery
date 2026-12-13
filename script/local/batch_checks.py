@@ -414,7 +414,214 @@ def b3():
     check("B3-30 停用后访问员的旧令牌立即失效", status == 401 or ub.body_code(t) == 401, f"HTTP {status} {t[:120]}")
 
 
-BATCHES = {"b1": b1, "b2": b2, "b3": b3}
+# ---------------------------------------------------------------- B4
+
+import io  # noqa: E402
+import urllib.request  # noqa: E402
+import uuid  # noqa: E402
+import zipfile  # noqa: E402
+from xml.sax.saxutils import escape  # noqa: E402
+
+
+def make_xlsx(rows_):
+    """只用标准库生成一个单工作表的 xlsx，单元格用内联字符串"""
+    def col(i):
+        return chr(ord("A") + i)
+    sheet_rows = []
+    for r, row in enumerate(rows_, start=1):
+        cells = "".join(f'<c r="{col(i)}{r}" t="inlineStr"><is><t>{escape(str(v))}</t></is></c>' for i, v in enumerate(row))
+        sheet_rows.append(f'<row r="{r}">{cells}</row>')
+    files = {
+        "[Content_Types].xml": '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+        "_rels/.rels": '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+        "xl/workbook.xml": '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        "xl/_rels/workbook.xml.rels": '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        "xl/worksheets/sheet1.xml": '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + "".join(sheet_rows) + '</sheetData></worksheet>',
+    }
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, content in files.items():
+            z.writestr(name, content)
+    return buf.getvalue()
+
+
+def upload(path, token, filename, content, fields, headers):
+    boundary = uuid.uuid4().hex
+    parts = []
+    for k, v in fields.items():
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
+    parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+                 f'Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\r\n\r\n'.encode() + content + b"\r\n")
+    parts.append(f"--{boundary}--\r\n".encode())
+    h = {"Content-Type": f"multipart/form-data; boundary={boundary}", "clientid": ub.CLIENT_ID, "Authorization": "Bearer " + token}
+    h.update(headers)
+    req = urllib.request.Request(ub.BASE + path, data=b"".join(parts), method="POST", headers=h)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, r.read().decode()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode(errors="replace")
+
+
+def ensure_tenant(admin, code, company):
+    _, t = ub.call("GET", f"/system/tenant/list?pageNum=1&pageSize=50&tenantCode={code}", admin)
+    found = [r for r in rows(t) if r.get("tenantCode") == code]
+    if found:
+        return found[0]["tenantId"]
+    _, t = ub.call("GET", "/system/tenant/package/list?pageNum=1&pageSize=50", admin)
+    package_id = rows(t)[0]["packageId"]
+    _, t = ub.call("POST", "/system/tenant", admin, {"tenantCode": code, "companyName": company, "contactUserName": "qa",
+                                                      "contactPhone": "13800000000", "username": "qaadmin", "password": QA_PASSWORD,
+                                                      "packageId": package_id})
+    if ub.body_code(t) != 200:
+        sys.exit(f"建租户 {code} 失败：{t[:200]}")
+    return ensure_tenant(admin, code, company)
+
+
+def b4():
+    """门店与客户账号：租户级、员工须切换租户、客户只看授权门店。"""
+    admin = ub.admin_token()
+    qa_tid = ub.find_qa_tenant(admin)["tenantId"]
+    other_tid = ensure_tenant(admin, "qaiso2", "QA隔离测试租户二")
+    in_qa = {"X-Tenant-Dynamic": qa_tid}
+    in_other = {"X-Tenant-Dynamic": other_tid}
+    tag = str(random.randint(100000, 999999))
+
+    _, t = ub.call("GET", "/gs/store/list?pageNum=1&pageSize=10", admin)
+    check("B4-1 员工未切换到品牌租户时不能管理门店", ub.body_code(t) != 200 and "切换" in (parse(t).get("msg") or ""), t[:160])
+
+    def add_store(headers, code, name="QA门店"):
+        _, t = ub.call("POST", "/gs/store", admin, {"storeCode": code, "storeName": name, "province": "上海",
+                                                   "city": "上海", "region": "华东", "subRegion": "上海一区",
+                                                   "address": "测试路 1 号"}, headers=headers)
+        return t
+    t1 = add_store(in_qa, f"QA{tag}A")
+    t2 = add_store(in_qa, f"QA{tag}B")
+    check("B4-2 切换租户后可以新增门店", ub.body_code(t1) == 200 and ub.body_code(t2) == 200, f"{t1[:100]} / {t2[:100]}")
+    t = add_store(in_qa, f"QA{tag}A")
+    check("B4-3 同一租户内门店编码不能重复", ub.body_code(t) != 200, t[:160])
+    t = add_store(in_other, f"QA{tag}A")
+    check("B4-4 不同租户可以使用相同的门店编码", ub.body_code(t) == 200, t[:160])
+
+    def stores(token, headers=None, code=None):
+        q = f"&storeCode={code}" if code else ""
+        _, t = ub.call("GET", f"/gs/store/list?pageNum=1&pageSize=200{q}", token, headers=headers)
+        return rows(t)
+    qa_codes = {r["storeCode"] for r in stores(admin, in_qa) if r["storeCode"].startswith(f"QA{tag}")}
+    other_codes = {r["storeCode"] for r in stores(admin, in_other) if r["storeCode"].startswith(f"QA{tag}")}
+    check("B4-5 门店按租户隔离", qa_codes == {f"QA{tag}A", f"QA{tag}B"} and other_codes == {f"QA{tag}A"},
+          f"{qa_codes} / {other_codes}")
+
+    xlsx = make_xlsx([["门店编码", "门店名称", "省份", "城市", "大区", "小区", "地址"],
+                      [f"QA{tag}C", "导入门店C", "江苏", "南京", "华东", "南京一区", "测试路 3 号"],
+                      [f"QA{tag}C", "重复编码", "江苏", "南京", "华东", "南京一区", "测试路 4 号"],
+                      ["", "缺编码", "江苏", "南京", "华东", "", ""],
+                      [f"QA{tag}A", "已有编码", "上海", "上海", "华东", "", ""]])
+    status, t = upload("/gs/store/importData", admin, "stores.xlsx", xlsx, {"updateSupport": "false"}, in_qa)
+    msg = parse(t).get("msg") or ""
+    imported = {r["storeCode"] for r in stores(admin, in_qa) if r["storeCode"].startswith(f"QA{tag}")}
+    check("B4-6 导入：合法行入库，其余行不入库", imported == {f"QA{tag}A", f"QA{tag}B", f"QA{tag}C"},
+          f"{imported} / {msg[:200]}")
+    lines = [ln for ln in msg.split("\n") if ln.strip()]
+    check("B4-6b 导入结果逐行列出失败原因，用换行分隔", "<br" not in msg and len(lines) >= 4
+          and "重复" in msg and "已存在" in msg, msg[:300])
+
+    s_a = [r for r in stores(admin, in_qa) if r["storeCode"] == f"QA{tag}A"][0]
+    s_b = [r for r in stores(admin, in_qa) if r["storeCode"] == f"QA{tag}B"][0]
+
+    cust_name = f"qacust{tag}"
+    _, t = ub.call("POST", "/gs/customer", admin, {"userName": cust_name, "nickName": "QA客户", "password": QA_PASSWORD,
+                                                  "phonenumber": "135" + tag + "00", "email": f"qa-cust{tag}@example.com",
+                                                  "accountKind": "sub", "audioAllowed": "0", "attachmentAllowed": "1",
+                                                  "appealAllowed": "1"}, headers=in_qa)
+    check("B4-7 员工在品牌租户里新建客户账号", ub.body_code(t) == 200, t[:160])
+    _, t = ub.call("GET", f"/gs/customer/list?pageNum=1&pageSize=50&userName={cust_name}", admin, headers=in_qa)
+    cust = [r for r in rows(t) if r.get("userName") == cust_name]
+    check("B4-8 客户账号出现在当前租户的客户列表里", bool(cust), t[:200])
+    names = user_names(admin, in_qa)
+    check("B4-9 客户账号是品牌租户的后台用户（sys_user）", cust_name in names, str(names)[:200])
+    cust_id = cust[0]["userId"] if cust else None
+
+    customer = ub.login(cust_name, QA_PASSWORD, tenant_code=ub.QA_TENANT_CODE)
+    ch = {"X-Tenant-Code": ub.QA_TENANT_CODE}
+
+    def portal_codes():
+        _, t = ub.call("GET", "/gs/portal/stores", customer, headers=ch)
+        d = data(t)
+        lst = d if isinstance(d, list) else rows(t)
+        return {r.get("storeCode") for r in lst}, t
+    codes, t = portal_codes()
+    check("B4-10 未授权门店时客户看到空列表", codes == set() and ub.body_code(t) == 200, t[:160])
+
+    def authorize(mode, ids):
+        _, t = ub.call("PUT", "/gs/customer/stores", admin, {"userIds": [cust_id], "storeIds": ids, "mode": mode}, headers=in_qa)
+        return t
+    authorize("add", [s_a["storeId"]])
+    codes, _ = portal_codes()
+    check("B4-11 追加授权后只看到授权的门店", codes == {f"QA{tag}A"}, str(codes))
+    authorize("add", [s_b["storeId"]])
+    codes, _ = portal_codes()
+    check("B4-12 再追加后看到两家", codes == {f"QA{tag}A", f"QA{tag}B"}, str(codes))
+    authorize("remove", [s_a["storeId"]])
+    codes, _ = portal_codes()
+    check("B4-13 移除授权", codes == {f"QA{tag}B"}, str(codes))
+    authorize("replace", [s_a["storeId"]])
+    codes, _ = portal_codes()
+    check("B4-14 覆盖授权", codes == {f"QA{tag}A"}, str(codes))
+    other_store = [r for r in stores(admin, in_other) if r["storeCode"] == f"QA{tag}A"][0]
+    t = authorize("add", [other_store["storeId"]])
+    codes, _ = portal_codes()
+    check("B4-15 不能把其他租户的门店授权给本租户客户", ub.body_code(t) != 200 and codes == {f"QA{tag}A"}, f"{t[:120]} {codes}")
+
+    status, t = ub.call("GET", "/gs/store/list?pageNum=1&pageSize=10", customer, headers=ch)
+    check("B4-16 客户不能调门店管理接口", denied(status, t) and not rows(t), f"HTTP {status} {t[:120]}")
+    status, t = ub.call("GET", "/gs/customer/list?pageNum=1&pageSize=10", customer, headers=ch)
+    check("B4-17 客户不能调客户账号管理接口", denied(status, t) and not rows(t), f"HTTP {status} {t[:120]}")
+    vtoken, _ = visitor_login("visitor_password", QA_VISITOR_MOBILE, QA_PASSWORD)
+    status, t = vcall("GET", "/gs/portal/stores", vtoken)
+    check("B4-18 访问员不能调客户门户接口", denied(status, t), f"HTTP {status} {t[:120]}")
+    _, t = ub.call("GET", "/gs/portal/stores", admin, headers=in_qa)
+    d = data(t)
+    staff_codes = {r.get("storeCode") for r in (d if isinstance(d, list) else rows(t))}
+    check("B4-19 员工在门户接口看到当前租户全部门店", {f"QA{tag}A", f"QA{tag}B"} <= staff_codes, str(staff_codes)[:160])
+
+    # 客户账号接口不能操作非客户用户（员工或租户管理员）
+    _, t = ub.call("GET", "/system/user/list?pageNum=1&pageSize=50&userName=qaadmin", admin, headers=in_qa)
+    tenant_admin = [r for r in rows(t) if r.get("userName") == "qaadmin"]
+    _, t = ub.call("PUT", f"/gs/customer/{tenant_admin[0]['userId']}/password", admin, {"password": "Changed@123"}, headers=in_qa) \
+        if tenant_admin else (0, "{}")
+    check("B4-23 客户账号接口不能重置非客户用户的密码", bool(tenant_admin) and ub.body_code(t) != 200, t[:160])
+
+    # 删除门店时清掉对它的授权
+    t3 = add_store(in_qa, f"QA{tag}D")
+    s_d = [r for r in stores(admin, in_qa) if r["storeCode"] == f"QA{tag}D"][0]
+    authorize("add", [s_d["storeId"]])
+    codes_before, _ = portal_codes()
+    ub.call("DELETE", f"/gs/store/{s_d['storeId']}", admin, headers=in_qa)
+    codes_after, _ = portal_codes()
+    check("B4-24 删除门店后客户不再看到它", f"QA{tag}D" in codes_before and f"QA{tag}D" not in codes_after,
+          f"{codes_before} -> {codes_after}")
+    _, t = ub.call("DELETE", f"/gs/store/{other_store['storeId']}", admin, headers=in_qa)
+    check("B4-25 不能删除其他租户的门店（不再静默成功）", ub.body_code(t) != 200, t[:160])
+
+    old_customer_token = customer
+    _, t = ub.call("PUT", f"/gs/customer/{cust_id}/status", admin, {"status": "1"}, headers=in_qa)
+    status, t2 = ub.call("GET", "/gs/portal/stores", old_customer_token, headers=ch)
+    check("B4-26 停用客户账号后旧令牌立即失效", status == 401 or ub.body_code(t2) == 401, f"HTTP {status} {t2[:120]}")
+    try:
+        ub.login(cust_name, QA_PASSWORD, tenant_code=ub.QA_TENANT_CODE)
+        disabled_login = True
+    except SystemExit:
+        disabled_login = False
+    check("B4-20 停用的客户账号不能登录", ub.body_code(t) == 200 and not disabled_login, t[:120])
+
+    _, t = ub.call("DELETE", f"/gs/store/{s_b['storeId']}", admin, headers=in_qa)
+    check("B4-21 未被使用的门店可以删除", ub.body_code(t) == 200, t[:120])
+    _, t = ub.call("PUT", f"/gs/store/{s_a['storeId']}/status", admin, {"status": "1"}, headers=in_qa)
+    check("B4-22 门店可以停用", ub.body_code(t) == 200, t[:120])
+
+
+BATCHES = {"b1": b1, "b2": b2, "b3": b3, "b4": b4}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in list(BATCHES) + ["all"]:
