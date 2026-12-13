@@ -39,8 +39,10 @@ mystery
 │   ├── security/              依赖漏洞扫描的放行清单
 │   └── sql/ops/               只针对特定环境的数据脚本，不进 Flyway
 ├── deploy/nginx/              反向代理配置示例
-├── docs/                      框架文档（租户品牌与单点登录、升级改造记录、测试规范、抽取规划）
-├── .claude/skills/            测试执行技能 sparkone-testing
+├── docs/                      ARCHITECTURE.md（模块地图）、mystery/（神访需求与方案）、框架文档
+├── devlog/                    开发日志，规则和模板见 devlog/README.md
+├── .claude/skills/            项目内置技能：mystery-coding（编码）、sparkone-testing（测试）
+├── AGENTS.md                  AI 协作规则（CLAUDE.md 是指向它的入口）
 ├── CODE_RULES.md              开发规范
 └── CHANGELOG.md               变更记录
 ```
@@ -111,7 +113,7 @@ script/ci/ci.sh migration-guard      # 检查已有迁移脚本是否被改动
 
 ## 开发规范
 
-见 `CODE_RULES.md`。框架改动与神访业务改动分开提交，框架改动的提交 scope 用 `framework`。测试规则见 `docs/测试规范.md`，测试执行技能见 `.claude/skills/sparkone-testing/`。
+见 `CODE_RULES.md`。用 AI 开发时的规则见 `AGENTS.md`，模块地图见 `docs/ARCHITECTURE.md`，开发日志见 `devlog/`。框架改动与神访业务改动分开提交，框架改动的提交 scope 用 `framework`。测试规则见 `docs/测试规范.md`，测试执行技能见 `.claude/skills/sparkone-testing/`。
 
 ## 遗留事项
 

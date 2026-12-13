@@ -1,5 +1,7 @@
 # mystery 开发规范（框架 + 神访）
 
+> AI 协作规则见 `AGENTS.md`，具体模块的写法见 `.claude/skills/mystery-coding/`。本文是给人和 AI 共用的通用规范。
+
 本仓库分两部分：**框架**（`sparkone-common`、`sparkone-modules/sparkone-system`、`sparkone-admin`、`web`、`user-ui` 中的登录、系统管理、租户、监控等公共能力）和**神访业务**（神秘访客管理系统的业务模块，待建）。模块名、目录名和 Java 包名（`org.dromara`）沿用原有命名，不改。
 
 ## 1. 模块管理
@@ -39,7 +41,7 @@ redis:
 - 已执行过的脚本禁止修改（`script/ci/ci.sh migration-guard` 会检查），要改就新增脚本
 - 表命名：模块名_功能名；框架的系统表用 `sys_` 前缀，神访业务表用各自模块的前缀，不使用 `sys_`
 
-历史脚本在 `script/sql/archive/`，已并入基线，只读。
+原仓库的历史脚本已并入基线，本仓库不保留。
 
 ## 4. 代码分层
 

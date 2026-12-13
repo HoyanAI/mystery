@@ -1,0 +1,92 @@
+# 项目架构与模块总览
+
+> **定位**：神秘访客管理系统。后端 Java 21 加 Spring Boot 3.5.16，单体应用；后台前端 Vue 3 加 Element Plus；移动端 Vue 3 加 Vant；数据库 PostgreSQL，迁移用 Flyway。
+> **维护规则**：本文只描述此刻的现状，新增或调整模块时直接改对应的行，模块下线就删行，不写历史。历史原因在 `devlog/`。颗粒度到模块级，全文控制在 200 行以内。
+> **检索边界**：基础模块索引暂未启用。按本表定位后用 `grep` 和读源码。与源码冲突时以源码为准，并顺手修正本文。
+
+## 1. 运行结构
+
+```mermaid
+flowchart LR
+    A["后台 web<br/>端口 3000"] --> N["反向代理<br/>按子域名注入租户代码"]
+    B["移动端 user-ui<br/>端口 4000"] --> N
+    N --> S["后端 sparkone-admin<br/>端口 8084"]
+    S --> P["PostgreSQL"]
+    S --> R["Redis"]
+    S --> O["对象存储"]
+```
+
+本地开发时两个前端的开发服务直接代理到后端 8084，不经过反向代理。
+
+## 2. 后端模块
+
+| 模块 | 路径入口 | 核心职责 | 关联依赖和库表 | 长期约束和雷区 | 最近关键 devlog |
+|---|---|---|---|---|---|
+| 启动入口 | `sparkone-admin/` | 启动类、全部配置文件、Flyway 迁移脚本、登录与验证码接口、租户品牌接口、首页概览接口 | `application*.yml`、`db/migration/`、`env-example.properties` | 新增业务模块要在这里改依赖、包扫描和接口文档分组，见 `AGENTS.md` 第 4.1 节。开发配置从 `~/.mystery/dev.properties` 读私有配置 | `2026-12-13_jin_framework_抽取base.md` |
+| 系统管理 | `sparkone-modules/sparkone-system/` 的 `controller/system` | 用户、角色、菜单、部门、岗位、字典、参数、通知、客户端、文件与存储配置 | `sys_user`、`sys_role`、`sys_menu`、`sys_dept`、`sys_post`、`sys_dict_*`、`sys_config`、`sys_notice`、`sys_client`、`sys_oss*` 及关联表 | 用户、角色、部门都归属租户。菜单编号 1 到 2103 已占用 | |
+| 租户 | 同上，`SysTenant*`、`TenantSso*` | 租户、租户套餐、租户品牌、企业微信等单点登录配置与通讯录同步 | `sys_tenant`、`sys_tenant_package`、`sys_tenant_sso_config`、`sys_tenant_sso_sync_log` | 新建租户必须先有套餐。租户只能看到套餐里勾选的菜单。通讯录同步由 `system/job/TenantSsoSyncJob` 定时执行，默认关闭 | |
+| 系统监控 | 同上，`controller/monitor` | 操作日志、登录日志、在线用户、缓存监控 | `sys_oper_log`、`sys_logininfor`、Redis | | |
+| 大文件上传 | 同上，`SimpleOssController` | 接收大文件并转存到对象存储，文件经应用服务器中转，不是前端直传 | `simple-oss.*` 配置 | 默认存储地址是一个公司域名，使用前要改成实际地址。神访的大附件上传方案尚未确定是否沿用它 | |
+| 第三方集成接口 | 同上，`controller/integration` | 供外部系统校验登录令牌、读取用户信息 | 路径 `/api/integration/**` | 这组接口免登录，在 `security.excludes` 里。神访是否需要它尚未确认，对外开放前要评估 | |
+| 定时任务开关 | 同上，`system/job/SchedulingConfig` | 全局开启 Spring 定时任务 | | 删掉它所有 `@Scheduled` 任务都不会运行 | `2026-12-13_jin_framework_抽取base.md` |
+
+### 公共模块（`sparkone-common/`）
+
+| 模块 | 核心职责 | 使用时要知道的 |
+|---|---|---|
+| `core` | 统一返回 `R`、异常 `ServiceException`、常量、工具类、对象转换 `MapstructUtils` | 日志脱敏字段清单在 `SystemConstants.EXCLUDE_PROPERTIES` |
+| `web` | `BaseController`、全局异常处理、跨站脚本过滤、国际化 | Web 服务器是 undertow |
+| `mybatis` | `BaseEntity`、`BaseMapperPlus`、分页 `PageQuery` 和 `TableDataInfo`、数据权限注解 | 数据权限用 `@DataPermission` 加在 Mapper 方法上 |
+| `tenant` | 租户行级过滤、`TenantEntity`、`TenantHelper`、按请求头解析租户 | 不带 `tenant_id` 的表要加入 `tenant.excludes` |
+| `satoken`、`security` | 登录态 `LoginHelper`、权限校验、免登录路径 | 免登录路径在 `security.excludes` |
+| `redis` | `RedisUtils`、`CacheUtils`、分布式锁 | `CacheUtils` 的静态初始化依赖 Spring 环境，单元测试里直接模拟它会失败，见 `docs/测试问题跟踪.md` |
+| `oss` | 对象存储客户端，按 `sys_oss_config` 表的配置创建 | 有私有上传方法，会校验对象确实是私有的 |
+| `excel` | 导入导出，`ExcelUtil` | 导出字段用 `@ExcelProperty` 标注在 `*Vo` 上 |
+| `log` | 操作日志注解 `@Log` | |
+| `encrypt`、`sensitive` | 接口加解密 `@ApiEncrypt`、字段加密 `@EncryptField`、返回值脱敏 `@Sensitive` | 开发环境接口加密默认关闭 |
+| `idempotent`、`ratelimiter` | 防重复提交 `@RepeatSubmit`、限流 `@RateLimiter` | |
+| `mail`、`sms`、`sse` | 邮件、短信、服务端推送 | 默认都关闭，通过环境变量开启 |
+| `social` | 第三方登录 | 依赖的 JustAuth 版本较旧 |
+| `translation`、`json`、`doc`、`bom` | 字段翻译、序列化配置、接口文档、依赖版本清单 | |
+
+## 3. 前端
+
+| 模块 | 路径入口 | 核心职责 | 长期约束和雷区 |
+|---|---|---|---|
+| 后台 | `web/` | 登录、系统管理、租户管理、系统监控、首页概览 | 包管理器 pnpm。路由由后端菜单下发，组件路径对应 `src/views/`。接口定义在 `src/api/<模块>/<资源>/`，每个资源一个 `index.ts` 和一个 `types.ts` |
+| 移动端 | `user-ui/` | 登录、首页占位、个人中心 | 包管理器 npm。目前只是外壳，神访的访问员端在这里建。样式必须用设计令牌 |
+
+## 4. 脚本与部署
+
+| 模块 | 路径入口 | 核心职责 | 长期约束和雷区 |
+|---|---|---|---|
+| 检查脚本 | `script/ci/` | 后端、前端、依赖扫描、迁移守卫、空库迁移测试的统一入口 `ci.sh` | 空库迁移测试只能连 `mystery_it`，会先清空该库 |
+| 本地脚本 | `script/local/` | 清库、执行 SQL、启动、冒烟、接口探测 | `init-db.sh` 会清空整个库 |
+| 依赖扫描 | `script/security/` | 漏洞扫描和豁免清单 | 豁免清单里每条都要写理由 |
+| 环境数据脚本 | `script/sql/ops/` | 只针对某个环境的数据脚本，不进 Flyway | |
+| 反向代理示例 | `deploy/nginx/` | 按子域名解析租户并注入请求头 | 域名是占位符 |
+
+## 5. 神访业务模块（规划中，尚未建立）
+
+下面是按 `docs/mystery/02-实体与闭环梳理.md` 规划的模块。建立后把对应的行移到上面的表里，填上实际路径。菜单编号区段在建立时登记。
+
+| 规划模块 | 职责 | 数据层级 | 菜单编号区段 |
+|---|---|---|---|
+| 访问员 | 注册、认证、黑名单、执行统计 | 平台级，不带租户 | 待登记 |
+| 门店 | 门店库、名单导入与匹配 | 租户级 | 待登记 |
+| 客户账号与授权 | 客户账号、可见门店与附件权限 | 租户级 | 待登记 |
+| 问卷 | 问卷、版本、题目表、发布编译、计分 | 租户级 | 待登记 |
+| 轮次与任务 | 轮次、单店任务、邀请、准入记录 | 租户级，邀请和准入记录是交叉数据 | 待登记 |
+| 答卷与评分 | 草稿、提交、附件、分层作答、审核 | 交叉数据 | 待登记 |
+| 报告与申诉 | 报告版本、上传的报告、申诉工单 | 租户级 | 待登记 |
+| 结算 | 结算条目、工资表导出 | 交叉数据 | 待登记 |
+
+## 6. 常用入口
+
+- 启动说明：`README.md`
+- 环境变量模板：`sparkone-admin/src/main/resources/env-example.properties`（真实值放 `~/.mystery/`，不入库）
+- 数据库迁移：`sparkone-admin/src/main/resources/db/migration/`
+- 定时任务：`sparkone-modules/sparkone-system/src/main/java/org/dromara/system/job/`
+- 项目内置技能：`.claude/skills/mystery-coding/`（编码）、`.claude/skills/sparkone-testing/`（测试）
+- 神访需求与方案：`docs/mystery/README.md`
+- 开发库与测试库：`mystery-local`、`mystery_it`，Redis 开发用 5 号库
