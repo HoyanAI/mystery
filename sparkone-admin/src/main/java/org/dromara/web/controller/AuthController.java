@@ -1,5 +1,6 @@
 package org.dromara.web.controller;
 
+import org.dromara.common.core.enums.UserType;
 import cn.dev33.satoken.annotation.SaIgnore;
 import cn.dev33.satoken.exception.NotLoginException;
 import cn.dev33.satoken.stp.StpUtil;
@@ -93,11 +94,16 @@ public class AuthController {
         String grantType = loginBody.getGrantType();
         SysClientVo client = clientService.queryByClientId(clientId);
         // 查询不到 client 或 client 内不包含 grantType
-        if (ObjectUtil.isNull(client) || !StringUtils.contains(client.getGrantType(), grantType)) {
+        // 授权类型按逗号拆开精确匹配。以前用包含判断，访问员客户端的 visitor_password 会让 password 也通过
+        if (ObjectUtil.isNull(client) || !hasGrantType(client.getGrantType(), grantType)) {
             log.info("客户端id: {} 认证类型：{} 异常!.", clientId, grantType);
             return R.fail(MessageUtils.message("auth.grant.type.error"));
         } else if (!SystemConstants.NORMAL.equals(client.getStatus())) {
             return R.fail(MessageUtils.message("auth.grant.type.blocked"));
+        }
+        // 访问员是平台级账号，登录不带租户（06 方案 C4）
+        if (UserType.isVisitorGrantType(grantType)) {
+            return R.ok(IAuthStrategy.login(body, client, grantType));
         }
         // 校验租户（兼容 tenantCode；若仅传 tenantCode 会在此处解析并回填 tenantId）
         loginService.checkTenant(loginBody);
@@ -254,6 +260,19 @@ public class AuthController {
             StringUtils.equalsIgnoreCase(vo.getDomain(), host));
         result.setVoList(CollUtil.isNotEmpty(list) ? list : voList);
         return R.ok(result);
+    }
+
+
+    /**
+     * 客户端配置的授权类型（逗号分隔）里是否有指定的授权类型，精确匹配
+     */
+    static boolean hasGrantType(String configured, String grantType) {
+        if (StringUtils.isBlank(configured) || StringUtils.isBlank(grantType)) {
+            return false;
+        }
+        return java.util.Arrays.stream(configured.split(","))
+            .map(String::trim)
+            .anyMatch(grantType::equals);
     }
 
 }

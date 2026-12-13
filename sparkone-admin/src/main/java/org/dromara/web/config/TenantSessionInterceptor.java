@@ -1,5 +1,6 @@
 package org.dromara.web.config;
 
+import org.dromara.common.core.enums.UserType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -18,7 +19,8 @@ public class TenantSessionInterceptor implements HandlerInterceptor, WebMvcConfi
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-        if (LoginHelper.isLogin()) {
+        // 访问员是平台级账号，没有租户，不做租户会话校验（06 方案 C3）
+        if (LoginHelper.isLogin() && LoginHelper.getUserType() != UserType.VISITOR) {
             // Use the authenticated tenant, never a super-admin's temporary tenant override.
             loginService.checkTenant(LoginHelper.getTenantId());
         }
