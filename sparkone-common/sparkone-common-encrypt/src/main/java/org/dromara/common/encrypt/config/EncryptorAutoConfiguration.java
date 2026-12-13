@@ -29,6 +29,11 @@ public class EncryptorAutoConfiguration {
     private EncryptorProperties properties;
 
     @Bean
+    public EncryptorKeyValidator encryptorKeyValidator() {
+        return new EncryptorKeyValidator(properties);
+    }
+
+    @Bean
     public EncryptorManager encryptorManager(MybatisPlusProperties mybatisPlusProperties) {
         return new EncryptorManager(mybatisPlusProperties.getTypeAliasesPackage());
     }

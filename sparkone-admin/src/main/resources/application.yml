@@ -194,14 +194,14 @@ mybatis-plus:
 
 # 数据加密
 mybatis-encryptor:
-  # 是否开启加密
-  enable: false
-  # 默认加密算法
-  algorithm: BASE64
+  # 是否开启加密。实体字段加 @EncryptField 后加密存储，例如身份证号、第三方应用密钥
+  enable: true
+  # 默认加密算法。启动时校验，BASE64 只是编码，会被拒绝
+  algorithm: AES
   # 编码方式 BASE64/HEX。默认BASE64
   encode: BASE64
-  # 安全秘钥 对称算法的秘钥 如：AES，SM4
-  password:
+  # AES 密钥，16、24 或 32 字节，缺失或长度不对时拒绝启动。更换后已加密的数据无法解密
+  password: ${MYBATIS_ENCRYPT_PASSWORD:}
   # 公私钥 非对称算法的公私钥 如：SM2，RSA
   publicKey:
   privateKey:
