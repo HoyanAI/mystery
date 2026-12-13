@@ -621,7 +621,140 @@ def b4():
     check("B4-22 门店可以停用", ub.body_code(t) == 200, t[:120])
 
 
-BATCHES = {"b1": b1, "b2": b2, "b3": b3, "b4": b4}
+# ---------------------------------------------------------------- B5
+
+def sample_schema(score_q2=10):
+    """两个模块：迎宾（单选带跳转、多选）、陈列（评分、CK 判定、对访问员隐藏）"""
+    return [
+        {"type": "gsModule", "field": "m_welcome", "title": "迎宾", "children": [
+            {"type": "radio", "field": "q_greet", "title": "是否主动问候",
+             "options": [{"label": "是", "value": "o1", "score": 10}, {"label": "否", "value": "o2", "score": 0}],
+             "gs": {"kind": "single", "score": 10, "weight": 1, "required": True, "scoreSource": "visitor",
+                    "jumps": {"o2": "q_rate"}}},
+            {"type": "checkbox", "field": "q_words", "title": "使用了哪些礼貌用语",
+             "options": [{"label": "您好", "value": "a", "score": 6}, {"label": "欢迎", "value": "b", "score": 6}],
+             "gs": {"kind": "multi", "score": score_q2, "weight": 1, "required": False, "scoreSource": "visitor"}},
+        ]},
+        {"type": "gsModule", "field": "m_display", "title": "陈列", "children": [
+            {"type": "rate", "field": "q_rate", "title": "整体整洁度",
+             "gs": {"kind": "rating", "maxRating": 5, "score": 10, "weight": 2, "required": True, "scoreSource": "visitor"}},
+            {"type": "input", "field": "q_ck", "title": "陈列是否符合标准（CK 判定）",
+             "gs": {"kind": "text", "score": 10, "weight": 1, "required": False, "scoreSource": "ck",
+                    "hiddenFromVisitor": True}},
+        ]},
+    ]
+
+
+def b5():
+    """问卷后端：草稿、脚本校验、试填计分、发布检查、版本、隔离。"""
+    admin = ub.admin_token()
+    qa_tid = ub.find_qa_tenant(admin)["tenantId"]
+    other_tid = ensure_tenant(admin, "qaiso2", "QA隔离测试租户二")
+    in_qa, in_other = {"X-Tenant-Dynamic": qa_tid}, {"X-Tenant-Dynamic": other_tid}
+    tag = str(random.randint(100000, 999999))
+
+    _, t = ub.call("GET", "/gs/project/list?pageNum=1&pageSize=10", admin)
+    check("B5-1 未切换到品牌租户时不能管理项目", ub.body_code(t) != 200, t[:120])
+    _, t = ub.call("POST", "/gs/project", admin, {"projectName": f"QA项目{tag}", "contractInfo": "合同 A"}, headers=in_qa)
+    _, t2 = ub.call("GET", f"/gs/project/list?pageNum=1&pageSize=50&projectName=QA项目{tag}", admin, headers=in_qa)
+    proj = [r for r in rows(t2) if r.get("projectName") == f"QA项目{tag}"]
+    check("B5-2 新建项目", ub.body_code(t) == 200 and bool(proj), f"{t[:100]} / {t2[:100]}")
+    project_id = proj[0]["projectId"]
+
+    _, t = ub.call("POST", "/gs/questionnaire", admin, {"projectId": project_id, "questionnaireName": f"QA问卷{tag}",
+                                                       "scoreMode": "pass_rate"}, headers=in_qa)
+    qid = data(t)
+    check("B5-3 新建问卷返回编号", ub.body_code(t) == 200 and qid, t[:120])
+
+    bad = sample_schema()
+    bad[0]["children"][0]["props"] = {"onClick": "alert(1)"}
+    bad[0]["children"][0]["on"] = {"change": "[[FORM-CREATE-PREFIX-function(){}-FORM-CREATE-SUFFIX]]"}
+    _, t = ub.call("PUT", f"/gs/questionnaire/{qid}/draft", admin, {"schema": bad}, headers=in_qa)
+    check("B5-4 含脚本的结构被拒绝", ub.body_code(t) != 200, t[:160])
+    ok_text = sample_schema()
+    ok_text[0]["children"][0]["title"] = "function 键是否可用"
+    _, t = ub.call("PUT", f"/gs/questionnaire/{qid}/draft", admin, {"schema": ok_text}, headers=in_qa)
+    check("B5-5 正常文本里出现 function 字样不误杀", ub.body_code(t) == 200, t[:160])
+    _, t = ub.call("PUT", f"/gs/questionnaire/{qid}/draft", admin, {"schema": sample_schema()}, headers=in_qa)
+    check("B5-6 保存合法草稿", ub.body_code(t) == 200, t[:160])
+
+    _, t = ub.call("POST", f"/gs/questionnaire/{qid}/publish", admin, headers=in_qa)
+    check("B5-7 未试填不能发布", ub.body_code(t) != 200, t[:160])
+
+    def trial(answers):
+        _, t = ub.call("POST", f"/gs/questionnaire/{qid}/trial", admin, {"answers": answers}, headers=in_qa)
+        return data(t) or {}, t
+    r, t = trial({"q_greet": "o2", "q_words": ["a"], "q_rate": 4})
+    check("B5-8 选“否”跳到 q_rate，跳过 q_words，被跳过的作答不计分",
+          set(r.get("skipped", [])) == {"q_words"} and r.get("questionScores", {}).get("q_words") is None, t[:300])
+    # 计入：q_greet 0/10，q_rate 8/10，q_ck 未判定计 0/10 -> 总分 8/30*100=26.67
+    check("B5-9 通过率模式总分（跳过的题不计入分母）", abs((r.get("total") or -1) - 26.67) < 0.02, t[:300])
+    r, t = trial({"q_greet": "o1", "q_words": ["a", "b"], "q_rate": 5, "q_ck": {"judged": 10}})
+    check("B5-10 多选得分封顶、全部满分时总分 100", r.get("questionScores", {}).get("q_words") == 10
+          and abs((r.get("total") or 0) - 100) < 0.02, t[:300])
+    check("B5-11 模块分按模块计算", abs((r.get("moduleScores", {}).get("m_welcome") or 0) - 100) < 0.02, t[:300])
+    r, t = trial({"q_words": ["a"]})
+    check("B5-12 必答未答被列出，试填不通过", set(r.get("missingRequired", [])) >= {"q_greet", "q_rate"}
+          and r.get("passed") is False, t[:300])
+    r, t = trial({"q_greet": "o1", "q_rate": 3})
+    check("B5-13 试填通过", r.get("passed") is True, t[:200])
+
+    _, t = ub.call("POST", f"/gs/questionnaire/{qid}/publish", admin, headers=in_qa)
+    ver = data(t) or {}
+    check("B5-14 试填后可以发布，生成第 1 版", ub.body_code(t) == 200 and ver.get("versionNo") == 1, t[:160])
+    _, t = ub.call("GET", f"/gs/questionnaire/version/{ver.get('versionId')}", admin, headers=in_qa)
+    v = data(t) or {}
+    keys = [q.get("questionKey") for q in v.get("questions", [])]
+    check("B5-15 版本有题目表，顺序与结构一致", keys == ["q_greet", "q_words", "q_rate", "q_ck"]
+          and len(v.get("modules", [])) == 2, t[:300])
+
+    changed = sample_schema()
+    changed[1]["children"][1]["gs"]["kind"] = "number"
+    _, t = ub.call("PUT", f"/gs/questionnaire/{qid}/draft", admin, {"schema": changed}, headers=in_qa)
+    trial({"q_greet": "o1", "q_rate": 3})
+    _, t = ub.call("POST", f"/gs/questionnaire/{qid}/publish", admin, headers=in_qa)
+    check("B5-16 已发布的题目标识不能换题型", ub.body_code(t) != 200, t[:200])
+
+    bad_jump = sample_schema()
+    bad_jump[1]["children"][0]["gs"]["jumps"] = {"x": "q_greet"}
+    _, t = ub.call("PUT", f"/gs/questionnaire/{qid}/draft", admin, {"schema": bad_jump}, headers=in_qa)
+    trial({"q_greet": "o1", "q_rate": 3})
+    _, t = ub.call("POST", f"/gs/questionnaire/{qid}/publish", admin, headers=in_qa)
+    check("B5-17 跳转只能向后且只能在单选题上", ub.body_code(t) != 200, t[:200])
+
+    hidden_bad = sample_schema()
+    hidden_bad[1]["children"][1]["gs"]["scoreSource"] = "visitor"
+    _, t = ub.call("PUT", f"/gs/questionnaire/{qid}/draft", admin, {"schema": hidden_bad}, headers=in_qa)
+    trial({"q_greet": "o1", "q_rate": 3})
+    _, t = ub.call("POST", f"/gs/questionnaire/{qid}/publish", admin, headers=in_qa)
+    check("B5-18 对访问员隐藏的计分题来源必须是 CK", ub.body_code(t) != 200, t[:200])
+
+    _, t = ub.call("PUT", f"/gs/questionnaire/{qid}/draft", admin, {"schema": sample_schema(score_q2=12)}, headers=in_qa)
+    trial({"q_greet": "o1", "q_rate": 3})
+    _, t = ub.call("POST", f"/gs/questionnaire/{qid}/publish", admin, headers=in_qa)
+    check("B5-19 修正后发布第 2 版", ub.body_code(t) == 200 and (data(t) or {}).get("versionNo") == 2, t[:160])
+    _, t = ub.call("GET", f"/gs/questionnaire/version/{ver.get('versionId')}", admin, headers=in_qa)
+    v1 = data(t) or {}
+    q2 = [q for q in v1.get("questions", []) if q.get("questionKey") == "q_words"]
+    # 框架把 BigDecimal 序列化成字符串（如 "10.00"）
+    check("B5-20 第 1 版不受后续修改影响", q2 and float(q2[0].get("score")) == 10, str(q2)[:160])
+
+    _, t = ub.call("GET", f"/gs/questionnaire/{qid}", admin, headers=in_other)
+    check("B5-21 其他租户看不到这份问卷", ub.body_code(t) != 200 or not data(t), t[:120])
+    _, t = ub.call("POST", f"/gs/questionnaire/{qid}/clone", admin, {"projectId": project_id,
+                                                                    "questionnaireName": f"QA问卷{tag}-克隆"}, headers=in_qa)
+    clone_id = data(t)
+    _, t2 = ub.call("GET", f"/gs/questionnaire/{clone_id}", admin, headers=in_qa)
+    check("B5-22 克隆问卷得到相同的草稿结构", ub.body_code(t) == 200 and len((data(t2) or {}).get("schema") or []) == 2, t2[:160])
+    _, t = ub.call("DELETE", f"/gs/questionnaire/{qid}", admin, headers=in_qa)
+    check("B5-23 已发布过的问卷不能删除", ub.body_code(t) != 200, t[:120])
+
+    vtoken, _ = visitor_login("visitor_password", QA_VISITOR_MOBILE, QA_PASSWORD)
+    status, t = vcall("GET", f"/gs/questionnaire/{qid}", vtoken)
+    check("B5-24 访问员不能调问卷管理接口", denied(status, t), f"HTTP {status} {t[:100]}")
+
+
+BATCHES = {"b1": b1, "b2": b2, "b3": b3, "b4": b4, "b5": b5}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in list(BATCHES) + ["all"]:

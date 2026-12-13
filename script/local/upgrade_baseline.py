@@ -72,6 +72,8 @@ def call(method, path, token=None, body=None, headers=None):
         h["Authorization"] = "Bearer " + token
     h.update(headers or {})
     data = json.dumps(body).encode() if body is not None else None
+    # 路径里的中文等非 ASCII 字符统一编码；已有的分隔符和 % 编码保持不变
+    path = urllib.parse.quote(path, safe="/?&=:%;[]@!$'()*+,-._~")
     req = urllib.request.Request(BASE + path, data=data, method=method, headers=h)
     try:
         with urllib.request.urlopen(req, timeout=20) as r:

@@ -1,0 +1,3216 @@
+{
+ "description": "问卷跳转与计分共用测试用例。后端 QuestionnaireVectorsTest 逐组断言，B9 前端实现复用同一文件。",
+ "notes": [
+  "scoreMode：pass_rate 得分率，weighted 加权。",
+  "schema 是契约格式的规则数组；answers 的值：选项值字符串、选项值数组、数值、文本，或判定得分 {\"judged\": 数值}。",
+  "expected.skipped、skippedModules、missingRequired 按集合比较（不看顺序）。",
+  "expected.questionScores、moduleScores 只断言列出的键；值为 null 表示被跳过或不计分（题）或分母为 0（模块、总分）。",
+  "取整规则：全程十进制精确计算（数值取 JSON 的十进制文本，不经二进制浮点），只在输出时四舍五入（HALF_UP，.xx5 向上）到 2 位小数；中间量不取整。前端必须按同一规则实现（例如用 decimal 库或整数分），并用 1e-9 容差断言。",
+  "数值比较容差 1e-9。",
+  "跳转目标 $end 表示跳到问卷末尾，源题之后的题全部跳过。",
+  "unpublishable 为 true 的用例只测引擎语义：它的结构过不了发布检查（跳转区间互相覆盖），前端不必用它测发布检查。"
+ ],
+ "cases": [
+  {
+   "name": "得分率-两道单选",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_b",
+       "title": "q_b",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 5
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o1",
+    "q_b": "o2"
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_a": 10,
+     "q_b": 5
+    },
+    "moduleScores": {
+     "m_1": 75
+    },
+    "total": 75,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "加权-权重不同",
+   "scoreMode": "weighted",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "weight": 1,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_b",
+       "title": "q_b",
+       "gs": {
+        "kind": "single",
+        "score": 20,
+        "required": false,
+        "weight": 3,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 20
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 10
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o1",
+    "q_b": "o2"
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_a": 10,
+     "q_b": 10
+    },
+    "moduleScores": {
+     "m_1": 62.5
+    },
+    "total": 62.5,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "得分率-同一问卷与加权对照",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "weight": 1,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_b",
+       "title": "q_b",
+       "gs": {
+        "kind": "single",
+        "score": 20,
+        "required": false,
+        "weight": 3,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 20
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 10
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o1",
+    "q_b": "o2"
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_a": 10,
+     "q_b": 10
+    },
+    "moduleScores": {
+     "m_1": 66.67
+    },
+    "total": 66.67,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "总分不是模块分的平均",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "gsModule",
+     "field": "m_2",
+     "title": "模块m_2",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_b",
+       "title": "q_b",
+       "gs": {
+        "kind": "single",
+        "score": 30,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_c",
+       "title": "q_c",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o1",
+    "q_b": "o2",
+    "q_c": "o1"
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_a": 10,
+     "q_b": 0,
+     "q_c": 10
+    },
+    "moduleScores": {
+     "m_1": 100,
+     "m_2": 25
+    },
+    "total": 40,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "跨模块跳转-整模块跳过",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor",
+        "jumps": {
+         "o2": "q_d"
+        }
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "gsModule",
+     "field": "m_2",
+     "title": "模块m_2",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_b",
+       "title": "q_b",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_c",
+       "title": "q_c",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "gsModule",
+     "field": "m_3",
+     "title": "模块m_3",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_d",
+       "title": "q_d",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o2",
+    "q_d": "o1"
+   },
+   "expected": {
+    "skipped": [
+     "q_b",
+     "q_c"
+    ],
+    "skippedModules": [
+     "m_2"
+    ],
+    "questionScores": {
+     "q_a": 10,
+     "q_b": null,
+     "q_c": null,
+     "q_d": 10
+    },
+    "moduleScores": {
+     "m_1": 100,
+     "m_2": null,
+     "m_3": 100
+    },
+    "total": 100,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "跨模块跳转-模块只被部分跳过不算整页跳过",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 0,
+        "required": false,
+        "jumps": {
+         "o2": "q_c"
+        }
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "gsModule",
+     "field": "m_2",
+     "title": "模块m_2",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_b",
+       "title": "q_b",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_c",
+       "title": "q_c",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o2",
+    "q_b": "o1",
+    "q_c": "o1"
+   },
+   "expected": {
+    "skipped": [
+     "q_b"
+    ],
+    "skippedModules": [],
+    "questionScores": {
+     "q_a": null,
+     "q_b": null,
+     "q_c": 10
+    },
+    "moduleScores": {
+     "m_1": null,
+     "m_2": 100
+    },
+    "total": 100,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "被跳过的题自身的跳转失效",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 0,
+        "required": false,
+        "jumps": {
+         "o2": "q_c"
+        }
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_b",
+       "title": "q_b",
+       "gs": {
+        "kind": "single",
+        "score": 0,
+        "required": false,
+        "jumps": {
+         "o2": "q_e"
+        }
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_c",
+       "title": "q_c",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_d",
+       "title": "q_d",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_e",
+       "title": "q_e",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o2",
+    "q_b": "o2",
+    "q_c": "o1",
+    "q_d": "o1",
+    "q_e": "o1"
+   },
+   "expected": {
+    "skipped": [
+     "q_b"
+    ],
+    "skippedModules": [],
+    "questionScores": {
+     "q_a": null,
+     "q_b": null,
+     "q_c": 10,
+     "q_d": 10,
+     "q_e": 10
+    },
+    "moduleScores": {
+     "m_1": 100
+    },
+    "total": 100,
+    "missingRequired": []
+   },
+   "unpublishable": true
+  },
+  {
+   "name": "未被跳过的题的跳转生效-连续两次跳转",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 0,
+        "required": false,
+        "jumps": {
+         "o2": "q_c"
+        }
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_b",
+       "title": "q_b",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_c",
+       "title": "q_c",
+       "gs": {
+        "kind": "single",
+        "score": 0,
+        "required": false
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_d",
+       "title": "q_d",
+       "gs": {
+        "kind": "single",
+        "score": 0,
+        "required": false,
+        "jumps": {
+         "o2": "q_f"
+        }
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_e",
+       "title": "q_e",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_f",
+       "title": "q_f",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o2",
+    "q_d": "o2",
+    "q_f": "o1"
+   },
+   "expected": {
+    "skipped": [
+     "q_b",
+     "q_e"
+    ],
+    "skippedModules": [],
+    "questionScores": {
+     "q_b": null,
+     "q_e": null,
+     "q_f": 10
+    },
+    "moduleScores": {
+     "m_1": 100
+    },
+    "total": 100,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "选项没有跳转-不跳",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 0,
+        "required": false,
+        "jumps": {
+         "o2": "q_c"
+        }
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_b",
+       "title": "q_b",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_c",
+       "title": "q_c",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o1",
+    "q_b": "o1",
+    "q_c": "o1"
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_b": 10,
+     "q_c": 10
+    },
+    "moduleScores": {
+     "m_1": 100
+    },
+    "total": 100,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "未作答-跳转不触发",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 0,
+        "required": false,
+        "jumps": {
+         "o2": "q_c"
+        }
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_b",
+       "title": "q_b",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_c",
+       "title": "q_c",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {},
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_b": 0,
+     "q_c": 0
+    },
+    "moduleScores": {
+     "m_1": 0
+    },
+    "total": 0,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "跳到紧邻的下一题-不跳过任何题",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 0,
+        "required": false,
+        "jumps": {
+         "o2": "q_b"
+        }
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_b",
+       "title": "q_b",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o2",
+    "q_b": "o1"
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_b": 10
+    },
+    "moduleScores": {
+     "m_1": 100
+    },
+    "total": 100,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "隐藏题照常计入分母-由CK判定得分",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "input",
+       "field": "q_h",
+       "title": "q_h",
+       "gs": {
+        "kind": "text",
+        "score": 10,
+        "required": false,
+        "scoreSource": "ck",
+        "hiddenFromVisitor": true,
+        "hiddenFromClient": true
+       }
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o1",
+    "q_h": {
+     "judged": 8
+    }
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_a": 10,
+     "q_h": 8
+    },
+    "moduleScores": {
+     "m_1": 90
+    },
+    "total": 90,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "隐藏题CK未判定-按0分计入",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "input",
+       "field": "q_h",
+       "title": "q_h",
+       "gs": {
+        "kind": "text",
+        "score": 10,
+        "required": false,
+        "scoreSource": "ck",
+        "hiddenFromVisitor": true
+       }
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o1"
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_a": 10,
+     "q_h": 0
+    },
+    "moduleScores": {
+     "m_1": 50
+    },
+    "total": 50,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "多选-选项分之和封顶",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "checkbox",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "multi",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 6
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 6
+        },
+        {
+         "label": "选项o3",
+         "value": "o3",
+         "score": 3
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": [
+     "o1",
+     "o2"
+    ]
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_a": 10
+    },
+    "moduleScores": {
+     "m_1": 100
+    },
+    "total": 100,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "多选-不封顶时取和",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "checkbox",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "multi",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 6
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 6
+        },
+        {
+         "label": "选项o3",
+         "value": "o3",
+         "score": 3
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": [
+     "o1",
+     "o3"
+    ]
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_a": 9
+    },
+    "moduleScores": {
+     "m_1": 90
+    },
+    "total": 90,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "多选-含未知选项值被忽略",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "checkbox",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "multi",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 6
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 6
+        },
+        {
+         "label": "选项o3",
+         "value": "o3",
+         "score": 3
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": [
+     "o3",
+     "o9"
+    ]
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_a": 3
+    },
+    "moduleScores": {
+     "m_1": 30
+    },
+    "total": 30,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "评分题-默认满分5",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "input",
+       "field": "q_r",
+       "title": "q_r",
+       "gs": {
+        "kind": "rating",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       }
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_r": 3
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_r": 6
+    },
+    "moduleScores": {
+     "m_1": 60
+    },
+    "total": 60,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "评分题-maxRating为10",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "input",
+       "field": "q_r",
+       "title": "q_r",
+       "gs": {
+        "kind": "rating",
+        "score": 20,
+        "required": false,
+        "scoreSource": "visitor",
+        "maxRating": 10
+       }
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_r": 7
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_r": 14
+    },
+    "moduleScores": {
+     "m_1": 70
+    },
+    "total": 70,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "评分题-作答超过满分封顶",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "input",
+       "field": "q_r",
+       "title": "q_r",
+       "gs": {
+        "kind": "rating",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       }
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_r": 9
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_r": 10
+    },
+    "moduleScores": {
+     "m_1": 100
+    },
+    "total": 100,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "四舍五入保留两位",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "input",
+       "field": "q_r",
+       "title": "q_r",
+       "gs": {
+        "kind": "rating",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor",
+        "maxRating": 3
+       }
+      },
+      {
+       "type": "input",
+       "field": "q_s",
+       "title": "q_s",
+       "gs": {
+        "kind": "rating",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor",
+        "maxRating": 3
+       }
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_r": 1,
+    "q_s": 2
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_r": 3.33,
+     "q_s": 6.67
+    },
+    "moduleScores": {
+     "m_1": 50
+    },
+    "total": 50,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "没有计分题-分母为0",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 0,
+        "required": false
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "input",
+       "field": "q_b",
+       "title": "q_b",
+       "gs": {
+        "kind": "text",
+        "score": 0,
+        "required": false
+       }
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o1",
+    "q_b": "你好"
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_a": null,
+     "q_b": null
+    },
+    "moduleScores": {
+     "m_1": null
+    },
+    "total": null,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "计分题全被跳过-分母为0",
+   "scoreMode": "weighted",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 0,
+        "required": false,
+        "jumps": {
+         "o2": "q_d"
+        }
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_b",
+       "title": "q_b",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "weight": 2,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "gsModule",
+     "field": "m_2",
+     "title": "模块m_2",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_c",
+       "title": "q_c",
+       "gs": {
+        "kind": "single",
+        "score": 5,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_d",
+       "title": "q_d",
+       "gs": {
+        "kind": "single",
+        "score": 0,
+        "required": false
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o2"
+   },
+   "expected": {
+    "skipped": [
+     "q_b",
+     "q_c"
+    ],
+    "skippedModules": [],
+    "questionScores": {
+     "q_b": null,
+     "q_c": null
+    },
+    "moduleScores": {
+     "m_1": null,
+     "m_2": null
+    },
+    "total": null,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "必答未答-被跳过的必答题不算",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 0,
+        "required": true,
+        "jumps": {
+         "o2": "q_d"
+        }
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_b",
+       "title": "q_b",
+       "gs": {
+        "kind": "single",
+        "score": 0,
+        "required": true
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "checkbox",
+       "field": "q_c",
+       "title": "q_c",
+       "gs": {
+        "kind": "multi",
+        "score": 0,
+        "required": true
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "input",
+       "field": "q_d",
+       "title": "q_d",
+       "gs": {
+        "kind": "text",
+        "score": 0,
+        "required": true
+       }
+      },
+      {
+       "type": "input",
+       "field": "q_e",
+       "title": "q_e",
+       "gs": {
+        "kind": "text",
+        "score": 0,
+        "required": true
+       }
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o2",
+    "q_d": "",
+    "q_e": "好"
+   },
+   "expected": {
+    "skipped": [
+     "q_b",
+     "q_c"
+    ],
+    "skippedModules": [],
+    "questionScores": {},
+    "moduleScores": {
+     "m_1": null
+    },
+    "total": null,
+    "missingRequired": [
+     "q_d"
+    ]
+   }
+  },
+  {
+   "name": "必答未答-空数组和空白字符串",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "checkbox",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "multi",
+        "score": 0,
+        "required": true
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "input",
+       "field": "q_b",
+       "title": "q_b",
+       "gs": {
+        "kind": "text",
+        "score": 0,
+        "required": true
+       }
+      },
+      {
+       "type": "input",
+       "field": "q_c",
+       "title": "q_c",
+       "gs": {
+        "kind": "rating",
+        "score": 0,
+        "required": true
+       }
+      },
+      {
+       "type": "input",
+       "field": "q_d",
+       "title": "q_d",
+       "gs": {
+        "kind": "number",
+        "score": 0,
+        "required": true
+       }
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": [],
+    "q_b": "   ",
+    "q_c": 0,
+    "q_d": 0
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {},
+    "moduleScores": {
+     "m_1": null
+    },
+    "total": null,
+    "missingRequired": [
+     "q_a",
+     "q_b"
+    ]
+   }
+  },
+  {
+   "name": "判定得分-AI给出文本题得分且封顶与下限",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "input",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "audio",
+        "score": 10,
+        "required": false,
+        "scoreSource": "ai"
+       }
+      },
+      {
+       "type": "input",
+       "field": "q_b",
+       "title": "q_b",
+       "gs": {
+        "kind": "image",
+        "score": 10,
+        "required": false,
+        "scoreSource": "ck"
+       }
+      },
+      {
+       "type": "input",
+       "field": "q_c",
+       "title": "q_c",
+       "gs": {
+        "kind": "text",
+        "score": 10,
+        "required": false,
+        "scoreSource": "ck"
+       }
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": {
+     "judged": 6.5
+    },
+    "q_b": {
+     "judged": 15
+    },
+    "q_c": {
+     "judged": -2
+    }
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_a": 6.5,
+     "q_b": 10,
+     "q_c": 0
+    },
+    "moduleScores": {
+     "m_1": 55
+    },
+    "total": 55,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "未作答的计分题按0分计入分母",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_b",
+       "title": "q_b",
+       "gs": {
+        "kind": "single",
+        "score": 30,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o1"
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_a": 10,
+     "q_b": 0
+    },
+    "moduleScores": {
+     "m_1": 25
+    },
+    "total": 25,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "选项值未知-按0分",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o9"
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_a": 0
+    },
+    "moduleScores": {
+     "m_1": 0
+    },
+    "total": 0,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "加权-被跳过的题不进权重也不进分",
+   "scoreMode": "weighted",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "weight": 1,
+        "scoreSource": "visitor",
+        "jumps": {
+         "o2": "q_c"
+        }
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 10
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_b",
+       "title": "q_b",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "weight": 5,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_c",
+       "title": "q_c",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "weight": 1,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 5
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o2",
+    "q_c": "o2"
+   },
+   "expected": {
+    "skipped": [
+     "q_b"
+    ],
+    "skippedModules": [],
+    "questionScores": {
+     "q_a": 10,
+     "q_b": null,
+     "q_c": 5
+    },
+    "moduleScores": {
+     "m_1": 75
+    },
+    "total": 75,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "加权-不计分的题不进权重",
+   "scoreMode": "weighted",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "weight": 1,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_z",
+       "title": "q_z",
+       "gs": {
+        "kind": "single",
+        "score": 0,
+        "required": false,
+        "weight": 100
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o2"
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_a": 0,
+     "q_z": null
+    },
+    "moduleScores": {
+     "m_1": 0
+    },
+    "total": 0,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "加权-多模块总分按全部题而不是模块分平均",
+   "scoreMode": "weighted",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "weight": 1,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "gsModule",
+     "field": "m_2",
+     "title": "模块m_2",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_b",
+       "title": "q_b",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "weight": 3,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 5
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o1",
+    "q_b": "o2"
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_a": 10,
+     "q_b": 5
+    },
+    "moduleScores": {
+     "m_1": 100,
+     "m_2": 50
+    },
+    "total": 62.5,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "隐藏题被跳过-不计分",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 0,
+        "required": false,
+        "jumps": {
+         "o2": "q_c"
+        }
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "input",
+       "field": "q_h",
+       "title": "q_h",
+       "gs": {
+        "kind": "text",
+        "score": 10,
+        "required": false,
+        "scoreSource": "ck",
+        "hiddenFromVisitor": true
+       }
+      },
+      {
+       "type": "radio",
+       "field": "q_c",
+       "title": "q_c",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o2",
+    "q_c": "o1"
+   },
+   "expected": {
+    "skipped": [
+     "q_h"
+    ],
+    "skippedModules": [],
+    "questionScores": {
+     "q_h": null,
+     "q_c": 10
+    },
+    "moduleScores": {
+     "m_1": 100
+    },
+    "total": 100,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "取整边界-得分率xx5向上取整(23/160)",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 100,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 20
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_b",
+       "title": "q_b",
+       "gs": {
+        "kind": "single",
+        "score": 60,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 3
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o1",
+    "q_b": "o1"
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_a": 20,
+     "q_b": 3
+    },
+    "moduleScores": {
+     "m_1": 14.38
+    },
+    "total": 14.38,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "取整边界-评分题0.125向上取整",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "input",
+       "field": "q_r",
+       "title": "q_r",
+       "gs": {
+        "kind": "rating",
+        "score": 1,
+        "required": false,
+        "scoreSource": "visitor",
+        "maxRating": 8
+       }
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_r": 1
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_r": 0.13
+    },
+    "moduleScores": {
+     "m_1": 12.5
+    },
+    "total": 12.5,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "取整边界-加权0.125向上取整",
+   "scoreMode": "weighted",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 800,
+        "required": false,
+        "weight": 1,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 1
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o1"
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_a": 1
+    },
+    "moduleScores": {
+     "m_1": 0.13
+    },
+    "total": 0.13,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "小数分值精确计算(0.1+0.2)",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 0.3,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 0.1
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_b",
+       "title": "q_b",
+       "gs": {
+        "kind": "single",
+        "score": 0.3,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 0.2
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o1",
+    "q_b": "o1"
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_a": 0.1,
+     "q_b": 0.2
+    },
+    "moduleScores": {
+     "m_1": 50
+    },
+    "total": 50,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "跳转到$end-之后的题全部跳过",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor",
+        "jumps": {
+         "o2": "$end"
+        }
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 10
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_b",
+       "title": "q_b",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "gsModule",
+     "field": "m_2",
+     "title": "模块m_2",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_c",
+       "title": "q_c",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o2",
+    "q_b": "o1",
+    "q_c": "o1"
+   },
+   "expected": {
+    "skipped": [
+     "q_b",
+     "q_c"
+    ],
+    "skippedModules": [
+     "m_2"
+    ],
+    "questionScores": {
+     "q_a": 10,
+     "q_b": null,
+     "q_c": null
+    },
+    "moduleScores": {
+     "m_1": 100,
+     "m_2": null
+    },
+    "total": 100,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "同一单选题多个选项跳到不同目标",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 0,
+        "required": false,
+        "jumps": {
+         "o1": "q_c",
+         "o2": "q_d"
+        }
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 0
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        },
+        {
+         "label": "选项o3",
+         "value": "o3",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_b",
+       "title": "q_b",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_c",
+       "title": "q_c",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      },
+      {
+       "type": "radio",
+       "field": "q_d",
+       "title": "q_d",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项o1",
+         "value": "o1",
+         "score": 10
+        },
+        {
+         "label": "选项o2",
+         "value": "o2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": "o2",
+    "q_d": "o1"
+   },
+   "expected": {
+    "skipped": [
+     "q_b",
+     "q_c"
+    ],
+    "skippedModules": [],
+    "questionScores": {
+     "q_b": null,
+     "q_c": null,
+     "q_d": 10
+    },
+    "moduleScores": {
+     "m_1": 100
+    },
+    "total": 100,
+    "missingRequired": []
+   }
+  },
+  {
+   "name": "数值作答匹配选项值(1.0与1同值)",
+   "scoreMode": "pass_rate",
+   "schema": [
+    {
+     "type": "gsModule",
+     "field": "m_1",
+     "title": "模块m_1",
+     "children": [
+      {
+       "type": "radio",
+       "field": "q_a",
+       "title": "q_a",
+       "gs": {
+        "kind": "single",
+        "score": 10,
+        "required": false,
+        "scoreSource": "visitor"
+       },
+       "options": [
+        {
+         "label": "选项1",
+         "value": "1",
+         "score": 10
+        },
+        {
+         "label": "选项2",
+         "value": "2",
+         "score": 0
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "answers": {
+    "q_a": 1.0
+   },
+   "expected": {
+    "skipped": [],
+    "skippedModules": [],
+    "questionScores": {
+     "q_a": 10
+    },
+    "moduleScores": {
+     "m_1": 100
+    },
+    "total": 100,
+    "missingRequired": []
+   }
+  }
+ ]
+}
