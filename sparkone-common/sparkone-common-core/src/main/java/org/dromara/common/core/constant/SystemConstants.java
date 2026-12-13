@@ -86,7 +86,7 @@ public interface SystemConstants {
      * 排除敏感属性字段
      */
     String[] EXCLUDE_PROPERTIES = { "password", "oldPassword", "newPassword", "confirmPassword",
-        "clientSecret", "accessKey", "secretKey", "appSecret" };
+        "clientSecret", "accessKey", "secretKey", "appSecret", "idCard" };
 
 
 }
