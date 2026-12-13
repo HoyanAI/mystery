@@ -1,6 +1,6 @@
 package org.dromara.system.service.impl;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.dromara.common.core.constant.CacheNames;
 import org.dromara.common.core.utils.SpringUtils;
 import org.dromara.common.redis.utils.CacheUtils;
@@ -37,7 +37,7 @@ class SysOssConfigInitializationTransactionTest {
         ConcurrentMapCacheManager cacheManager = new ConcurrentMapCacheManager();
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
         beans.registerSingleton("cacheManager", new TransactionAwareCacheManagerProxy(cacheManager));
-        beans.registerSingleton("objectMapper", new ObjectMapper().findAndRegisterModules());
+        beans.registerSingleton("objectMapper", new ObjectMapper());
         new SpringUtils().postProcessBeanFactory(beans);
 
         SysOssConfig config = new SysOssConfig();

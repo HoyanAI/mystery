@@ -1,7 +1,7 @@
 package org.dromara.upstream;
 
 import cn.hutool.extra.spring.SpringUtil;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.dromara.common.oss.core.OssClient;

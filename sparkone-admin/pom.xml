@@ -24,9 +24,10 @@
         </dependency>
 
         <!-- 数据库迁移 -->
+        <!-- Boot 4 的 Flyway 自动配置在专用 starter 里，只引 flyway-core 时迁移不会执行 -->
         <dependency>
-            <groupId>org.flywaydb</groupId>
-            <artifactId>flyway-core</artifactId>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-flyway</artifactId>
         </dependency>
         <dependency>
             <groupId>org.flywaydb</groupId>

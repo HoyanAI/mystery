@@ -105,7 +105,7 @@ public class AuthController {
         // 保留 username/password 等未在 LoginBody 声明的字段，避免被整体覆盖丢失。
         if (StringUtils.isNotBlank(loginBody.getTenantId())) {
             Map<String, Object> payload = JsonUtils.parseObject(body,
-                new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
+                new tools.jackson.core.type.TypeReference<Map<String, Object>>() {});
             if (payload != null) {
                 payload.put("tenantId", loginBody.getTenantId());
                 body = JsonUtils.toJsonString(payload);

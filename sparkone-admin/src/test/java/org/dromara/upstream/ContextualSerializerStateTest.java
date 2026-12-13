@@ -1,9 +1,9 @@
 package org.dromara.upstream;
 
-import com.fasterxml.jackson.databind.BeanProperty;
-import com.fasterxml.jackson.databind.JsonSerializer;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.type.TypeFactory;
+import tools.jackson.databind.BeanProperty;
+import tools.jackson.databind.ValueSerializer;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.type.TypeFactory;
 import org.dromara.common.sensitive.annotation.Sensitive;
 import org.dromara.common.sensitive.core.SensitiveStrategy;
 import org.dromara.common.sensitive.handler.SensitiveHandler;
@@ -52,15 +52,15 @@ class ContextualSerializerStateTest {
         A annotation = Bean.class.getDeclaredField(field).getAnnotation(type);
         BeanProperty p = Mockito.mock(BeanProperty.class);
         Mockito.when(p.getAnnotation(type)).thenReturn(annotation);
-        Mockito.when(p.getType()).thenReturn(TypeFactory.defaultInstance().constructType(rawType));
+        Mockito.when(p.getType()).thenReturn(TypeFactory.createDefaultInstance().constructType(rawType));
         return p;
     }
 
     @Test
     void sensitiveCreateContextualReturnsIndependentInstances() throws Exception {
         SensitiveHandler shared = new SensitiveHandler();
-        JsonSerializer<?> h1 = shared.createContextual(null, prop("phone", Sensitive.class, String.class));
-        JsonSerializer<?> h2 = shared.createContextual(null, prop("email", Sensitive.class, String.class));
+        ValueSerializer<?> h1 = shared.createContextual(null, prop("phone", Sensitive.class, String.class));
+        ValueSerializer<?> h2 = shared.createContextual(null, prop("email", Sensitive.class, String.class));
         assertNotSame(shared, h1);
         assertNotSame(h1, h2);
         assertEquals(SensitiveStrategy.PHONE, ReflectionTestUtils.getField(h1, "strategy"));
@@ -83,7 +83,7 @@ class ContextualSerializerStateTest {
             results.add(pool.submit(() -> {
                 start.await();
                 for (int i = 0; i < 20000; i++) {
-                    JsonSerializer<?> h = shared.createContextual(null, usePhone ? phone : email);
+                    ValueSerializer<?> h = shared.createContextual(null, usePhone ? phone : email);
                     Object s = ReflectionTestUtils.getField(h, "strategy");
                     if (s != (usePhone ? SensitiveStrategy.PHONE : SensitiveStrategy.EMAIL)) {
                         return false;
@@ -104,8 +104,8 @@ class ContextualSerializerStateTest {
         TranslationHandler shared = new TranslationHandler();
         BeanProperty a = prop("a", Translation.class, String.class);
         BeanProperty b = prop("b", Translation.class, String.class);
-        JsonSerializer<?> ha = shared.createContextual(null, a);
-        JsonSerializer<?> hb = shared.createContextual(null, b);
+        ValueSerializer<?> ha = shared.createContextual(null, a);
+        ValueSerializer<?> hb = shared.createContextual(null, b);
         assertNotSame(ha, hb);
         assertEquals("t_a", ((Translation) ReflectionTestUtils.getField(ha, "translation")).type());
         assertEquals("t_b", ((Translation) ReflectionTestUtils.getField(hb, "translation")).type());
@@ -128,7 +128,7 @@ class ContextualSerializerStateTest {
             TranslationHandler handler = new TranslationHandler(t);
             StringWriter w = new StringWriter();
             ObjectMapper om = new ObjectMapper();
-            try (var gen = om.getFactory().createGenerator(w)) {
+            try (var gen = om.createGenerator(w)) {
                 handler.serialize("raw-value", gen, null);
             }
             assertEquals("\"raw-value\"", w.toString());
@@ -140,8 +140,8 @@ class ContextualSerializerStateTest {
     @Test
     void sameHandlerNotReusedAcrossProperties() throws Exception {
         SensitiveHandler shared = new SensitiveHandler();
-        JsonSerializer<?> h1 = shared.createContextual(null, prop("phone", Sensitive.class, String.class));
-        JsonSerializer<?> h1b = shared.createContextual(null, prop("phone", Sensitive.class, String.class));
+        ValueSerializer<?> h1 = shared.createContextual(null, prop("phone", Sensitive.class, String.class));
+        ValueSerializer<?> h1b = shared.createContextual(null, prop("phone", Sensitive.class, String.class));
         assertNotSame(h1, h1b);
         assertSame(SensitiveStrategy.PHONE, ReflectionTestUtils.getField(h1b, "strategy"));
     }

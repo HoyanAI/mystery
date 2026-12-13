@@ -7,27 +7,21 @@ server:
   servlet:
     # 应用的访问路径
     context-path: /
-  # undertow 配置
-  undertow:
-    # HTTP post内容的最大大小。当值为-1时，默认值为大小是无限的
-    max-http-post-size: 1GB
-    # 以下的配置会影响buffer,这些buffer会用于服务器连接的IO操作,有点类似netty的池化内存管理
-    # 每块buffer的空间大小,对于大文件上传需要增加buffer大小
-    buffer-size: 16384
-    # 是否分配的直接内存
-    direct-buffers: true
+  # Tomcat 配置（Spring Boot 4 不再支持 Undertow）
+  tomcat:
     threads:
-      # 设置IO线程数, 它主要执行非阻塞的任务,它们会负责多个连接, 默认设置每个CPU核心一个线程
-      io: 8
-      # 阻塞任务线程池, 当执行类似servlet请求阻塞操作, undertow会从这个线程池中取得线程,它的值设置取决于系统的负载
-      worker: 256
-    # 添加其他大文件上传相关配置
-    options:
-      server:
-        # 请求解析超时时间
-        REQUEST_PARSE_TIMEOUT: 600000
-        # 最大请求时间
-        NO_REQUEST_TIMEOUT: 600000
+      # 最大工作线程数，对应原 Undertow 的 worker
+      max: 256
+      min-spare: 8
+    # 连接上连续多久读不到数据就断开（含上传过程中两次读之间的间隔，不是整个上传的总时长）。
+    # 原 Undertow 配的是 10 分钟；60 秒对正常的慢速上传足够，弱网下频繁断开再调大
+    connection-timeout: 60s
+    # 上传超过 spring.servlet.multipart 限制时，继续读掉的最大字节数。
+    # 读完才能把 413 的 JSON 返回给客户端，否则客户端只会看到连接被重置
+    max-swallow-size: 60MB
+    # 查询串里放行未编码的 [ ] { } |。Tomcat 默认对它们返回 400，原 Undertow 放行；
+    # axios 默认序列化数组、对象参数时会写出未编码的方括号（如 ids[]=1），移动端 user-ui 用的就是它
+    relaxed-query-chars: "[,],{,},|"
 
 captcha:
   # 是否启用验证码校验
@@ -96,6 +90,9 @@ spring:
     format:
       date-time: yyyy-MM-dd HH:mm:ss
   jackson:
+    # Jackson 3 的默认值与 Jackson 2 不同（例如字段改为按字母排序），会改变接口返回的 JSON。
+    # 开启后沿用升级前 Boot 对 Jackson 2 的默认值，保证前端拿到的格式不变
+    use-jackson2-defaults: true
     # 日期格式化
     date-format: yyyy-MM-dd HH:mm:ss
     serialization:

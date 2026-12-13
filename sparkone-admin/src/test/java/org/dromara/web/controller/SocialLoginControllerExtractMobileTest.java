@@ -1,7 +1,7 @@
 package org.dromara.web.controller;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import me.zhyd.oauth.model.AuthUser;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;

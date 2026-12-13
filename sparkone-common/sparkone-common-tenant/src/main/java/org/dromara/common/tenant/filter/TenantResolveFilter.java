@@ -62,7 +62,9 @@ public class TenantResolveFilter extends OncePerRequestFilter {
         // 1. 解析域名租户 code
         String code = request.getHeader(HEADER_NAME);
         if (StrUtil.isBlank(code) && isDevProfile()) {
-            code = request.getParameter(PARAM_NAME);
+            // 只从查询串取，不用 getParameter：后者会让 Tomcat 解析整个 multipart 请求体，
+            // 上传超限时异常会在过滤器里抛出，绕过 Spring 的 413 处理
+            code = queryParam(request.getQueryString(), PARAM_NAME);
             if (StrUtil.isBlank(code)) {
                 code = environment.getProperty(DEV_DEFAULT_CODE_PROPERTY, DEV_DEFAULT_CODE_FALLBACK);
             }
@@ -128,4 +130,26 @@ public class TenantResolveFilter extends OncePerRequestFilter {
         }
         return false;
     }
+
+    /**
+     * 从查询串里取参数值，不读取请求体。取不到返回 null。
+     */
+    static String queryParam(String queryString, String name) {
+        if (StrUtil.isBlank(queryString)) {
+            return null;
+        }
+        for (String pair : queryString.split("&")) {
+            int eq = pair.indexOf('=');
+            String key = eq < 0 ? pair : pair.substring(0, eq);
+            try {
+                if (name.equals(java.net.URLDecoder.decode(key, java.nio.charset.StandardCharsets.UTF_8))) {
+                    return eq < 0 ? "" : java.net.URLDecoder.decode(pair.substring(eq + 1), java.nio.charset.StandardCharsets.UTF_8);
+                }
+            } catch (IllegalArgumentException e) {
+                // 非法的百分号编码（如 %zz）跳过这一对，与 getParameter 的容错行为一致
+            }
+        }
+        return null;
+    }
+
 }

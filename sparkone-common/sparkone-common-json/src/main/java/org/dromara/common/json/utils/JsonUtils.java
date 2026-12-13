@@ -3,16 +3,14 @@ package org.dromara.common.json.utils;
 import cn.hutool.core.lang.Dict;
 import cn.hutool.core.util.ArrayUtil;
 import cn.hutool.core.util.ObjectUtil;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.dromara.common.core.utils.SpringUtils;
 import org.dromara.common.core.utils.StringUtils;
-
-import java.io.IOException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.exc.MismatchedInputException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -43,7 +41,7 @@ public class JsonUtils {
         }
         try {
             return OBJECT_MAPPER.writeValueAsString(object);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException(e);
         }
     }
@@ -55,7 +53,7 @@ public class JsonUtils {
      * @param clazz 要转换的目标对象类型
      * @param <T>   目标对象的泛型类型
      * @return 转换后的对象，如果字符串为空则返回null
-     * @throws RuntimeException 如果转换过程中发生IO异常，则抛出运行时异常
+     * @throws RuntimeException 如果转换过程中发生JSON处理异常，则抛出运行时异常
      */
     public static <T> T parseObject(String text, Class<T> clazz) {
         if (StringUtils.isEmpty(text)) {
@@ -63,7 +61,7 @@ public class JsonUtils {
         }
         try {
             return OBJECT_MAPPER.readValue(text, clazz);
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException(e);
         }
     }
@@ -75,7 +73,7 @@ public class JsonUtils {
      * @param clazz 要转换的目标对象类型
      * @param <T>   目标对象的泛型类型
      * @return 转换后的对象，如果字节数组为空则返回null
-     * @throws RuntimeException 如果转换过程中发生IO异常，则抛出运行时异常
+     * @throws RuntimeException 如果转换过程中发生JSON处理异常，则抛出运行时异常
      */
     public static <T> T parseObject(byte[] bytes, Class<T> clazz) {
         if (ArrayUtil.isEmpty(bytes)) {
@@ -83,7 +81,7 @@ public class JsonUtils {
         }
         try {
             return OBJECT_MAPPER.readValue(bytes, clazz);
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException(e);
         }
     }
@@ -95,7 +93,7 @@ public class JsonUtils {
      * @param typeReference 指定类型的TypeReference对象
      * @param <T>           目标对象的泛型类型
      * @return 转换后的对象，如果字符串为空则返回null
-     * @throws RuntimeException 如果转换过程中发生IO异常，则抛出运行时异常
+     * @throws RuntimeException 如果转换过程中发生JSON处理异常，则抛出运行时异常
      */
     public static <T> T parseObject(String text, TypeReference<T> typeReference) {
         if (StringUtils.isBlank(text)) {
@@ -103,7 +101,7 @@ public class JsonUtils {
         }
         try {
             return OBJECT_MAPPER.readValue(text, typeReference);
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException(e);
         }
     }
@@ -113,7 +111,7 @@ public class JsonUtils {
      *
      * @param text JSON格式的字符串
      * @return 转换后的Dict对象，如果字符串为空或者不是JSON格式则返回null
-     * @throws RuntimeException 如果转换过程中发生IO异常，则抛出运行时异常
+     * @throws RuntimeException 如果转换过程中发生JSON处理异常，则抛出运行时异常
      */
     public static Dict parseMap(String text) {
         if (StringUtils.isBlank(text)) {
@@ -124,7 +122,7 @@ public class JsonUtils {
         } catch (MismatchedInputException e) {
             // 类型不匹配说明不是json
             return null;
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException(e);
         }
     }
@@ -134,7 +132,7 @@ public class JsonUtils {
      *
      * @param text JSON格式的字符串
      * @return 转换后的Dict对象的列表，如果字符串为空则返回null
-     * @throws RuntimeException 如果转换过程中发生IO异常，则抛出运行时异常
+     * @throws RuntimeException 如果转换过程中发生JSON处理异常，则抛出运行时异常
      */
     public static List<Dict> parseArrayMap(String text) {
         if (StringUtils.isBlank(text)) {
@@ -142,7 +140,7 @@ public class JsonUtils {
         }
         try {
             return OBJECT_MAPPER.readValue(text, OBJECT_MAPPER.getTypeFactory().constructCollectionType(List.class, Dict.class));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException(e);
         }
     }
@@ -154,7 +152,7 @@ public class JsonUtils {
      * @param clazz 要转换的目标对象类型
      * @param <T>   目标对象的泛型类型
      * @return 转换后的对象的列表，如果字符串为空则返回空列表
-     * @throws RuntimeException 如果转换过程中发生IO异常，则抛出运行时异常
+     * @throws RuntimeException 如果转换过程中发生JSON处理异常，则抛出运行时异常
      */
     public static <T> List<T> parseArray(String text, Class<T> clazz) {
         if (StringUtils.isEmpty(text)) {
@@ -162,7 +160,7 @@ public class JsonUtils {
         }
         try {
             return OBJECT_MAPPER.readValue(text, OBJECT_MAPPER.getTypeFactory().constructCollectionType(List.class, clazz));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException(e);
         }
     }
