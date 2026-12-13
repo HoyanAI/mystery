@@ -8,7 +8,7 @@ AI 进入本仓库后必读的协作规则。`CLAUDE.md` 只是指向本文件�
 - 定位：神秘访客（GS）管理系统。品牌客户委托检查门店服务，系统支持按轮发布检查任务、访问员到店取证填问卷、内部评分质检、向客户交付报告、申诉、出访问员工资表。
 - 现状：**目前只有框架**（多租户、系统管理、租户管理、系统监控、登录），神访业务模块尚未建立。需求和方案见 `docs/mystery/README.md`。
 - 神访业务只建一个后端模块 `sparkone-modules/sparkone-gs`，包名 `org.dromara.gs`，按子包分子域（如 `org.dromara.gs.store`）。表前缀 `gs_`，接口路径 `/gs/<资源>`，权限码 `gs:<资源>:<动作>`，字典类型前缀 `gs_`，Mapper XML 放 `src/main/resources/mapper/gs/`。
-- 技术栈：Java 21、Spring Boot 3.5.16、MyBatis-Plus、Sa-Token、PostgreSQL 加 Flyway、Redis；后台前端 `web/` 是 Vue 3 加 Element Plus（pnpm）；移动端 `user-ui/` 是 Vue 3 加 Vant（npm）。
+- 技术栈：Java 21、Spring Boot 4.1（Tomcat 11、Jackson 3）、MyBatis-Plus、Sa-Token、PostgreSQL 加 Flyway、Redis；后台前端 `web/` 是 Vue 3 加 Element Plus（pnpm）；移动端 `user-ui/` 是 Vue 3 加 Vant（npm）。
 - 来源：2026-12-13 从 SparkOne 培训考试仓库抽取，上游是 RuoYi-Vue-Plus 5.4.0。已彻底分家，不要去原仓库同步代码。
 
 校验命令（改了哪一块就跑哪一块，全部通过才算完成）：
@@ -94,6 +94,8 @@ AI 进入本仓库后必读的协作规则。`CLAUDE.md` 只是指向本文件�
 - 每个接口都要有权限注解 `@SaCheckPermission("模块:资源:动作")`，增删改和导出加 `@Log`。不需要登录的接口要在 `application.yml` 的 `security.excludes` 登记，并说明原因。
 - 定时任务用 Spring 的 `@Scheduled`，多实例去重用 Redisson 锁，参照 `TenantSsoSyncJob`。全局开关在 `SchedulingConfig`。
 - 字段加密已开启：`mybatis-encryptor.enable: true`，算法 AES，密钥取环境变量 `MYBATIS_ENCRYPT_PASSWORD`（16、24 或 32 字节），启动时由 `EncryptorKeyValidator` 校验，不合法拒绝启动。**一旦有加密数据入库，就不能更换密钥**，否则旧数据无法解密。`@EncryptField` 字段只能做等值查询，模糊查询、排序、范围条件都无效。
+- JSON 用 Jackson 3：`ObjectMapper`、`JsonNode`、序列化器等在 `tools.jackson.*` 包下，只有注解（`@JsonIgnore`、`@JsonFormat` 等）仍是 `com.fasterxml.jackson.annotation`。全局 `ObjectMapper` 不可变，要加序列化器或修改器就声明 `JacksonModule` 的 Bean，不要在启动后改它。`spring.jackson.use-jackson2-defaults` 保证接口返回格式与升级前一致，不要关掉。
+- 过滤器、拦截器里不要调用 `request.getParameter` 读取业务参数：Tomcat 会因此解析整个 multipart 请求体。需要查询串参数时自己解析 `getQueryString()`。
 - 单元测试必须带 `@Tag("dev")`（需要在生产配置下也跑的再加 `@Tag("prod")`），没有标签的测试不会被执行。根 `pom.xml` 默认跳过测试，要用 `script/ci/ci.sh backend` 跑。
 
 ### 4.5 前端

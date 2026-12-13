@@ -1,6 +1,6 @@
 # 项目架构与模块总览
 
-> **定位**：神秘访客管理系统。后端 Java 21 加 Spring Boot 3.5.16，单体应用；后台前端 Vue 3 加 Element Plus；移动端 Vue 3 加 Vant；数据库 PostgreSQL，迁移用 Flyway。
+> **定位**：神秘访客管理系统。后端 Java 21 加 Spring Boot 4.1，单体应用；后台前端 Vue 3 加 Element Plus；移动端 Vue 3 加 Vant；数据库 PostgreSQL，迁移用 Flyway。
 > **维护规则**：本文只描述此刻的现状，新增或调整模块时直接改对应的行，模块下线就删行，不写历史。历史原因在 `devlog/`。颗粒度到模块级，全文控制在 200 行以内。
 > **检索边界**：基础模块索引暂未启用。按本表定位后用 `grep` 和读源码。与源码冲突时以源码为准，并顺手修正本文。
 
@@ -22,7 +22,7 @@ flowchart LR
 
 | 模块 | 路径入口 | 核心职责 | 关联依赖和库表 | 长期约束和雷区 | 最近关键 devlog |
 |---|---|---|---|---|---|
-| 启动入口 | `sparkone-admin/` | 启动类、全部配置文件、Flyway 迁移脚本、登录与验证码接口、租户品牌接口、首页概览接口 | `application*.yml`、`db/migration/`、`env-example.properties` | 新增业务模块要在这里改依赖、包扫描和接口文档分组，清单见 `.claude/skills/mystery-coding/references/new-module.md`。开发配置从 `~/.mystery/dev.properties` 读私有配置 | `2026-12-13_jin_framework_抽取base.md`、`2026-12-13_jin_framework_开发前框架加固.md` |
+| 启动入口 | `sparkone-admin/` | 启动类、全部配置文件、Flyway 迁移脚本、登录与验证码接口、租户品牌接口、首页概览接口 | `application*.yml`、`db/migration/`、`env-example.properties` | 新增业务模块要在这里改依赖、包扫描和接口文档分组，清单见 `.claude/skills/mystery-coding/references/new-module.md`。开发配置从 `~/.mystery/dev.properties` 读私有配置 | `2026-12-13_jin_framework_开发前框架加固.md`、`2026-12-13_jin_framework_升级SpringBoot4.md` |
 | 系统管理 | `sparkone-modules/sparkone-system/` 的 `controller/system` | 用户、角色、菜单、部门、岗位、字典、参数、通知、客户端、文件与存储配置 | `sys_user`、`sys_role`、`sys_menu`、`sys_dept`、`sys_post`、`sys_dict_*`、`sys_config`、`sys_notice`、`sys_client`、`sys_oss*` 及关联表 | 用户、角色、部门都归属租户。菜单编号 1 到 2103 已占用 | |
 | 租户 | 同上，`SysTenant*`、`TenantSso*` | 租户、租户套餐、租户品牌、企业微信等单点登录配置与通讯录同步 | `sys_tenant`、`sys_tenant_package`、`sys_tenant_sso_config`、`sys_tenant_sso_sync_log` | 新建租户必须先有套餐。租户只能看到套餐里勾选的菜单。通讯录同步由 `system/job/TenantSsoSyncJob` 定时执行，默认关闭 | |
 | 系统监控 | 同上，`controller/monitor` | 操作日志、登录日志、在线用户、缓存监控 | `sys_oper_log`、`sys_logininfor`、Redis | | |
@@ -35,7 +35,7 @@ flowchart LR
 | 模块 | 核心职责 | 使用时要知道的 |
 |---|---|---|
 | `core` | 统一返回 `R`、异常 `ServiceException`、常量、工具类、对象转换 `MapstructUtils` | 日志脱敏字段清单在 `SystemConstants.EXCLUDE_PROPERTIES` |
-| `web` | `BaseController`、全局异常处理、跨站脚本过滤、国际化 | Web 服务器是 undertow |
+| `web` | `BaseController`、全局异常处理、跨站脚本过滤、国际化 | Web 服务器是 Tomcat 11。上传超限的 413 JSON 由最外层的 `PayloadTooLargeFilter` 统一返回；CONNECT、TRACE、TRACK 由 `DisallowedMethodFilter` 拒绝 |
 | `mybatis` | `BaseEntity`、`BaseMapperPlus`、分页 `PageQuery` 和 `TableDataInfo`、数据权限注解 | 数据权限用 `@DataPermission` 加在 Mapper 方法上 |
 | `tenant` | 租户行级过滤、`TenantEntity`、`TenantHelper`、按请求头解析租户 | 不带 `tenant_id` 的表要加入 `tenant.excludes` |
 | `satoken`、`security` | 登录态 `LoginHelper`、权限校验、免登录路径 | 免登录路径在 `security.excludes` |
@@ -47,7 +47,7 @@ flowchart LR
 | `idempotent`、`ratelimiter` | 防重复提交 `@RepeatSubmit`、限流 `@RateLimiter` | |
 | `mail`、`sms`、`sse` | 邮件、短信、服务端推送 | 默认都关闭，通过环境变量开启 |
 | `social` | 第三方登录 | 依赖的 JustAuth 版本较旧。其中 `XcxAuthStrategy` 的 `loadUserByOpenid` 是空实现；基线里没有客户端授予 `xcx` 登录方式，所以目前调不到。**不要给客户端加 `xcx`，启用前必须先实现并评审** |
-| `translation`、`json`、`doc`、`bom` | 字段翻译、序列化配置、接口文档、依赖版本清单 | |
+| `translation`、`json`、`doc`、`bom` | 字段翻译、序列化配置、接口文档、依赖版本清单 | Jackson 3（`tools.jackson`），开启了 `spring.jackson.use-jackson2-defaults`。翻译修改器以 `JacksonModule` Bean 注册 |
 
 ## 3. 前端
 

@@ -1,6 +1,6 @@
 # Spring Boot 3.5 → 4.x 升级规划
 
-日期：2026-12-13　状态：已确认（2026-12-13），执行中
+日期：2026-12-13　状态：已完成（2026-12-13），执行记录见第 8 节
 
 依据：本仓库源码扫描；参照仓库 `SparkOne2.0`、`sparkone-guanfu`（都运行在 Boot 4.1.0）；原仓库的二期计划 `docs/plans/2026-10-30-next-reorg-execution-plan.md` 第 4 节（当时按带考试模块的大仓库估算，约 30 人天）；Spring 官方迁移指南和发布说明。
 
@@ -114,3 +114,43 @@ flowchart LR
 | 7.2 | Web 容器 | Tomcat 11。Boot 默认容器，默认禁用 TRACE，上传上限、超时、虚拟线程都有标准配置项 |
 | 7.3 | 时机 | 先升级，再实施 `06-账号与租户方案` 里的框架改动 |
 | 7.4 | Jackson 过渡 | 直接迁到 Jackson 3，不用过渡模块 |
+
+## 8. 执行记录（2026-12-13）
+
+实际用时约半天，远少于估计的 12 人天。主要原因是参照仓库提供了大部分新写法，测试和快照脚本让每一步都能马上验证。
+
+| 步骤 | 结果 |
+|---|---|
+| 0 基线 | `script/local/upgrade_baseline.py`：20 个接口快照、6 项租户隔离检查。在 3.5 上连录两次零差异 |
+| 1 预升级 | Hutool 5.8.47、Lombok 1.18.46、mapstruct-plus 1.5.1；删除未使用的 Guava、Velocity、anyline |
+| 2+3 合并 | Jackson 2 不在类路径上后无法单独编译，升级 Boot 与迁移 Jackson 3 合为一步 |
+| 4 收尾 | springdoc 3 只需改一个 import；Flyway starter 生效；`properties-migrator` 无改名提示；p6spy 3.9.1 在 Boot 4 下可用，保留 |
+| 5 回归 | `ci.sh all --with-it` 全部通过；快照与 3.5 逐字段零差异；6 项隔离检查通过；Redis 键带租户前缀；40MB 上传成功、55MB 返回 413 JSON；TRACE、TRACK 返回 405，CONNECT 被 Tomcat 以 501 拒绝；SSE 连接、断开正常 |
+
+最终版本：Boot 4.1.3（Spring Framework 7、Tomcat 11.0.27、Jackson 3.1.8、Flyway 12）、Sa-Token 1.45.0、MyBatis-Plus 3.5.17、dynamic-datasource 4.6.0、Redisson 4.6.1、springdoc 3.0.3、AWS SDK 2.48.1。
+
+与规划不同的地方：
+
+| 项 | 规划 | 实际 | 原因 |
+|---|---|---|---|
+| dynamic-datasource | 4.5.0 | 4.6.0 | 4.5.0 及以下有 CVE-2026-7045（SpEL 注入，中危）。本仓库只用静态 `@DS("master")`，实际不可利用，升级后扫描清零 |
+| Redis 多态类型校验 | 改为白名单 | 保持放行全部子类型，行为同升级前 | 缓存里有 Sa-Token 会话、Hutool `Dict` 等第三方类型，白名单漏一个就在运行时反序列化失败，需先盘点，另行处理 |
+| Sa-Token 上下文过滤器 | 照参照仓库补注册 | 未加 | SSE 的连接、关闭在本仓库实测无上下文报错，不做无依据的改动 |
+| springdoc | 可能要重写文档模块 | 只改一个 import | 本仓库的定制没有用到 springdoc 3 删除的接口 |
+| 自动配置类改包 | 7 个文件 | 6 个文件 | `TaskExecutionAutoConfiguration` 仍在原包 |
+
+升级中发现并修复的问题：
+
+1. **Jackson 3 默认按字母顺序输出字段**，快照比对报出 237 处字段顺序变化。开启 `spring.jackson.use-jackson2-defaults` 后零差异。
+2. **上传超限返回 500 而不是 413。** Tomcat 在第一次 `getParameter` 时解析 multipart 请求体，开发环境的租户兜底参数和 Sa-Token 取令牌（开启了 is-read-body）都会触发，异常发生在 DispatcherServlet 之前。新增最外层的 `PayloadTooLargeFilter` 统一返回 413 JSON，`TenantResolveFilter` 改为只从查询串取参数。
+3. **Redisson 4 提示 `nameMapper` 设在单机或集群配置上已弃用**，`RedisConfig` 和 `TenantConfig` 都改为在顶层 `Config` 上设置，租户前缀仍然覆盖普通前缀（Redis 键已核对）。
+
+4. **独立代码审查（Sonnet 子代理，只看 diff）发现并已修复：**
+   - 翻译模块的 `JacksonModule` Bean 原为实例方法，创建 JsonMapper 时会连带提前创建所有翻译实现，有循环依赖隐患，改为 `static`。
+   - Redis 自建的 JsonMapper 没有沿用 Jackson 2 的默认值，补上 `configureForJackson2()`。随之打开的“遇到未知字段报错”导致 Sa-Token 会话读不回来（`LoginUser.getLoginId()` 是只读计算属性），实测发现后关掉该项，与升级前一致。
+   - 两个 Redisson 定制器加显式 `@Order`，租户前缀的覆盖不再依赖配置类加载顺序。
+   - Tomcat 默认对查询串里未编码的 `[ ] { } |` 返回 400，原 Undertow 放行；axios 默认会写出未编码的方括号，配置 `relaxed-query-chars` 放行。
+   - `PayloadTooLargeFilter` 改用 `reset()`、兼容内层已用 `getWriter` 的情况、补分片数超限；`queryParam` 遇非法编码不再抛异常；敏感和翻译处理器的回退分支改用与 Jackson 2 等价的次级上下文化。
+   - 审查提出的“过滤器前提是否成立”已用真实超限请求证实；“尾斜杠不再匹配”是 Spring 6（Boot 3）就有的默认值，不是本次引入。
+
+性能：启动时间 3.7 秒 → 3.8 秒；空载内存（RSS）669MB → 711MB。

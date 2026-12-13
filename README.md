@@ -17,8 +17,8 @@
 
 | 部分 | 技术与版本 |
 |---|---|
-| 后端 | Java 21、Spring Boot 3.5.16、Maven（`./mvnw`，Maven 3.9.9） |
-| 后端主要组件 | MyBatis-Plus 3.5.16、Sa-Token 1.45.0、Redisson 3.52.0、Lock4j 2.2.7、Hutool 5.8.43、SpringDoc 2.8.17、JustAuth 1.16.7、PostgreSQL 驱动 42.7.14、Flyway |
+| 后端 | Java 21、Spring Boot 4.1.3（Tomcat 11、Jackson 3）、Maven（`./mvnw`，Maven 3.9.9） |
+| 后端主要组件 | MyBatis-Plus 3.5.17、Sa-Token 1.45.0、Redisson 4.6.1、Lock4j 2.2.7、Hutool 5.8.47、SpringDoc 3.0.3、dynamic-datasource 4.6.0、JustAuth 1.16.7、PostgreSQL 驱动与 Flyway（随 Boot 管理） |
 | 数据库与缓存 | PostgreSQL、Redis |
 | 后台前端 `web/` | Vue 3.5.44、Vite 6.3.2、TypeScript 5.8、Element Plus 2.11.9、Pinia 3.0.2、Vue Router 4.5.0、ECharts 5.6.0、Vitest 3.1.2，包管理器 pnpm 11.2.2，Node >= 18.18（CI 脚本按 Node 22 检查） |
 | 移动端 `user-ui/` | Vue 3.5、Vite 6、TypeScript 5.6、Vant 4.9、Pinia 2.3、Vue Router 4.5，包管理器 npm |
@@ -117,7 +117,7 @@ script/ci/ci.sh migration-guard      # 检查已有迁移脚本是否被改动
 
 ## 遗留事项
 
-- **Spring Boot 3.5 已停止开源维护。** 之后出现的漏洞只能手工覆盖依赖版本，需要单独排期升级到 Spring Boot 4.1。原仓库的二期升级计划（Jackson 3、Web 容器替换、JustAuth 3 等）记录在 `docs/plans/2026-10-30-next-reorg-execution-plan.md` 第 4 节，可作参考，其中的状态不代表本仓库。
+- **Spring Boot 4.1 的开源维护到 2027-07。** 2026-12-13 已从 3.5 升级，过程见 `docs/plans/2026-12-13-spring-boot-4-升级规划.md`；升到 4.2 需在 2027 年上半年排期。JustAuth 3、fastexcel 换 Fesod、Redis 序列化的类型白名单尚未处理。
 - **管理员初始密码是上游公开的默认值。** 基线数据里的管理员账号、`sys_client` 和 `sys_oss_config` 的示例值都是上游公开的默认值，部署后必须立即修改；对外开放的环境尤其不能跳过。
 - 后台首页只保留系统级统计，原有的业务统计项和「数据报表」页面已删除。
 - 考试准入以后先用人工标记，本框架不含考试功能。
