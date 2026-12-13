@@ -27,6 +27,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '个人中心' }
   },
   {
+    path: '/verify',
+    name: 'Verify',
+    component: () => import('@/pages/verify/index.vue'),
+    meta: { title: '实名认证' }
+  },
+  {
     path: '/:pathMatch(.*)*',
     redirect: '/'
   }

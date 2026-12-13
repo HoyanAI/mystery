@@ -27,6 +27,12 @@ export interface VisitorProfile {
   nickName: string
   authStatus: AuthStatus
   status: string
+  realName?: string
+  /** 已打码 */
+  idCard?: string
+  city?: string
+  authRejectReason?: string
+  commitmentSigned?: boolean
 }
 
 const loginHeaders = { isToken: false, isEncrypt: true, repeatSubmit: false }

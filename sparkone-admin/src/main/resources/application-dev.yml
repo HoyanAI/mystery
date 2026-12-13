@@ -275,3 +275,4 @@ gs:
   visitor:
     sms:
       mock-code: 123456
+      ip-limit-per-hour: 1000

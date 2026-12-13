@@ -9,7 +9,18 @@ import org.dromara.common.core.utils.DateUtils;
 import org.dromara.common.core.utils.StringUtils;
 import org.dromara.gs.visitor.GsVisitorConstants;
 import org.dromara.gs.visitor.domain.GsVisitor;
+import org.dromara.gs.visitor.domain.GsBlacklist;
+import org.dromara.gs.visitor.domain.bo.GsVisitorAuthProfileBo;
 import org.dromara.gs.visitor.domain.bo.GsVisitorRegisterBo;
+import org.dromara.gs.visitor.mapper.GsBlacklistMapper;
+import org.dromara.gs.visitor.service.GsVisitorAuthStateMachine;
+import org.dromara.gs.visitor.util.GsIdCardUtil;
+import cn.hutool.core.util.DesensitizedUtil;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import org.dromara.common.core.utils.MapstructUtils;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.transaction.annotation.Transactional;
+import java.util.Date;
 import org.dromara.gs.visitor.domain.vo.GsVisitorProfileVo;
 import org.dromara.gs.visitor.mapper.GsVisitorMapper;
 import org.dromara.gs.visitor.service.GsVisitorSmsService;
@@ -27,7 +38,12 @@ import org.springframework.stereotype.Service;
 public class GsVisitorAuthServiceImpl implements IGsVisitorAuthService {
 
     private final GsVisitorMapper baseMapper;
+    private final GsBlacklistMapper blacklistMapper;
     private final GsVisitorSmsService smsService;
+
+    /** 身份证号哈希密钥 */
+    @Value("${gs.visitor.id-hash-key}")
+    private String idHashKey;
 
     @Override
     public void register(GsVisitorRegisterBo bo) {
@@ -68,11 +84,71 @@ public class GsVisitorAuthServiceImpl implements IGsVisitorAuthService {
 
     @Override
     public GsVisitorProfileVo getProfile(Long visitorId) {
-        GsVisitorProfileVo vo = baseMapper.selectVoById(visitorId);
-        if (vo == null) {
+        GsVisitor visitor = baseMapper.selectById(visitorId);
+        if (visitor == null) {
             throw new ServiceException("访问员不存在");
         }
+        GsVisitorProfileVo vo = MapstructUtils.convert(visitor, GsVisitorProfileVo.class);
+        // 身份证号对本人也打码，不依赖 @Sensitive 的权限判断
+        vo.setIdCard(StringUtils.isBlank(visitor.getIdCard()) ? null : DesensitizedUtil.idCardNum(visitor.getIdCard(), 3, 4));
+        vo.setCommitmentSigned(visitor.getCommitmentSignedTime() != null);
         return vo;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void submitAuthProfile(Long visitorId, GsVisitorAuthProfileBo bo) {
+        GsVisitor visitor = baseMapper.selectById(visitorId);
+        if (visitor == null) {
+            throw new ServiceException("访问员不存在");
+        }
+        String current = visitor.getAuthStatus();
+        GsVisitorAuthStateMachine.transit(current, GsVisitorConstants.AUTH_PENDING);
+        if (!GsVisitorConstants.STATUS_NORMAL.equals(visitor.getStatus())) {
+            throw new ServiceException("账号状态异常，不能提交认证");
+        }
+        if (!Boolean.TRUE.equals(bo.getCommitmentAccepted())) {
+            throw new ServiceException("请阅读并同意承诺书");
+        }
+        String idCard = GsIdCardUtil.normalize(bo.getIdCard());
+        if (!GsIdCardUtil.isValid(idCard)) {
+            throw new ServiceException("身份证号格式不正确");
+        }
+        String hash = GsIdCardUtil.hash(idHashKey, idCard);
+        // 与拉黑串行化：同一身份证号的提交认证和拉黑不能交错
+        baseMapper.lockIdCardHash(hash);
+        if (blacklistMapper.exists(new LambdaQueryWrapper<GsBlacklist>()
+            .eq(GsBlacklist::getIdCardHash, hash).eq(GsBlacklist::getStatus, GsVisitorConstants.BLACKLIST_ACTIVE))) {
+            throw new ServiceException("该身份证号无法认证，如有疑问请联系平台");
+        }
+        if (baseMapper.exists(new LambdaQueryWrapper<GsVisitor>()
+            .eq(GsVisitor::getIdCardHash, hash).ne(GsVisitor::getVisitorId, visitorId))) {
+            throw new ServiceException("该身份证号已被其他账号使用");
+        }
+        Date now = DateUtils.getNowDate();
+        GsVisitor update = new GsVisitor();
+        update.setRealName(bo.getRealName().trim());
+        update.setIdCard(idCard);
+        update.setIdCardHash(hash);
+        update.setCity(bo.getCity().trim());
+        update.setCommitmentVersion(GsVisitorConstants.COMMITMENT_VERSION);
+        update.setCommitmentSignedTime(now);
+        update.setAuthSubmitTime(now);
+        update.setAuthStatus(GsVisitorConstants.AUTH_PENDING);
+        // 以当前状态为条件，防止并发提交或审核同时发生；驳回原因在这里清空
+        LambdaUpdateWrapper<GsVisitor> wrapper = new LambdaUpdateWrapper<GsVisitor>()
+            .eq(GsVisitor::getVisitorId, visitorId)
+            .eq(GsVisitor::getAuthStatus, current)
+            .set(GsVisitor::getAuthRejectReason, null);
+        int rows;
+        try {
+            rows = baseMapper.update(update, wrapper);
+        } catch (DuplicateKeyException e) {
+            throw new ServiceException("该身份证号已被其他账号使用");
+        }
+        if (rows == 0) {
+            throw new ServiceException("认证状态已变化，请刷新后重试");
+        }
     }
 
     private boolean existsMobile(String mobile) {

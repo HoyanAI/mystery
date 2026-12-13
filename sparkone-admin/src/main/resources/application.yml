@@ -172,6 +172,7 @@ tenant:
     - sys_oss_config
     # 神访平台级表（不属于任何租户）
     - gs_visitor
+    - gs_visitor_blacklist
 
 # MyBatisPlus配置
 # https://baomidou.com/config/
@@ -295,9 +296,13 @@ sse:
 # 神访业务配置
 gs:
   visitor:
+    # 身份证号哈希（HMAC-SHA256）密钥，默认取字段加密密钥；更换后已有哈希失效
+    id-hash-key: ${GS_VISITOR_ID_HASH_KEY:${mybatis-encryptor.password}}
     sms:
       # 是否用 sms4j 真实发送访问员短信验证码。关闭且未配置 mock-code 时拒绝发送
       enabled: ${GS_VISITOR_SMS_ENABLED:false}
       # sms4j 配置名与模板编号
       config-name: ${GS_VISITOR_SMS_CONFIG:config1}
       template-id: ${GS_VISITOR_SMS_TEMPLATE:}
+      # 同一 IP 每小时最多发送次数
+      ip-limit-per-hour: ${GS_VISITOR_SMS_IP_LIMIT:20}

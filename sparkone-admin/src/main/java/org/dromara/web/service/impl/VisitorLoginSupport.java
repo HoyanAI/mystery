@@ -65,8 +65,8 @@ public class VisitorLoginSupport {
             loginService.checkLogin(loginType, null, account, () -> found == null || credentialWrong.test(found));
             return found;
         });
-        // 凭证正确后才提示停用，只有知道密码或验证码的人能看到
-        if (SystemConstants.DISABLE.equals(visitor.getStatus())) {
+        // 凭证正确后才提示停用或拉黑，只有知道密码或验证码的人能看到；只有状态 0 能登录
+        if (!SystemConstants.NORMAL.equals(visitor.getStatus())) {
             throw new UserException("user.blocked", bo.getMobile());
         }
 

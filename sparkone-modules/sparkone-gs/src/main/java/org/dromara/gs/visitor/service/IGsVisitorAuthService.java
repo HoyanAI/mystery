@@ -1,6 +1,7 @@
 package org.dromara.gs.visitor.service;
 
 import org.dromara.gs.visitor.domain.GsVisitor;
+import org.dromara.gs.visitor.domain.bo.GsVisitorAuthProfileBo;
 import org.dromara.gs.visitor.domain.bo.GsVisitorRegisterBo;
 import org.dromara.gs.visitor.domain.vo.GsVisitorProfileVo;
 
@@ -30,4 +31,9 @@ public interface IGsVisitorAuthService {
      * 访问员本人的个人信息
      */
     GsVisitorProfileVo getProfile(Long visitorId);
+
+    /**
+     * 访问员提交认证资料。只允许已注册或已驳回的访问员提交，提交后进入待审核
+     */
+    void submitAuthProfile(Long visitorId, GsVisitorAuthProfileBo bo);
 }

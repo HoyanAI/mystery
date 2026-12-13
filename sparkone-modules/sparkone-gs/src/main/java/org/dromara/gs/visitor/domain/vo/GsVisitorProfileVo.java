@@ -34,6 +34,21 @@ public class GsVisitorProfileVo implements Serializable {
     /** 认证状态：registered 已注册、pending 待审核、verified 已认证、rejected 已驳回 */
     private String authStatus;
 
-    /** 账号状态：0 正常，1 停用 */
+    /** 账号状态：0 正常，1 停用，2 已拉黑 */
     private String status;
+
+    /** 真实姓名 */
+    private String realName;
+
+    /** 身份证号，已打码 */
+    private String idCard;
+
+    /** 城市 */
+    private String city;
+
+    /** 驳回原因 */
+    private String authRejectReason;
+
+    /** 是否已签署承诺书 */
+    private Boolean commitmentSigned;
 }

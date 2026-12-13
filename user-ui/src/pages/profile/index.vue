@@ -15,7 +15,17 @@
         <van-cell title="手机号" :value="maskMobile(profile?.mobile)" />
         <van-cell title="邮箱" :value="profile?.email || '—'" />
         <van-cell title="认证状态" :value="authStatusText" />
+        <template v-if="profile?.authStatus === 'verified'">
+          <van-cell title="姓名" :value="profile.realName || '—'" />
+          <van-cell title="身份证号" :value="profile.idCard || '—'" />
+        </template>
       </van-cell-group>
+      <div v-if="needVerify" class="verify-tip">
+        <p v-if="profile?.authStatus === 'rejected'" class="reject-reason">
+          驳回原因：{{ profile.authRejectReason || '—' }}
+        </p>
+        <van-button round block type="primary" @click="router.push('/verify')">去认证</van-button>
+      </div>
     </SurfaceCard>
 
     <van-button round block class="logout-btn" @click="handleLogout">退出登录</van-button>
@@ -45,6 +55,10 @@ const profile = computed(() => authStore.userInfo)
 const authStatusText = computed(() => {
   const s = profile.value?.authStatus
   return (s && AUTH_STATUS_TEXT[s]) || '—'
+})
+const needVerify = computed(() => {
+  const s = profile.value?.authStatus
+  return s === 'registered' || s === 'rejected'
 })
 const initial = computed(() => String(profile.value?.nickName || 'U').slice(0, 1).toUpperCase())
 
@@ -99,6 +113,15 @@ onMounted(() => {
   font-weight: 500;
   background: var(--color-primary-soft);
   color: var(--color-primary);
+}
+.verify-tip {
+  margin-top: var(--space-4);
+}
+.reject-reason {
+  margin: 0 0 var(--space-3);
+  font-size: var(--fs-small);
+  color: var(--color-danger);
+  overflow-wrap: anywhere;
 }
 .logout-btn {
   height: var(--touch-min);

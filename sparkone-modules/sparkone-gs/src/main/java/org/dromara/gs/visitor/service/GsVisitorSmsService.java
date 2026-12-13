@@ -47,7 +47,8 @@ public class GsVisitorSmsService {
     private String templateId;
 
     /** 同一 IP 每小时最多发送次数 */
-    static final int IP_LIMIT_PER_HOUR = 20;
+    @Value("${gs.visitor.sms.ip-limit-per-hour:20}")
+    private int ipLimitPerHour;
 
     /** 同一验证码最多允许错几次，达到后作废 */
     static final int MAX_FAILURES = 5;
@@ -64,8 +65,10 @@ public class GsVisitorSmsService {
      * @param ip     请求方 IP，用于按 IP 限流（接口上的注解只按手机号限流，换号码就能刷）
      */
     public void send(String mobile, String scene, String ip) {
-        if (RedisUtils.rateLimiter(GlobalConstants.GLOBAL_REDIS_KEY + "gs_visitor_sms_ip:" + ip, RateType.OVERALL,
-            IP_LIMIT_PER_HOUR, 3600) == -1) {
+        // 键里带上限值：Redisson 的 trySetRate 只在限流器首次创建时设置速率，
+        // 不带的话调整 gs.visitor.sms.ip-limit-per-hour 后，已存在的限流器仍按旧值执行
+        if (RedisUtils.rateLimiter(GlobalConstants.GLOBAL_REDIS_KEY + "gs_visitor_sms_ip:" + ipLimitPerHour + ":" + ip,
+            RateType.OVERALL, ipLimitPerHour, 3600) == -1) {
             throw new ServiceException("发送过于频繁，请稍后再试");
         }
         String code;

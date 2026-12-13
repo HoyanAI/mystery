@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import org.dromara.common.encrypt.annotation.EncryptField;
 import org.dromara.common.mybatis.core.domain.BaseEntity;
 
 import java.util.Date;
@@ -38,8 +39,54 @@ public class GsVisitor extends BaseEntity {
     /** 认证状态，见 GsVisitorConstants */
     private String authStatus;
 
-    /** 账号状态：0 正常，1 停用 */
+    /** 账号状态：0 正常，1 停用，2 已拉黑 */
     private String status;
+
+    /** 真实姓名 */
+    private String realName;
+
+    /** 身份证号（加密存储） */
+    @EncryptField
+    private String idCard;
+
+    /** 身份证号规范化后的 HMAC-SHA256，用于判重和黑名单匹配 */
+    private String idCardHash;
+
+    /** 常驻城市 */
+    private String city;
+
+    /** 签署的承诺书版本 */
+    private String commitmentVersion;
+
+    /** 承诺书签署时间 */
+    private Date commitmentSignedTime;
+
+    /** 最近一次提交认证时间 */
+    private Date authSubmitTime;
+
+    /** 审核人 */
+    private Long authReviewBy;
+
+    /** 审核时间 */
+    private Date authReviewTime;
+
+    /** 驳回原因 */
+    private String authRejectReason;
+
+    /** 已完成任务数 */
+    private Integer completedCount;
+
+    /** 被退回任务数 */
+    private Integer returnedCount;
+
+    /** 主动撤回任务数 */
+    private Integer withdrawnCount;
+
+    /** 放弃（超时）任务数 */
+    private Integer abandonedCount;
+
+    /** 最近执行日期 */
+    private Date lastExecutedDate;
 
     /** 最后登录 IP */
     private String loginIp;

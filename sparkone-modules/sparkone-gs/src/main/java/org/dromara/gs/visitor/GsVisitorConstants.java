@@ -25,6 +25,27 @@ public interface GsVisitorConstants {
     /** 认证状态：已驳回，需补资料 */
     String AUTH_REJECTED = "rejected";
 
+    /** 账号状态：正常 */
+    String STATUS_NORMAL = "0";
+
+    /** 账号状态：停用 */
+    String STATUS_DISABLED = "1";
+
+    /** 账号状态：已拉黑 */
+    String STATUS_BLACKLISTED = "2";
+
+    /** 黑名单状态：生效 */
+    String BLACKLIST_ACTIVE = "0";
+
+    /** 黑名单状态：已解除 */
+    String BLACKLIST_RELEASED = "1";
+
+    /** 当前承诺书版本 */
+    String COMMITMENT_VERSION = "v1";
+
+    /** 后台接口的权限码 */
+    String PERM_AUDIT = "gs:visitor:audit";
+
     /** 短信场景：登录 */
     String SMS_SCENE_LOGIN = "login";
 
