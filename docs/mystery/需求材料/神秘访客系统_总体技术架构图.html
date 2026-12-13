@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>神秘访客系统 · 总体技术架构图</title>
+  <style>
+    :root {
+      --navy: #204d72;
+      --blue: #2c679c;
+      --edge: #8baaca;
+      --ink: #19344b;
+      --muted: #4c6478;
+      --gold: #946b18;
+      --green: #46743d;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f2f4f5; color: var(--ink); font: 15px/1.48 "Microsoft YaHei", "PingFang SC", sans-serif; }
+    main { max-width: 1240px; margin: 24px auto; padding: 25px 32px 30px; background: white; border-radius: 12px; box-shadow: 0 4px 24px #18395312; }
+    header { text-align: center; margin-bottom: 20px; }
+    h1, h2, h3, h4, p { margin: 0; }
+    h1 { font-size: 26px; color: var(--navy); }
+    header p { margin-top: 4px; color: var(--muted); }
+    .entries, .storage { background: var(--navy); color: white; border-radius: 8px; }
+    .entries { display: grid; grid-template-columns: repeat(3, 1fr); padding: 13px 0; text-align: center; }
+    .entries article + article { border-left: 1px solid #ffffff40; }
+    h3 { font-size: 17px; }
+    .entries p, .storage p { font-size: 13px; color: #e3edf5; margin-top: 3px; }
+    .link { height: 26px; display: grid; place-items: center; }
+    .link svg { width: 14px; height: 26px; color: var(--blue); }
+    .link.up svg { transform: rotate(180deg); }
+    .zone { border: 1.5px dashed var(--edge); border-radius: 9px; background: #eff5fb; }
+    .zone > h2 { background: var(--blue); color: white; font-size: 15px; padding: 6px 14px; border-radius: 7px 7px 0 0; }
+    .route { display: grid; grid-template-columns: 1fr 1fr 1.24fr 1.05fr; gap: 24px; padding: 16px; }
+    .stage { position: relative; display: flex; flex-direction: column; padding: 12px; background: white; border: 1px solid #b7cde0; border-radius: 7px; }
+    .stage + .stage::before { content: "→"; position: absolute; left: -25px; width: 24px; top: 45%; text-align: center; font: bold 20px/1 sans-serif; color: var(--blue); }
+    .stage > h3 { margin-bottom: 11px; padding-bottom: 8px; border-bottom: 1px solid #d6e3ed; color: var(--navy); }
+    h4 { font-size: 14px; }
+    .stage p, .shared p { font-size: 13px; color: var(--muted); margin-top: 3px; }
+    .step + .step { margin-top: 14px; }
+    .state { margin-top: auto; padding-top: 14px; font-size: 13px; font-weight: bold; color: var(--blue); }
+    .branches { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .branches > div { padding: 7px; border-radius: 5px; background: #e8f0f8; }
+    .branches h4 { color: var(--navy); }
+    .merge { width: 100%; height: 20px; display: block; }
+    .qc { padding: 8px; border: 1px solid var(--edge); border-radius: 5px; background: #f4f8fc; }
+    .output { color: white; background: var(--green); padding: 7px 9px; border-radius: 5px; }
+    .output + .output { margin-top: 8px; }
+    .output small { display: block; color: #eef6ec; font-size: 12px; }
+    .output strong { font-size: 15px; }
+    .stage .appeal { margin-top: 9px; }
+    .shared { background: #fffaed; border-color: #b49752; }
+    .shared > h2 { background: var(--gold); }
+    .capabilities { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 13px 16px; }
+    .capabilities article { padding: 10px 12px; background: white; border: 1px solid #d8c18b; border-radius: 6px; }
+    .capabilities h3 { color: #78540f; font-size: 15px; }
+    .capabilities p + p { margin-top: 6px; }
+    .storage { padding: 12px 16px; }
+    .storage h2 { font-size: 16px; text-align: center; }
+    .storage p { margin: 6px 0 0; text-align: center; }
+    @media (max-width: 900px) {
+      main { padding: 18px; margin: 8px; }
+      .route { grid-template-columns: 1fr; gap: 22px; }
+      .stage + .stage::before { content: "↓"; top: -22px; left: calc(50% - 12px); }
+      .capabilities { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 540px) {
+      main { margin: 0; padding: 15px 10px; }
+      h1 { font-size: 21px; }
+      header p { font-size: 13px; }
+      .entries { grid-template-columns: 1fr; padding: 0 12px; }
+      .entries article { padding: 8px 0; }
+      .entries article + article { border-left: 0; border-top: 1px solid #ffffff40; }
+      .capabilities { grid-template-columns: 1fr; }
+    }
+    @page { size: A4 landscape; margin: 8mm; }
+    @media print {
+      body { background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      main { width: 100%; max-width: none; box-shadow: none; margin: 0; padding: 0; }
+      .route { grid-template-columns: 1fr 1fr 1.24fr 1.05fr; }
+      .capabilities { grid-template-columns: repeat(4, 1fr); }
+      .zone, .entries, .storage { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>神秘访客系统 · 总体技术架构图</h1>
+      <p>零版方案｜以本轮单店任务贯穿现场取证、审核评分与结果交付</p>
+    </header>
+    <section class="entries" aria-label="系统使用入口">
+      <article><h3>访问员移动端</h3><p>接收邀约、培训考试、现场取证与交卷</p></article>
+      <article><h3>项目团队工作后台</h3><p>客户经理、执行调度、CK 审核、QC 终审、营运</p></article>
+      <article><h3>客户报告入口</h3><p>客户及门店账号按授权查阅、按题申诉</p></article>
+    </section>
+    <div class="link" aria-hidden="true"><svg viewBox="0 0 14 26"><path id="arrow" d="M7 1v17 M3 17l4 6 4-6" fill="none" stroke="currentColor" stroke-width="1.7"/></svg></div>
+    <section class="zone" aria-labelledby="task">
+      <h2 id="task">单店检查任务：从派店到报告交付</h2>
+      <div class="route">
+        <article class="stage">
+          <h3>准备与派店</h3>
+          <div class="step"><h4>按轮发布</h4><p>门店名单匹配门店库，关联本轮问卷、培训与考题，按店生成任务。</p></div>
+          <div class="step"><h4>邀约与准入</h4><p>确定承接人及单店价格。访问员已认证且本轮考试满分后，开放问卷。</p></div>
+          <div class="state">一店一任务</div>
+        </article>
+        <article class="stage">
+          <h3>现场取证与交卷</h3>
+          <div class="step"><h4>证据先存，草稿可见</h4><p>照片、录音或视频保存后后台即可查看。访问员可稍后续填。</p></div>
+          <div class="step"><h4>正式提交触发初检</h4><p>校验必填答案与必传附件。缺件回到原任务补正、重提。</p></div>
+          <div class="state">初检通过后进入评分</div>
+        </article>
+        <article class="stage">
+          <h3>按题评分与 QC 放行</h3>
+          <div class="branches">
+            <div><h4>AI 音频评分</h4><p>用录音或视频音轨判断服务话术等可听内容。</p></div>
+            <div><h4>CK 人工评分</h4><p>查看陈列、制服等画面题，接手 AI 评分失败项。</p></div>
+          </div>
+          <svg class="merge" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path d="M25 0v8h50V0 M50 8v10m-2-4 2 4 2-4" fill="none" stroke="#6487a8" vector-effect="non-scaling-stroke"/></svg>
+          <div class="qc"><h4>评分齐全后交 QC</h4><p>随机抽检 20%，可加抽或全查。放行时锁定报告快照。</p></div>
+        </article>
+        <article class="stage">
+          <h3>报告与项目交付</h3>
+          <div class="output"><small>客户侧 · QC 放行后</small><strong>单店报告、全国汇总报告</strong></div>
+          <div class="output"><small>项目团队 · 项目完结后</small><strong>访问员工资表</strong></div>
+          <p class="appeal">支持 Excel 数据导出。客户按题申诉时另建工单，经营运核查、AM 处理；改分后更新两级报告。</p>
+        </article>
+      </div>
+    </section>
+    <div class="link up" aria-hidden="true"><svg viewBox="0 0 14 26"><use href="#arrow"/></svg></div>
+    <section class="zone shared" aria-labelledby="shared">
+      <h2 id="shared">跨环节共享能力</h2>
+      <div class="capabilities">
+        <article>
+          <h3>租户隔离与访问权限</h3>
+          <p><strong>项目准备</strong>时，按品牌和业务线隔离数据，在租户内设置客户可查看的门店。</p>
+          <p><strong>报告交付</strong>时，各轮沿用有效的门店授权。客户可看某店报告，能否听原始录音还要单独核验权限。</p>
+        </article>
+        <article>
+          <h3>证据归档与调阅</h3>
+          <p><strong>现场取证</strong>时，录音随单店任务保存并关联题目，交卷前后台即可查看。</p>
+          <p><strong>审核评分</strong>时按题调取这段录音。遇到<strong>客户申诉</strong>，营运可回到同一段录音的争议时点核查。</p>
+        </article>
+        <article><h3>语音处理与转写</h3><p>访员口述整理为待确认答案；现场录音转写供评分与复核。</p></article>
+        <article><h3>邮件通知</h3><p>发送任务邀约、超时提醒与缺件补正通知。</p></article>
+      </div>
+    </section>
+    <div class="link up" aria-hidden="true"><svg viewBox="0 0 14 26"><use href="#arrow"/></svg></div>
+    <section class="storage" aria-labelledby="storage-title">
+      <h2 id="storage-title">数据与文件存储</h2>
+      <p>数据库按任务保存答卷、得分和报告快照。照片、录音和视频按编号关联任务与题目，原件保存 6 个月，文字稿与汇总数据可长期保留。</p>
+    </section>
+  </main>
+</body>
+</html>

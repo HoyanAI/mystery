@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GS 神秘访客管理系统 · 零版端到端业务流程图</title>
+<style>
+  :root {
+    --bg: #F5F6F8;
+    --surface: #FFFFFF;
+    --border: #E5E7EB;
+    --border-strong: #D1D5DB;
+    --text: #1F2329;
+    --text-sub: #4E5969;
+    --text-muted: #86909C;
+    --blue: #1677FF;
+    --blue-bg: #E6F4FF;
+    --green: #00B42A;
+    --green-bg: #E8FFEA;
+    --orange: #FF7D00;
+    --orange-bg: #FFF7E8;
+    --red: #F53F3F;
+    --red-bg: #FFECE8;
+    --purple: #722ED1;
+    --purple-bg: #F9F0FF;
+    --cyan: #0FC6C2;
+    --cyan-bg: #E8FFFB;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    font-size: 13px;
+  }
+  /* Header */
+  .topbar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-shrink: 0;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-mark {
+    width: 28px; height: 28px; border-radius: 6px;
+    background: var(--blue); color: #fff;
+    display: grid; place-items: center; font-weight: 700; font-size: 13px;
+  }
+  .brand-title { font-size: 15px; font-weight: 600; }
+  .brand-sub { font-size: 12px; color: var(--text-muted); margin-top: 1px; }
+  .baselines {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  }
+  .tag {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 8px; border-radius: 3px;
+    font-size: 11.5px; background: #F2F3F5; color: var(--text-sub);
+    font-variant-numeric: tabular-nums;
+  }
+  .dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .dot-blue { background: var(--blue); }
+  .dot-green { background: var(--green); }
+  .dot-orange { background: var(--orange); }
+  .dot-red { background: var(--red); }
+
+  .controls { display: flex; align-items: center; gap: 8px; }
+  .btn {
+    height: 28px; padding: 0 10px; border-radius: 4px;
+    border: 1px solid var(--border-strong); background: var(--surface);
+    color: var(--text-sub); cursor: pointer; font-size: 12px;
+    display: inline-flex; align-items: center; gap: 5px;
+    transition: all .15s;
+  }
+  .btn:hover { border-color: var(--blue); color: var(--blue); }
+  .btn.active { background: var(--blue-bg); border-color: var(--blue); color: var(--blue); font-weight: 500; }
+
+  /* Role Filter Bar */
+  .rolebar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 8px 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+  .rolebar-label { font-size: 12px; color: var(--text-muted); margin-right: 4px; }
+  .role-pill {
+    height: 26px; padding: 0 10px; border-radius: 3px;
+    border: 1px solid var(--border); background: var(--surface);
+    color: var(--text-sub); font-size: 12px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: all .15s;
+  }
+  .role-pill:hover { border-color: var(--border-strong); background: #FAFAFA; }
+  .role-pill.active {
+    border-color: var(--blue); background: var(--blue-bg); color: var(--blue); font-weight: 500;
+  }
+  .role-swatch { width: 8px; height: 8px; border-radius: 2px; }
+
+  /* Main workspace */
+  .workspace {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+    position: relative;
+  }
+  .canvas-wrap {
+    flex: 1;
+    overflow: auto;
+    padding: 20px;
+    background-image: radial-gradient(#E0E2E7 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+  .svg-container {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    display: inline-block;
+    min-width: 100%;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    transform-origin: top left;
+  }
+
+  /* Inspector Drawer */
+  .inspector {
+    width: 340px;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+  .inspector-head {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .inspector-title { font-size: 14px; font-weight: 600; }
+  .inspector-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+  }
+  .kv-group { margin-bottom: 16px; }
+  .meeting-change { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .meeting-change .kv-label, .meeting-change .kv-val { color: #b42318; }
+  .meeting-change .kv-label { font-weight: 600; }
+  .kv-label { font-size: 11.5px; color: var(--text-muted); margin-bottom: 5px; font-weight: 500; }
+  .kv-val { font-size: 13px; color: var(--text); line-height: 1.55; }
+  .rule-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+  .rule-list li {
+    font-size: 12.5px; color: var(--text-sub); line-height: 1.5;
+    padding: 6px 9px; background: #F7F8FA; border-radius: 4px;
+    border-left: 2px solid var(--blue);
+  }
+  .state-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 8px; border-radius: 3px; font-size: 12px; font-weight: 500;
+    background: var(--blue-bg); color: var(--blue);
+    font-variant-numeric: tabular-nums;
+  }
+  .empty-tip {
+    color: var(--text-muted); font-size: 12.5px; line-height: 1.6;
+    padding: 14px; background: #F9FAFB; border: 1px dashed var(--border-strong);
+    border-radius: 6px;
+  }
+
+  /* SVG node interactivity */
+  .flow-node { cursor: pointer; transition: opacity .15s; }
+  .flow-node:hover .node-card { stroke: #1677FF; stroke-width: 1.5; }
+  .flow-node.selected .node-card { stroke: #1677FF; stroke-width: 2; filter: drop-shadow(0 2px 6px rgba(22,119,255,0.18)); }
+  .flow-node.dimmed { opacity: 0.22; }
+  .flow-edge.dimmed { opacity: 0.15; }
+  .flow-node:focus-visible .node-card { stroke: var(--blue); stroke-width: 2; }
+  @page { size: A3 landscape; margin: 9mm; }
+  @media print {
+    body,.workspace,.canvas-wrap { display:block; height:auto; overflow:visible; background:white; }
+    .controls,.rolebar,.inspector { display:none; }
+    .canvas-wrap,.svg-container { padding:0; }
+    .svg-container { width:100%; transform:none !important; box-shadow:none; border:none; }
+    #flow-svg { display:block; width:100%; height:auto; }
+    .flow-node.dimmed,.flow-edge.dimmed { opacity:1; }
+    .topbar { padding:0 0 3mm; }
+    * { print-color-adjust:exact; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">GS</div>
+    <div>
+      <div class="brand-title">神秘访客（GS）管理系统 · 端到端业务与角色流程图</div>
+      <div class="brand-sub">零版 · 2026-12-10　从问卷准备到报告交付、客户申诉与项目完结出表</div>
+    </div>
+  </div>
+  <div class="baselines">
+    <span class="tag"><span class="dot dot-blue"></span>品牌隔离 · 门店权限</span>
+    <span class="tag"><span class="dot dot-green"></span>单店可调价</span>
+    <span class="tag"><span class="dot dot-green"></span>模板批量导题</span>
+    <span class="tag"><span class="dot dot-orange"></span>多人响应归属待定</span>
+  </div>
+  <div class="controls">
+    <button class="btn" data-scale="0.85" onclick="setZoom(0.85)">85%</button>
+    <button class="btn active" id="zoom-100" data-scale="1" onclick="setZoom(1)">100%</button>
+    <button class="btn" data-scale="1.15" onclick="setZoom(1.15)">115%</button>
+    <button class="btn" onclick="window.print()">打印 / 存PDF</button>
+  </div>
+</header>
+
+<div class="rolebar" id="rolebar">
+  <span class="rolebar-label">角色高亮筛选：</span>
+  <button class="role-pill active" data-role="ALL" onclick="filterRole('ALL', this)">全角色全景</button>
+  <button class="role-pill" data-role="ADMIN" onclick="filterRole('ADMIN', this)"><span class="role-swatch" style="background:#4E5969"></span>超级管理员</button>
+  <button class="role-pill" data-role="AM" onclick="filterRole('AM', this)"><span class="role-swatch" style="background:#1677FF"></span>AM（客户经理）</button>
+  <button class="role-pill" data-role="FRONT" onclick="filterRole('FRONT', this)"><span class="role-swatch" style="background:#0FC6C2"></span>前台</button>
+  <button class="role-pill" data-role="VISITOR" onclick="filterRole('VISITOR', this)"><span class="role-swatch" style="background:#FF7D00"></span>访问员（H5）</button>
+  <button class="role-pill" data-role="AI" onclick="filterRole('AI', this)"><span class="role-swatch" style="background:#722ED1"></span>AI 引擎</button>
+  <button class="role-pill" data-role="CK" onclick="filterRole('CK', this)"><span class="role-swatch" style="background:#00B42A"></span>CK 审核员</button>
+  <button class="role-pill" data-role="QC" onclick="filterRole('QC', this)"><span class="role-swatch" style="background:#0958D9"></span>QC 终审</button>
+  <button class="role-pill" data-role="OPS" onclick="filterRole('OPS', this)"><span class="role-swatch" style="background:#D97706"></span>营运</button>
+  <button class="role-pill" data-role="CLIENT" onclick="filterRole('CLIENT', this)"><span class="role-swatch" style="background:#F53F3F"></span>客户 / 门店</button>
+</div>
+
+<div class="workspace">
+  <div class="canvas-wrap">
+    <div class="svg-container" id="svg-container">
+      <svg id="flow-svg" viewBox="0 0 1380 860" width="1380" height="860" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M1 1.5L8.5 5L1 8.5" fill="none" stroke="#86909C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+          <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M1 1.5L8.5 5L1 8.5" fill="none" stroke="#1677FF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+          <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M1 1.5L8.5 5L1 8.5" fill="none" stroke="#F53F3F" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+          <marker id="arrow-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M1 1.5L8.5 5L1 8.5" fill="none" stroke="#FF7D00" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+        </defs>
+
+        <!-- 5 Stage Columns Background -->
+        <rect x="16" y="16" width="252" height="680" rx="8" fill="#FAFBFD" stroke="#E5E7EB"/>
+        <rect x="284" y="16" width="256" height="680" rx="8" fill="#FAFBFD" stroke="#E5E7EB"/>
+        <rect x="556" y="16" width="276" height="680" rx="8" fill="#FAFBFD" stroke="#E5E7EB"/>
+        <rect x="848" y="16" width="252" height="680" rx="8" fill="#FAFBFD" stroke="#E5E7EB"/>
+        <rect x="1116" y="16" width="248" height="680" rx="8" fill="#FAFBFD" stroke="#E5E7EB"/>
+
+        <!-- Stage Headers -->
+        <g font-size="13" font-weight="600" fill="#1F2329">
+          <rect x="16" y="16" width="252" height="38" rx="8" fill="#E6F4FF"/>
+          <rect x="16" y="42" width="252" height="12" fill="#E6F4FF"/>
+          <text x="32" y="39" fill="#0958D9">01 准备与发布（配置层）</text>
+
+          <rect x="284" y="16" width="256" height="38" rx="8" fill="#E8FFFB"/>
+          <rect x="284" y="42" width="256" height="12" fill="#E8FFFB"/>
+          <text x="300" y="39" fill="#08979C">02 准入、派单与培训</text>
+
+          <rect x="556" y="16" width="276" height="38" rx="8" fill="#FFF7E8"/>
+          <rect x="556" y="42" width="276" height="12" fill="#FFF7E8"/>
+          <text x="572" y="39" fill="#D46B08">03 执行与 AI 初检</text>
+
+          <rect x="848" y="16" width="252" height="38" rx="8" fill="#E8FFEA"/>
+          <rect x="848" y="42" width="252" height="12" fill="#E8FFEA"/>
+          <text x="864" y="39" fill="#008020">04 分级审核与 QC 放行</text>
+
+          <rect x="1116" y="16" width="248" height="38" rx="8" fill="#F9F0FF"/>
+          <rect x="1116" y="42" width="248" height="12" fill="#F9F0FF"/>
+          <text x="1132" y="39" fill="#531DAB">05 交付、申诉与结算终点</text>
+        </g>
+
+        <!-- EDGES -->
+        <g fill="none" stroke-width="1.5">
+          <!-- Stage 1 -->
+          <path class="flow-edge" d="M142 152 L142 178" stroke="#86909C" marker-end="url(#arrow)"/>
+          <path class="flow-edge" d="M34 113 H24 V373 H34" stroke="#86909C" marker-end="url(#arrow)"/>
+          <path class="flow-edge" d="M250 235 H258 V482 H250" stroke="#86909C" marker-end="url(#arrow)"/>
+          <path class="flow-edge" d="M142 426 L142 456" stroke="#86909C" marker-end="url(#arrow)"/>
+          <!-- S1 -> S2 -->
+          <path class="flow-edge" d="M250 510 H276 V235 H302" stroke="#1677FF" marker-end="url(#arrow-blue)"/>
+          <!-- Stage 2 -->
+          <path class="flow-edge" d="M302 118 H293 V375 H302" stroke="#86909C" marker-end="url(#arrow)"/>
+          <path class="flow-edge" d="M412 154 L412 184" stroke="#86909C" marker-end="url(#arrow)"/>
+          <path class="flow-edge" d="M522 245 H529 V450 H455 V472" stroke="#86909C" marker-end="url(#arrow)"/>
+          <path class="flow-edge" d="M412 436 L412 472" stroke="#86909C" marker-end="url(#arrow)"/>
+          <!-- S2 -> S3 -->
+          <path class="flow-edge" d="M522 526 L542 526 L542 118 L574 118" stroke="#1677FF" marker-end="url(#arrow-blue)"/>
+          <!-- Stage 3 -->
+          <path class="flow-edge" d="M694 164 L694 196" stroke="#86909C" marker-end="url(#arrow)"/>
+          <path class="flow-edge" d="M694 314 L694 348" stroke="#86909C" marker-end="url(#arrow)"/>
+          <!-- AI Precheck fail back to fill -->
+          <path class="flow-edge" d="M644 464 V548" stroke="#F53F3F" stroke-dasharray="4 3" marker-end="url(#arrow-red)"/>
+          <text x="639" y="499" text-anchor="end" font-size="10.5" fill="#F53F3F">缺件即退</text>
+          <!-- S3 -> S4 -->
+          <path class="flow-edge" d="M814 394 H836 V122 H864" stroke="#1677FF" marker-end="url(#arrow-blue)"/>
+          <path class="flow-edge" d="M836 394 V268 H864" stroke="#1677FF" marker-end="url(#arrow-blue)"/>
+          <!-- Stage 4 -->
+          <path class="flow-edge" d="M974 166 L974 208" stroke="#722ED1" stroke-dasharray="4 3" marker-end="url(#arrow-orange)"/>
+          <text x="980" y="192" font-size="10.5" fill="#D46B08">失败自动降级</text>
+          <path class="flow-edge" d="M1082 122 L1094 122 L1094 426 L1082 426" stroke="#86909C" marker-end="url(#arrow)"/>
+          <path class="flow-edge" d="M974 332 L974 372" stroke="#86909C" marker-end="url(#arrow)"/>
+          <!-- QC return to CK / Visitor -->
+          <path class="flow-edge" d="M864 426 L854 426 L854 290 L864 290" stroke="#86909C" stroke-dasharray="2 4" marker-end="url(#arrow)"/>
+          <path class="flow-edge" d="M974 486 L974 532 L694 532 L694 548" stroke="#86909C" stroke-dasharray="2 4" marker-end="url(#arrow)"/>
+          <path class="flow-edge" d="M864 290 L822 290 L822 596 L814 596" stroke="#86909C" stroke-dasharray="2 4" marker-end="url(#arrow)"/>
+          <!-- Returned back to fill -->
+          <path class="flow-edge" d="M574 596 L562 596 L562 280 L574 280" stroke="#FF7D00" stroke-dasharray="4 3" marker-end="url(#arrow-orange)"/>
+          <text x="720" y="526" font-size="10.5" fill="#687384">人工审核退回路径（原图）</text>
+
+          <!-- S4 -> S5 -->
+          <path class="flow-edge" d="M1082 448 L1102 448 L1102 118 L1132 118" stroke="#1677FF" marker-end="url(#arrow-blue)"/>
+          <!-- Stage 5 -->
+          <path class="flow-edge" d="M1240 166 L1240 198" stroke="#86909C" marker-end="url(#arrow)"/>
+          <text x="1135" y="319" font-size="10.5" fill="#4E5969">项目完结后 ↓</text>
+          <!-- Appeal loop -->
+          <path class="flow-edge" d="M1346 248 H1359 V492 H1353" stroke="#F53F3F" stroke-dasharray="4 3" marker-end="url(#arrow-red)"/>
+          
+          
+        </g>
+
+        <!-- NODES -->
+        <!-- Stage 1 Nodes -->
+        <g class="flow-node" data-id="N01" data-role="ADMIN" id="N01" tabindex="0" role="button" aria-label="N01 开通租户与全局规则" onclick="selectNode('N01', this)">
+          <rect class="node-card" x="34" y="72" width="216" height="80" rx="6" fill="#fff" stroke="#D1D5DB"/>
+          <rect x="34" y="72" width="4" height="80" rx="2" fill="#4E5969"/>
+          <rect x="46" y="80" width="76" height="18" rx="3" fill="#F2F3F5"/>
+          <text x="52" y="93" font-size="11" font-weight="600" fill="#4E5969">超级管理员</text>
+          <text x="46" y="116" font-size="12.5" font-weight="600" fill="#1F2329">开通租户与全局规则</text>
+          <text x="46" y="135" font-size="11.5" fill="#4E5969">品牌×业务线隔离 · 审核路径</text>
+        </g>
+
+        <g class="flow-node" data-id="N02" data-role="AM" id="N02" tabindex="0" role="button" aria-label="N02 建项目与本轮问卷" onclick="selectNode('N02', this)">
+          <rect class="node-card" x="34" y="178" width="216" height="114" rx="6" fill="#fff" stroke="#D1D5DB"/>
+          <rect x="34" y="178" width="4" height="114" rx="2" fill="#1677FF"/>
+          <rect x="46" y="186" width="94" height="18" rx="3" fill="#E6F4FF"/>
+          <text x="52" y="199" font-size="11" font-weight="600" fill="#1677FF">AM 客户经理</text>
+          <text x="46" y="222" font-size="12.5" font-weight="600" fill="#1F2329">建项目与本轮问卷</text>
+          <text x="46" y="241" font-size="11.5" fill="#4E5969">模板批量导题，手动配置跳转及显隐</text>
+          <text x="46" y="258" font-size="11.5" fill="#4E5969">配置本轮培训 PPT 和考试题</text>
+          <text x="46" y="275" font-size="11" fill="#86909C">复杂计分待业务样例</text>
+        </g>
+
+        <g class="flow-node" data-id="N03" data-role="AM,FRONT" id="N03" tabindex="0" role="button" aria-label="N03 匹配门店清单与单店价格" onclick="selectNode('N03', this)">
+          <rect class="node-card" x="34" y="320" width="216" height="106" rx="6" fill="#fff" stroke="#D1D5DB"/>
+          <rect x="34" y="320" width="4" height="106" rx="2" fill="#0FC6C2"/>
+          <rect x="46" y="328" width="75" height="18" rx="3" fill="#E8FFFB"/>
+          <text x="52" y="341" font-size="11" font-weight="600" fill="#08979C">AM / 前台</text>
+          <text x="46" y="364" font-size="12.5" font-weight="600" fill="#1F2329">匹配门店清单与单店价格</text>
+          <text x="46" y="383" font-size="11.5" fill="#4E5969">按当轮 Excel 匹配门店、核对数量</text>
+          <text x="46" y="400" font-size="11.5" fill="#4E5969">派店时可调价，超比例需审批</text>
+          <text x="46" y="416" font-size="11" fill="#86909C">审批比例、方式待定</text>
+        </g>
+
+        <g class="flow-node" data-id="N04" data-role="FRONT" id="N04" tabindex="0" role="button" aria-label="N04 发布问卷（项目启动）" onclick="selectNode('N04', this)">
+          <rect class="node-card" x="34" y="456" width="216" height="96" rx="6" fill="#fff" stroke="#D1D5DB"/>
+          <rect x="34" y="456" width="4" height="96" rx="2" fill="#0FC6C2"/>
+          <rect x="46" y="464" width="94" height="18" rx="3" fill="#E8FFFB"/>
+          <text x="52" y="477" font-size="11" font-weight="600" fill="#08979C">前台</text>
+          <text x="46" y="500" font-size="12.5" font-weight="600" fill="#1F2329">发布问卷（项目启动）</text>
+          <text x="46" y="519" font-size="11.5" fill="#4E5969">批量生成「待分配」单店任务</text>
+          <text x="46" y="536" font-size="11" fill="#1677FF">状态：PENDING_ASSIGN</text>
+        </g>
+
+        <!-- Stage 2 Nodes -->
+        <g class="flow-node" data-id="N05" data-role="VISITOR" id="N05" tabindex="0" role="button" aria-label="N05 独立注册、认证与承诺书" onclick="selectNode('N05', this)">
+          <rect class="node-card" x="302" y="72" width="220" height="82" rx="6" fill="#fff" stroke="#D1D5DB"/>
+          <rect x="302" y="72" width="4" height="82" rx="2" fill="#FF7D00"/>
+          <rect x="314" y="80" width="82" height="18" rx="3" fill="#FFF7E8"/>
+          <text x="320" y="93" font-size="11" font-weight="600" fill="#D46B08">访问员（H5）</text>
+          <text x="314" y="116" font-size="12.5" font-weight="600" fill="#1F2329">独立注册、认证与承诺书</text>
+          <text x="314" y="135" font-size="11.5" fill="#4E5969">新系统重新注册，常用邮箱必填</text>
+        </g>
+
+        <g class="flow-node" data-id="N06" data-role="FRONT,VISITOR" id="N06" tabindex="0" role="button" aria-label="N06 筛选候选人并发送邮件邀请" onclick="selectNode('N06', this)">
+          <rect class="node-card" x="302" y="184" width="220" height="104" rx="6" fill="#fff" stroke="#D1D5DB"/>
+          <rect x="302" y="184" width="4" height="104" rx="2" fill="#0FC6C2"/>
+          <rect x="314" y="192" width="142" height="18" rx="3" fill="#E8FFFB"/>
+          <text x="320" y="205" font-size="11" font-weight="600" fill="#08979C">前台 / 访问员</text>
+          <text x="314" y="228" font-size="12.5" font-weight="600" fill="#1F2329">筛选候选人并发送邮件邀请</text>
+          <text x="314" y="247" font-size="11.5" fill="#4E5969">按城市和经验等条件筛选</text>
+          <text x="314" y="264" font-size="11.5" fill="#4E5969">多人响应同一门店，归属规则待定</text>
+        </g>
+
+        <g class="flow-node" data-id="N07" data-role="VISITOR" id="N07" tabindex="0" role="button" aria-label="N07 在线培训与满分考试" onclick="selectNode('N07', this)">
+          <rect class="node-card" x="302" y="320" width="220" height="116" rx="6" fill="#fff" stroke="#D1D5DB"/>
+          <rect x="302" y="320" width="4" height="116" rx="2" fill="#FF7D00"/>
+          <rect x="314" y="328" width="82" height="18" rx="3" fill="#FFF7E8"/>
+          <text x="320" y="341" font-size="11" font-weight="600" fill="#D46B08">访问员（H5）</text>
+          <text x="314" y="364" font-size="12.5" font-weight="600" fill="#1F2329">在线培训与满分考试</text>
+          <text x="314" y="383" font-size="11.5" fill="#4E5969">PPT 学习，可重考至满分</text>
+          <text x="314" y="400" font-size="11.5" fill="#F53F3F">考前可看门店地址，不能看问卷</text>
+          <text x="314" y="418" font-size="11" fill="#1677FF">状态：PENDING_TRAINING</text>
+        </g>
+
+        <g class="flow-node" data-id="N08" data-role="FRONT,VISITOR" id="N08" tabindex="0" role="button" aria-label="N08 待执行调度与 72h 提醒" onclick="selectNode('N08', this)">
+          <rect class="node-card" x="302" y="472" width="220" height="106" rx="6" fill="#fff" stroke="#D1D5DB"/>
+          <rect x="302" y="472" width="4" height="106" rx="2" fill="#722ED1"/>
+          <rect x="314" y="480" width="112" height="18" rx="3" fill="#F9F0FF"/>
+          <text x="320" y="493" font-size="11" font-weight="600" fill="#722ED1">访问员 / 前台</text>
+          <text x="314" y="516" font-size="12.5" font-weight="600" fill="#1F2329">待执行调度与 72h 提醒</text>
+          <text x="314" y="535" font-size="11.5" fill="#4E5969">本轮满分、已认证且已有任务归属</text>
+          <text x="314" y="552" font-size="11.5" fill="#4E5969">未完成以邮件提醒，不自动收回</text>
+          <text x="314" y="568" font-size="11" fill="#1677FF">状态：PENDING_VISIT</text>
+        </g>
+
+        <!-- Stage 3 Nodes -->
+        <g class="flow-node" data-id="N09" data-role="VISITOR" id="N09" tabindex="0" role="button" aria-label="N09 到店取证，先传附件" onclick="selectNode('N09', this)">
+          <rect class="node-card" x="574" y="72" width="240" height="92" rx="6" fill="#fff" stroke="#D1D5DB"/>
+          <rect x="574" y="72" width="4" height="92" rx="2" fill="#FF7D00"/>
+          <rect x="586" y="80" width="116" height="18" rx="3" fill="#FFF7E8"/>
+          <text x="592" y="93" font-size="11" font-weight="600" fill="#D46B08">访问员（H5）</text>
+          <text x="586" y="116" font-size="12.5" font-weight="600" fill="#1F2329">到店取证，先传附件</text>
+          <text x="586" y="135" font-size="11.5" fill="#4E5969">上传保存后后台即可查看材料</text>
+          <text x="586" y="152" font-size="11" fill="#1677FF">正文可稍后续填，仍为草稿</text>
+        </g>
+
+        <g class="flow-node" data-id="N10" data-role="VISITOR,AI" id="N10" tabindex="0" role="button" aria-label="N10 口述开放题，人工核对" onclick="selectNode('N10', this)">
+          <rect class="node-card" x="574" y="196" width="240" height="118" rx="6" fill="#fff" stroke="#D1D5DB"/>
+          <rect x="574" y="196" width="4" height="118" rx="2" fill="#FF7D00"/>
+          <rect x="586" y="204" width="116" height="18" rx="3" fill="#FFF7E8"/>
+          <text x="592" y="217" font-size="11" font-weight="600" fill="#D46B08">访问员 + AI 辅填</text>
+          <text x="586" y="240" font-size="12.5" font-weight="600" fill="#1F2329">口述开放题，人工核对</text>
+          <text x="586" y="259" font-size="11.5" fill="#4E5969">AI 将口述转成文字，去除口水词</text>
+          <text x="586" y="276" font-size="11.5" fill="#4E5969">访问员核对整理后的答案，可修改再提交</text>
+          <text x="586" y="294" font-size="11" fill="#D46B08">整卷口报题号自动作答暂缓</text>
+        </g>
+
+        <g class="flow-node" data-id="N11" data-role="AI" id="N11" tabindex="0" role="button" aria-label="N11 提交初检" onclick="selectNode('N11', this)">
+          <rect class="node-card" x="574" y="348" width="240" height="116" rx="6" fill="#fff" stroke="#D1D5DB"/>
+          <rect x="574" y="348" width="4" height="116" rx="2" fill="#722ED1"/>
+          <rect x="586" y="356" width="86" height="18" rx="3" fill="#F9F0FF"/>
+          <text x="592" y="369" font-size="11" font-weight="600" fill="#722ED1">系统初检</text>
+          <text x="586" y="392" font-size="12.5" font-weight="600" fill="#1F2329">提交初检</text>
+          <text x="586" y="411" font-size="11.5" fill="#4E5969">检查必填内容与必传附件</text>
+          <text x="586" y="428" font-size="11.5" fill="#4E5969">缺必传附件即退回访问员补正</text>
+          <text x="586" y="446" font-size="11" fill="#1677FF">状态：AI_PRECHECKING</text>
+        </g>
+
+        <g class="flow-node" data-id="N12" data-role="VISITOR" id="N12" tabindex="0" role="button" aria-label="N12 访问员补正并重提" onclick="selectNode('N12', this)">
+          <rect class="node-card" x="574" y="548" width="240" height="86" rx="6" fill="#FFF7E8" stroke="#FF7D00"/>
+          <rect x="574" y="548" width="4" height="86" rx="2" fill="#FF7D00"/>
+          <text x="586" y="572" font-size="12.5" font-weight="600" fill="#D46B08">访问员补正并重提</text>
+          <text x="586" y="592" font-size="11.5" fill="#4E5969">收到缺件通知，在原任务补齐</text>
+          <text x="586" y="610" font-size="11.5" fill="#4E5969">重提后再次经过初检</text>
+        </g>
+
+        <!-- Stage 4 Nodes -->
+        <g class="flow-node" data-id="N13" data-role="AI" id="N13" tabindex="0" role="button" aria-label="N13 可听内容由 AI 评分" onclick="selectNode('N13', this)">
+          <rect class="node-card" x="864" y="72" width="218" height="94" rx="6" fill="#fff" stroke="#D1D5DB"/>
+          <rect x="864" y="72" width="4" height="94" rx="2" fill="#722ED1"/>
+          <rect x="876" y="80" width="94" height="18" rx="3" fill="#F9F0FF"/>
+          <text x="882" y="93" font-size="11" font-weight="600" fill="#722ED1">AI 评分</text>
+          <text x="876" y="116" font-size="12.5" font-weight="600" fill="#1F2329">可听内容由 AI 评分</text>
+          <text x="876" y="135" font-size="11.5" fill="#4E5969">纯音频可全 AI，视频可取音轨</text>
+          <text x="876" y="152" font-size="11" fill="#1677FF">失败交 CK；约 5 分钟为参考</text>
+        </g>
+
+        <g class="flow-node" data-id="N14" data-role="CK" id="N14" tabindex="0" role="button" aria-label="N14 人工复核与隐藏题填报" onclick="selectNode('N14', this)">
+          <rect class="node-card" x="864" y="208" width="218" height="124" rx="6" fill="#fff" stroke="#D1D5DB"/>
+          <rect x="864" y="208" width="4" height="124" rx="2" fill="#00B42A"/>
+          <rect x="876" y="216" width="84" height="18" rx="3" fill="#E8FFEA"/>
+          <text x="882" y="229" font-size="11" font-weight="600" fill="#008020">CK 审核员</text>
+          <text x="876" y="252" font-size="12.5" font-weight="600" fill="#1F2329">人工复核与隐藏题填报</text>
+          <text x="876" y="271" font-size="11.5" fill="#4E5969">查看作答、转写和附件，必要时听录音</text>
+          <text x="876" y="288" font-size="11.5" fill="#4E5969">人工处理画面题及 AI 未完成的评分</text>
+          <text x="876" y="305" font-size="11.5" fill="#4E5969">原图另列隐藏题填报、图库查重</text>
+          <text x="876" y="322" font-size="11" fill="#1677FF">状态：PENDING_CK</text>
+        </g>
+
+        <g class="flow-node" data-id="N15" data-role="QC" id="N15" tabindex="0" role="button" aria-label="N15 随机抽 20% 必查与放行" onclick="selectNode('N15', this)">
+          <rect class="node-card" x="864" y="372" width="218" height="114" rx="6" fill="#fff" stroke="#D1D5DB"/>
+          <rect x="864" y="372" width="4" height="114" rx="2" fill="#0958D9"/>
+          <rect x="876" y="380" width="76" height="18" rx="3" fill="#E6F4FF"/>
+          <text x="882" y="393" font-size="11" font-weight="600" fill="#0958D9">QC 终审</text>
+          <text x="876" y="416" font-size="12.5" font-weight="600" fill="#1F2329">随机抽 20% 必查与放行</text>
+          <text x="876" y="435" font-size="11.5" fill="#4E5969">支持加抽或查看全部单店</text>
+          <text x="876" y="452" font-size="11.5" fill="#008020">批量放行后对客户可见</text>
+          <text x="876" y="470" font-size="11" fill="#1677FF">状态：PENDING_QC → RELEASED</text>
+        </g>
+
+        <!-- Stage 5 Nodes -->
+        <g class="flow-node" data-id="N16" data-role="AM" id="N16" tabindex="0" role="button" aria-label="N16 生成报告与沿用门店授权" onclick="selectNode('N16', this)">
+          <rect class="node-card" x="1132" y="72" width="214" height="94" rx="6" fill="#fff" stroke="#D1D5DB"/>
+          <rect x="1132" y="72" width="4" height="94" rx="2" fill="#1677FF"/>
+          <rect x="1144" y="80" width="96" height="18" rx="3" fill="#E6F4FF"/>
+          <text x="1150" y="93" font-size="11" font-weight="600" fill="#1677FF">AM / 系统</text>
+          <text x="1144" y="116" font-size="12.5" font-weight="600" fill="#1F2329">生成报告与沿用门店授权</text>
+          <text x="1144" y="135" font-size="11.5" fill="#4E5969">单店、全国报告及 Excel 导出</text>
+          <text x="1144" y="152" font-size="11.5" fill="#4E5969">沿用已维护的账号与门店关系</text>
+        </g>
+
+        <g class="flow-node" data-id="N17" data-role="CLIENT" id="N17" tabindex="0" role="button" aria-label="N17 查看报告与分级听录音" onclick="selectNode('N17', this)">
+          <rect class="node-card" x="1132" y="198" width="214" height="100" rx="6" fill="#fff" stroke="#D1D5DB"/>
+          <rect x="1132" y="198" width="4" height="100" rx="2" fill="#F53F3F"/>
+          <rect x="1144" y="206" width="84" height="18" rx="3" fill="#FFECE8"/>
+          <text x="1150" y="219" font-size="11" font-weight="600" fill="#F53F3F">客户 / 门店</text>
+          <text x="1144" y="242" font-size="12.5" font-weight="600" fill="#1F2329">查看报告与分级听录音</text>
+          <text x="1144" y="261" font-size="11.5" fill="#4E5969">按账号授权门店及可查看的附件</text>
+          <text x="1144" y="278" font-size="11.5" fill="#4E5969">对单题有异议可发起申诉</text>
+        </g>
+
+        <g class="flow-node" data-id="N18" data-role="" id="N18" tabindex="0" role="button" aria-label="N18 形成访问员工资表" onclick="selectNode('N18', this)">
+          <rect class="node-card" x="1132" y="330" width="214" height="84" rx="6" fill="#fff" stroke="#D1D5DB"/>
+          <rect x="1132" y="330" width="4" height="84" rx="2" fill="#0FC6C2"/>
+          <rect x="1144" y="338" width="110" height="18" rx="3" fill="#E8FFFB"/>
+          <text x="1150" y="351" font-size="11" font-weight="600" fill="#08979C">经办角色待定</text>
+          <text x="1144" y="374" font-size="12.5" font-weight="600" fill="#1F2329">形成访问员工资表</text>
+          <text x="1144" y="393" font-size="11.5" fill="#4E5969">完结条件、金额与自动化程度待定</text>
+        </g>
+
+        <!-- Appeal Sub-flow Box -->
+        <rect x="1124" y="432" width="230" height="252" rx="6" fill="#FFFDF9" stroke="#F59E0B" stroke-dasharray="4 3"/>
+        <text x="1136" y="450" font-size="11.5" font-weight="600" fill="#B45309">客户申诉与处理</text>
+        <path class="flow-edge" d="M1354 492 H1344" stroke="#F53F3F" fill="none" stroke-dasharray="4 3" marker-end="url(#arrow-red)"/>
+        <path class="flow-edge" d="M1240 532 V550" stroke="#86909C" marker-end="url(#arrow)"/>
+
+        <g class="flow-node" data-id="N19" data-role="CLIENT,OPS" id="N19" tabindex="0" role="button" aria-label="N19 客户提单 → 营运反馈" onclick="selectNode('N19', this)">
+          <rect class="node-card" x="1134" y="460" width="210" height="72" rx="5" fill="#fff" stroke="#D1D5DB"/>
+          <rect x="1134" y="460" width="4" height="72" rx="2" fill="#D97706"/>
+          <text x="1146" y="480" font-size="12" font-weight="600" fill="#1F2329">客户提单 → 营运反馈</text>
+          <text x="1146" y="499" font-size="11.5" fill="#4E5969">关联有异议的门店报告</text>
+          <text x="1146" y="516" font-size="11" fill="#86909C">营运核查后提交内部处理意见</text>
+        </g>
+
+        <g class="flow-node" data-id="N20" data-role="AM" id="N20" tabindex="0" role="button" aria-label="N20 AM 确认与处理申诉" onclick="selectNode('N20', this)">
+          <rect class="node-card" x="1134" y="550" width="210" height="82" rx="5" fill="#fff" stroke="#D1D5DB"/>
+          <rect x="1134" y="550" width="4" height="82" rx="2" fill="#1677FF"/>
+          <text x="1146" y="570" font-size="12" font-weight="600" fill="#1F2329">AM 确认与处理申诉</text>
+          <text x="1146" y="589" font-size="11.5" fill="#4E5969">复核营运意见，决定驳回或改分</text>
+          <text x="1146" y="606" font-size="11.5" fill="#4E5969">分别处理改分与返分</text>
+        </g>
+
+        <!-- Bottom Lifecycle & State Machine Strip -->
+        <rect x="16" y="712" width="1348" height="132" rx="8" fill="#FFFFFF" stroke="#E5E7EB"/>
+        <text x="32" y="738" font-size="13" font-weight="600" fill="#1F2329">单店任务的业务状态（点击上方环节查看规则与会议调整）</text>
+
+        <!-- State pills -->
+        <g font-size="11.5" font-weight="500">
+          <rect x="32" y="756" width="116" height="32" rx="4" fill="#F2F3F5" stroke="#D1D5DB"/><text x="90" y="776" text-anchor="middle" fill="#4E5969">待分发</text>
+          <path d="M148 772 L166 772" stroke="#86909C" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <rect x="168" y="756" width="124" height="32" rx="4" fill="#FFF7E8" stroke="#FF7D00"/><text x="230" y="776" text-anchor="middle" fill="#D46B08">归属与考试就绪</text>
+          <path d="M292 772 L310 772" stroke="#86909C" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <rect x="312" y="756" width="110" height="32" rx="4" fill="#E8FFFB" stroke="#0FC6C2"/><text x="367" y="776" text-anchor="middle" fill="#08979C">待执行</text>
+          <path d="M422 772 L440 772" stroke="#86909C" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <rect x="442" y="756" width="102" height="32" rx="4" fill="#E6F4FF" stroke="#1677FF"/><text x="493" y="776" text-anchor="middle" fill="#1677FF">执行中 · 草稿</text>
+          <path d="M544 772 L562 772" stroke="#86909C" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <rect x="564" y="756" width="122" height="32" rx="4" fill="#F9F0FF" stroke="#722ED1"/><text x="625" y="776" text-anchor="middle" fill="#722ED1">提交初检</text>
+          <path d="M686 772 L704 772" stroke="#86909C" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <rect x="706" y="756" width="126" height="32" rx="4" fill="#E8FFEA" stroke="#00B42A"/><text x="769" y="776" text-anchor="middle" fill="#008020">AI / 人工评分</text>
+          <path d="M832 772 L850 772" stroke="#86909C" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <rect x="852" y="756" width="108" height="32" rx="4" fill="#E6F4FF" stroke="#0958D9"/><text x="906" y="776" text-anchor="middle" fill="#0958D9">QC 抽检</text>
+          <path d="M960 772 L978 772" stroke="#86909C" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <rect x="980" y="756" width="104" height="32" rx="4" fill="#E8FFEA" stroke="#00B42A"/><text x="1032" y="776" text-anchor="middle" fill="#008020">已放行</text>
+
+          <rect x="1116" y="756" width="106" height="32" rx="4" fill="#FFECE8" stroke="#F53F3F"/><text x="1169" y="776" text-anchor="middle" fill="#F53F3F">待补正</text>
+          <rect x="1234" y="756" width="110" height="32" rx="4" fill="#F2F3F5" stroke="#86909C"/><text x="1289" y="776" text-anchor="middle" fill="#4E5969">申诉处理中</text>
+        </g>
+
+        <text x="32" y="818" font-size="12" fill="#4E5969">历史期次保留当时的地址与分数。灰色虚线表示原图中的人工审核退回路径。项目完结后形成工资表，未结申诉是否影响完结待定。</text>
+      </svg>
+    </div>
+  </div>
+
+  <aside class="inspector">
+    <div class="inspector-head">
+      <div class="inspector-title">环节规则详情</div>
+      <span class="tag" id="node-code">未选择</span>
+    </div>
+    <div class="inspector-body" id="inspector-body">
+      <div class="empty-tip">
+        点击左侧任意环节卡片，查看负责角色、业务规则和本次会议调整。<br><br>
+        也可通过顶部「角色高亮筛选」栏，快速过滤查看单个角色在全流程中的操作职责。
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+const NODE_DATA = {
+  "N01": {
+    "title": "开通租户与全局规则",
+    "roles": "超级管理员",
+    "state": "租户初始化",
+    "desc": "以「品牌 × 业务线」作为最小数据隔离单元（如 Hoka 神访、Hoka 直播互不串数据）。配置默认审核路径、72小时提醒开关及 20% QC 抽检比例。",
+    "rules": [
+      "内部员工与访问员跨租户；客户账号严格单租户隔离",
+      "审核通过/退回去向由超管可配置，不写死"
+    ]
+  },
+  "N02": {
+    "title": "建项目与本轮问卷",
+    "roles": "AM 客户经理",
+    "state": "模板草稿 / 已发布版本",
+    "desc": "系统内直接搭建问卷（不支持导入），层级为「项目 → 模板 → 模块 → 题目」，搭建即实时计算各题分值与总分。",
+    "rules": [
+      "支持单选逻辑跳转与制作阶段模拟试填",
+      "每题可设「对访问员隐藏」「对客户隐藏」",
+      "配置审核模式：全 AI（仅音频）或 AI+人工复核",
+      "中途改版采用方案 A：版本号 +1，已提交老作答保留完整快照"
+    ],
+    "change": "问卷制作增加按模板批量导题的入口。导入题目后，AM 在系统内配置跳转和显隐，并在建卷时关联本轮培训 PPT 与考题。"
+  },
+  "N03": {
+    "title": "匹配门店清单与单店价格",
+    "roles": "AM / 前台",
+    "state": "待发布准备",
+    "desc": "导入门店地址簿，设定本批次的统一单价（问卷带价，不做逐店议价，取消超预算 OTP 动态密码），并设置招聘禁领规则。",
+    "rules": [
+      "地址导入兼容所有特殊符号，不兼容时精准提示行列位置",
+      "可设置「X 月内做过本项目不可领取」限制"
+    ],
+    "change": "门店资料独立维护，每轮用客户提供的 Excel 名单批量匹配本轮门店；更新地址时保留已定稿期次的原地址和分数。原图按批次统一定价，现允许派店时逐店调价，上调超过约定比例须审批。"
+  },
+  "N04": {
+    "title": "发布问卷（项目启动）",
+    "roles": "前台（原图分工）",
+    "state": "待分配（PENDING_ASSIGN）",
+    "desc": "发布即代表项目正式启动（与分配/认领解耦），系统按门店清单批量生成待分配的单店任务实例。",
+    "rules": [
+      "发布后仍支持临时增补门店，自动补齐单店任务"
+    ]
+  },
+  "N05": {
+    "title": "独立注册、认证与承诺书",
+    "roles": "访问员（H5）",
+    "state": "账号准入",
+    "desc": "新系统上线后全部重新注册，不迁移老库。个人访问员填写注册表单并签署承诺书，系统按身份证唯一判重并关联历史访问记录。",
+    "rules": [
+      "边缘预留：NTR/个贷访问员特殊注册与价格隐藏架构"
+    ],
+    "change": "访问员可以在项目发布前独立注册、认证，注册资料中须填写常用邮箱。"
+  },
+  "N06": {
+    "title": "筛选候选人并发送邮件邀请",
+    "roles": "前台 / 访问员",
+    "state": "待分配（PENDING_ASSIGN）",
+    "desc": "支持前台手动分配与访问员自动认领并存；派单时校验黑名单与 X 月内历史记录，并通过企微 AI 机器人私聊发送任务通知。",
+    "rules": [
+      "边缘预留：按地址远近自动打包（限3家、整包3选1）"
+    ],
+    "change": "前台先按城市、经验等条件筛选候选访问员，再通过邮件发送门店邀请，替代原图的企微机器人私聊派单。"
+  },
+  "N07": {
+    "title": "在线培训与满分考试",
+    "roles": "访问员（H5）",
+    "state": "本轮待培训 / 待通过考试",
+    "desc": "领取任务后自动进入培训页，包含 PPT 学习与满分考试（支持反复重考直至满分）。",
+    "rules": [
+      "防泄题强约束：考试通过前仅可见门店地址，严禁暴露问卷内容",
+      "边缘预留：不及格例外放行 2 级审批"
+    ]
+  },
+  "N08": {
+    "title": "待执行调度与 72h 提醒",
+    "roles": "访问员 / 前台",
+    "state": "待执行（PENDING_VISIT）",
+    "desc": "培训通过后解锁问卷进入待执行。若超过 72 小时未完成，由企微 AI 机器人发送提醒（不直接收回）。",
+    "rules": [
+      "72h 提醒做成系统开关",
+      "前台可随时主动撤回任务，解绑访问员并重置计时器"
+    ],
+    "change": "72 小时未完成任务时，催办渠道由企微机器人改为邮件。"
+  },
+  "N09": {
+    "title": "到店取证，先传附件",
+    "roles": "访问员（H5）",
+    "state": "填写中（IN_PROGRESS）",
+    "desc": "访问员到达门店暗访后在 H5 上传现场照片、门头照与录音文件；后台自动将语音转为文字。",
+    "rules": [
+      "AI 边界：视频项目仅转文字，不做视频画面 AI 判读",
+      "百题级问卷实时自动保存，支持断网重连续填"
+    ],
+    "change": "访问员可先上传并保存现场附件。即使还没填完或提交问卷，后台也能看到已保存的照片、录音等材料。"
+  },
+  "N10": {
+    "title": "口述开放题，人工核对",
+    "roles": "访问员 + AI 辅填",
+    "state": "填写中（IN_PROGRESS）",
+    "desc": "AI 根据转写文字稿辅助预填问卷答案，访问员逐题核对与补填；点击文字稿任意段落可直接跳转对应录音时点。",
+    "rules": [
+      "校验报错直指题目内容而非冷冰冰的题号",
+      "若问卷中途发新版，访问员二次进入自动切新版并显示新版红点"
+    ],
+    "change": "填写服务体验等开放题时，访问员可以直接口述自己的观察和感受，减少逐字输入。AI 将口述转写为文字，按规则去除“嗯”“啊”等不影响原意的口水词，并将表达整理成通顺的书面回答，填入当前题目。访问员可以核对是否符合现场实际，修改或补充后再提交问卷。"
+  },
+  "N11": {
+    "title": "提交初检",
+    "roles": "系统初检",
+    "state": "提交初检中（AI_PRECHECKING）",
+    "desc": "访问员点击提交立即触发 AI 初检（替代原 OT 角色，取消独立退回环节），检查附件齐全、门头照地址识别、照片与身份证比对。",
+    "rules": [
+      "硬阻断（缺必填/必传附件）打回填写页；软提示允许确认后带标强提",
+      "通过后按问卷配置路由至「全 AI 审核」或「CK 人工复核」"
+    ]
+  },
+  "N12": {
+    "title": "访问员补正并重提",
+    "roles": "访问员",
+    "state": "待补正（RETURNED）",
+    "desc": "当 CK 或 QC 发现问题退回时，企微机器人通知访问员修改；修改重提后需重新经过 AI 初检。",
+    "rules": [
+      "已提交任务退回重开时保留历次提交审计记录"
+    ],
+    "change": "缺少必传附件被退回时，系统通过邮件通知访问员补传。"
+  },
+  "N13": {
+    "title": "可听内容由 AI 评分",
+    "roles": "AI 评分",
+    "state": "AI 评分中（AI_REVIEWING）",
+    "desc": "仅适用纯音频项目，系统约 5 分钟自动完成打分；若发生转写失败或置信度过低，自动降级流转至 CK 人工兜底。",
+    "rules": [
+      "边缘待定：全 AI 偶发误差验收口径"
+    ],
+    "change": "原图中视频只做转写。现可提取视频音轨，由 AI 给服务话术等可听内容评分；陈列、制服等需要看画面的题交人工。"
+  },
+  "N14": {
+    "title": "人工复核与隐藏题填报",
+    "roles": "CK 审核员",
+    "state": "待人工复核（PENDING_CK）",
+    "desc": "CK 同屏查看作答、AI 初检报告、转写文本（点选跳录音）与附件，逐题打分并补填「对访问员隐藏题」。",
+    "rules": [
+      "怀疑照片造假时，支持与近 6 个月附件库一键比对去重",
+      "支持多选项卡同时审多店、按当前阶段筛选导出 Excel"
+    ]
+  },
+  "N15": {
+    "title": "随机抽 20% 必查与放行",
+    "roles": "QC 终审",
+    "state": "待 QC 终审 → 已放行",
+    "desc": "机器随机推送 20% 必查单（QC 可加抽或查看全部）。核查无误后开启「批量放行开关」，任务正式结案对客户可见。",
+    "rules": [
+      "放行即锁定报告快照版本，防止后续模板修改影响历史得分",
+      "可退回至 CK 或直接退回访问员"
+    ]
+  },
+  "N16": {
+    "title": "生成报告与沿用门店授权",
+    "roles": "AM / 系统",
+    "state": "已放行（RELEASED）",
+    "desc": "放行后 AI 生成固定版单店报告与全国汇总报告；AM 通过 Excel 批量导入客户账号权限（门店范围/附件/申诉/层级）。",
+    "rules": [
+      "访问结束 1 天后系统自动通知门店（账号或邮件逐店）",
+      "增值收费点：定制化报告模板、历史文字稿 AI 问答知识库"
+    ],
+    "change": "门店与客户账号的授权关系可以提前维护。出报告时沿用已有关系，只有负责人或负责门店变化时才更新。"
+  },
+  "N17": {
+    "title": "查看报告与分级听录音",
+    "roles": "客户 / 门店",
+    "state": "已放行（RELEASED）",
+    "desc": "客户仅在所属租户内按门店权限查看报告，支持导出分值版与明细版 Excel、历史报告汇总下载，录音按账号分级开放。",
+    "rules": [
+      "默认不展示全部原始录音与内部转写（按账号分级授权）"
+    ]
+  },
+  "N18": {
+    "title": "形成访问员工资表",
+    "roles": "经办角色待定",
+    "state": "项目已完结 · 待出工资表",
+    "desc": "已放行（RELEASED）任务进入工资表导出池，前台一键导出工资表后，系统主流程到此结束。",
+    "rules": [
+      "审核工资与发薪走线下钉钉 OT，财务模块不入本系统"
+    ]
+  },
+  "N19": {
+    "title": "客户提单 → 营运反馈",
+    "roles": "客户 / 门店、营运",
+    "state": "申诉已发起 · 待核查",
+    "desc": "针对单店报告中的具体题目发起申诉，自动定位到文字稿段落与录音时点；由营运核查后填写内部处理反馈。",
+    "rules": [
+      "独立挂载子工单，不回退整店已放行主状态",
+      "开关预留：申诉与处理反馈默认仅内部可见"
+    ]
+  },
+  "N20": {
+    "title": "AM 确认与处理申诉",
+    "roles": "AM 客户经理",
+    "state": "申诉处理中",
+    "desc": "AM 复核营运反馈，决定驳回或线上改分/反分；改分后同步刷新单店与全国报告得分，并由 AM 账号统一对外同步客户。",
+    "rules": [
+      "系统不直接自动向客户下发内部处理结果，由 AM 把关确认"
+    ]
+  }
+};
+
+function selectNode(id, el) {
+  document.querySelectorAll('.flow-node').forEach(n => n.classList.remove('selected'));
+  el.classList.add('selected');
+  const d = NODE_DATA[id];
+  document.getElementById('node-code').textContent = id;
+  document.getElementById('inspector-body').innerHTML = `
+    <div class="kv-group">
+      <div class="kv-label">环节名称</div>
+      <div class="kv-val" style="font-weight:600;font-size:14px;">${d.title}</div>
+    </div>
+    <div class="kv-group">
+      <div class="kv-label">负责角色</div>
+      <div class="kv-val">${d.roles}</div>
+    </div>
+    <div class="kv-group">
+      <div class="kv-label">所处状态</div>
+      <div class="kv-val"><span class="state-chip">${d.state}</span></div>
+    </div>
+    <div class="kv-group">
+      <div class="kv-label">业务动作说明（原图）</div>
+      <div class="kv-val">${d.desc}</div>
+    </div>
+    <div class="kv-group">
+      <div class="kv-label">关键约束与规则（原图）</div>
+      <ul class="rule-list">${d.rules.map(r => `<li>${r}</li>`).join('')}</ul>
+    </div>
+    ${d.change ? `<div class="meeting-change"><div class="kv-label">本次会议调整</div><div class="kv-val">${d.change}</div></div>` : ''}
+  `;
+}
+
+function filterRole(role, btn) {
+  document.querySelectorAll('.role-pill').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  const nodes = document.querySelectorAll('.flow-node');
+  const edges = document.querySelectorAll('.flow-edge');
+  if (role === 'ALL') {
+    nodes.forEach(n => n.classList.remove('dimmed'));
+    edges.forEach(e => e.classList.remove('dimmed'));
+    return;
+  }
+  nodes.forEach(n => {
+    const roles = (n.getAttribute('data-role') || '').split(',');
+    n.classList.toggle('dimmed', !roles.includes(role));
+  });
+  edges.forEach(e => e.classList.add('dimmed'));
+}
+
+function setZoom(scale) {
+  document.getElementById('svg-container').style.transform = `scale(${scale})`;
+  document.querySelectorAll('.controls .btn').forEach(b => b.classList.remove('active'));
+  document.querySelector(`.controls [data-scale="${scale}"]`).classList.add('active');
+}
+document.getElementById('flow-svg').addEventListener('keydown', event => {
+  if (event.target.classList.contains('flow-node') && ['Enter', ' '].includes(event.key)) {
+    event.preventDefault();
+    event.target.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+  }
+});
+</script>
+</body>
+</html>
+
