@@ -7,6 +7,7 @@ AI 进入本仓库后必读的协作规则。`CLAUDE.md` 只是指向本文件�
 
 - 定位：神秘访客（GS）管理系统。品牌客户委托检查门店服务，系统支持按轮发布检查任务、访问员到店取证填问卷、内部评分质检、向客户交付报告、申诉、出访问员工资表。
 - 现状：**目前只有框架**（多租户、系统管理、租户管理、系统监控、登录），神访业务模块尚未建立。需求和方案见 `docs/mystery/README.md`。
+- 神访业务只建一个后端模块 `sparkone-modules/sparkone-gs`，包名 `org.dromara.gs`，按子包分子域（如 `org.dromara.gs.store`）。表前缀 `gs_`，接口路径 `/gs/<资源>`，权限码 `gs:<资源>:<动作>`，字典类型前缀 `gs_`，Mapper XML 放 `src/main/resources/mapper/gs/`。
 - 技术栈：Java 21、Spring Boot 3.5.16、MyBatis-Plus、Sa-Token、PostgreSQL 加 Flyway、Redis；后台前端 `web/` 是 Vue 3 加 Element Plus（pnpm）；移动端 `user-ui/` 是 Vue 3 加 Vant（npm）。
 - 来源：2026-12-13 从 SparkOne 培训考试仓库抽取，上游是 RuoYi-Vue-Plus 5.4.0。已彻底分家，不要去原仓库同步代码。
 
@@ -20,12 +21,12 @@ AI 进入本仓库后必读的协作规则。`CLAUDE.md` 只是指向本文件�
 | 移动端 | `script/ci/ci.sh user-ui`；改了样式另跑 `cd user-ui && npm run check:ui` |
 | 依赖变更 | `script/ci/ci.sh scan` |
 
-`script/ci/ci.sh backend` 目前会因 5 个既有测试报错而失败，见 `docs/测试问题跟踪.md` 的 BASELINE-001。判断自己的改动是否有问题，看的是有没有**新增**失败。
+`script/ci/ci.sh backend` 必须全部通过（BASELINE-001 已于 2026-12-13 修复）。出现任何失败都按自己的改动排查，不要当作既有问题放过。全量验证用 `script/ci/ci.sh all`，需要时加 `--with-it ~/.mystery/it.env`。
 
 ## 2. 分支与部署底线
 
 - 长期分支只有三类：`main`（基线，不直接改）、`next`（唯一的测试与部署出口）、`next-<姓名>`（个人开发分支，从最新 `next` 拉出）。
-- 现状：仓库目前只有 `main`，没有配置远程，`next` 和个人分支尚未建立。建立分支由负责人操作，AI 不要自行创建。
+- 现状：`main`、`next`、`next-jin` 已建立，pre-push 钩子已安装；远程仓库尚未配置。新分支由负责人建立，AI 不要自行创建。
 - 禁止擅自新建、切换、强推或删除分支；日常只在当前的 `next-<姓名>` 上修改。
 - 提交、合并到 `next`、推送远端、删除分支或 worktree、部署，都必须先经人确认。
 - worktree 只用于线上紧急热修和多个子任务并行开发两种场景。合并验收后立即删除 worktree 和临时分支。
@@ -62,15 +63,7 @@ AI 进入本仓库后必读的协作规则。`CLAUDE.md` 只是指向本文件�
 
 ### 4.1 新增后端模块
 
-新增一个业务模块必须同时改 5 处，缺一处就会出现“启动正常但接口 404 或查不到 Mapper”：
-
-1. `sparkone-modules/pom.xml` 的 `<modules>`。
-2. 根 `pom.xml` 的 `dependencyManagement` 加模块版本条目。
-3. `sparkone-admin/pom.xml` 加对该模块的依赖。
-4. `sparkone-admin/src/main/resources/application.yml` 的 `mybatis-plus.mapperPackage` 和 `typeAliasesPackage` 追加该模块的包。这两项是精确列表，不是通配。
-5. 同一文件 `springdoc.group-configs` 追加接口文档分组。
-
-`sparkone-common/sparkone-common-mybatis/src/main/resources/common-mybatis.yml` 里的 `mapperPackage` 是兜底默认值，也要同步追加。
+新增后端模块要同时改 6 处，缺一处就会出现“启动正常但接口 404 或查不到 Mapper”。清单只在一处维护，见 `.claude/skills/mystery-coding/references/new-module.md`。
 
 ### 4.2 多租户
 
@@ -81,7 +74,8 @@ AI 进入本仓库后必读的协作规则。`CLAUDE.md` 只是指向本文件�
   - 交叉数据（邀请、答卷、结算条目等）：带 `tenant_id`，同时带访问员标识。
 - 需要跨租户查询时用 `TenantHelper.ignore(...)`，需要以某个租户身份执行时用 `TenantHelper.dynamic(租户编号, ...)`。两者都要缩小到最小范围，不要包住整个方法。
 - 用 `JdbcTemplate` 或手写 SQL 时不经过租户拦截器，必须在 SQL 里显式写租户条件。
-- 后台用户、角色、部门都归属某个租户。神访要求内部员工跨租户工作，这个方案**尚未设计**，动手前先问。
+- **当前请求拿不到租户编号时，`PlusTenantLineHandler.ignoreTable` 对所有表返回 true，即完全不过滤租户。** 访问员没有租户，访问员端查询只要漏写“本人”条件，就会查出所有租户的数据。必须逐个接口显式带上访问员标识。框架层的兜底方案（没有租户时默认拒绝）见 `docs/mystery/06-账号与租户方案.md` 第 3 节，实现之前这条只能靠人遵守。
+- 账号与租户（2026-12-13 已确认，详见 `docs/mystery/06-账号与租户方案.md`）：内部员工是 `000000` 租户的后台用户，凭权限码 `system:tenant:switch` 切换品牌租户；客户账号是品牌租户里的后台用户，登录入口在 `web`，门店授权在服务层显式过滤；访问员是平台级的 `gs_visitor`，不属于任何租户，接口只放在 `/gs/m/**`。方案里的框架改动尚未实施，动手前先看第 5 节的顺序。
 - 非默认租户的请求必须带 `X-Tenant-Code` 请求头，正常由反向代理按子域名注入。本地直接调接口时不带会返回 401。
 
 ### 4.3 数据库
@@ -89,7 +83,8 @@ AI 进入本仓库后必读的协作规则。`CLAUDE.md` 只是指向本文件�
 - 所有表结构、菜单、字典变更都写成 Flyway 迁移脚本，放 `sparkone-admin/src/main/resources/db/migration/`。不要手工执行 SQL，不要改已有脚本。命名和写法见 `CODE_RULES.md` 第 3 节。
 - 只支持 PostgreSQL。
 - 迁移脚本改动后要先 `./mvnw clean`，否则 `target/classes` 里的旧脚本仍会被执行。
-- 菜单用固定编号。框架已占用 1 到 2103。神访菜单从 20000 起，每个业务模块占 1000 个编号，在 `docs/ARCHITECTURE.md` 登记区段。
+- 菜单用固定编号。框架已占用 1 到 2103。神访菜单从 20000 起，每个子域占 1000 个编号，每个页面占 20 个，区段在 `docs/ARCHITECTURE.md` 第 5 节登记。
+- 迁移脚本版本号用 `V{yyyyMMdd}.{开发者编号2位}{序号2位}`，合入 `next` 前必须大于 `next` 上已有的最大版本号，详见 `CODE_RULES.md` 第 3 节。
 - 租户只能看到其套餐里勾选的菜单。新增菜单后，已有租户的套餐需要另行更新。
 
 ### 4.4 后端
@@ -98,6 +93,7 @@ AI 进入本仓库后必读的协作规则。`CLAUDE.md` 只是指向本文件�
 - 统一返回 `R<T>`，分页返回 `TableDataInfo<T>`。业务错误抛 `ServiceException`，不要自己拼错误响应。
 - 每个接口都要有权限注解 `@SaCheckPermission("模块:资源:动作")`，增删改和导出加 `@Log`。不需要登录的接口要在 `application.yml` 的 `security.excludes` 登记，并说明原因。
 - 定时任务用 Spring 的 `@Scheduled`，多实例去重用 Redisson 锁，参照 `TenantSsoSyncJob`。全局开关在 `SchedulingConfig`。
+- 字段加密已开启：`mybatis-encryptor.enable: true`，算法 AES，密钥取环境变量 `MYBATIS_ENCRYPT_PASSWORD`（16、24 或 32 字节），启动时由 `EncryptorKeyValidator` 校验，不合法拒绝启动。**一旦有加密数据入库，就不能更换密钥**，否则旧数据无法解密。`@EncryptField` 字段只能做等值查询，模糊查询、排序、范围条件都无效。
 - 单元测试必须带 `@Tag("dev")`（需要在生产配置下也跑的再加 `@Tag("prod")`），没有标签的测试不会被执行。根 `pom.xml` 默认跳过测试，要用 `script/ci/ci.sh backend` 跑。
 
 ### 4.5 前端
@@ -108,12 +104,13 @@ AI 进入本仓库后必读的协作规则。`CLAUDE.md` 只是指向本文件�
 
 ## 5. 高危禁区
 
+- 上线前必须轮换基线种子里的默认凭证：`sys_client` 的 `pc123`、`app123`，对象存储的 `ruoyi123`，管理员 `admin123`，并写进部署清单。
 - 禁止把真实密钥、密码、内网主机账号、本机绝对路径提交进仓库。本机私有配置放 `~/.mystery/`。新增配置项先补 `env-example.properties`。
 - 禁止连接或修改开发库 `mystery-local` 和测试库 `mystery_it` 以外的任何数据库。同一台数据库主机上还有其他项目的库，不要碰。
 - `script/local/init-db.sh` 会清空整个库，只允许对 `mystery_it` 使用。
 - 禁止在没有用 `grep` 和编译确认引用之前，删除公共模块的类或方法、表字段、兜底分支。
 - 禁止修改、删除、重命名已有的 Flyway 脚本。
-- 禁止把框架改动和神访业务改动放在同一个提交里。框架改动的提交范围写 `framework`，规则见 `CODE_RULES.md` 第 6 节。
+- 禁止把框架改动和神访业务改动放在同一个提交里。框架改动的提交 scope 写 `framework`，业务写 `gs` 或 `gs-<子域>`，规则见 `CODE_RULES.md` 第 6 节。
 - 问卷结构里禁止保存可执行脚本，服务端保存时必须校验并拒绝，原因见 `docs/mystery/05-问卷模块方案_form-create.md` 第 3.6 节。
 - 对访问员隐藏的题目，必须在服务端下发前从问卷结构里删掉，不能只在前端隐藏。
 
@@ -124,7 +121,7 @@ AI 进入本仓库后必读的协作规则。`CLAUDE.md` 只是指向本文件�
 | 模块地图 | `docs/ARCHITECTURE.md` |
 | 开发日志 | `devlog/`，规则和模板见 `devlog/README.md` |
 | 编码技能 | `.claude/skills/mystery-coding/` |
-| 测试技能 | `.claude/skills/sparkone-testing/`，规则见 `docs/测试规范.md` |
+| 测试技能 | `.claude/skills/mystery-testing/`，规则见 `docs/测试规范.md` |
 | 开发规范 | `CODE_RULES.md` |
 | 神访需求与方案 | `docs/mystery/README.md` |
 | 启动与环境 | `README.md`，环境变量模板 `sparkone-admin/src/main/resources/env-example.properties` |

@@ -1,4 +1,0 @@
-interface:
-  display_name: "mystery 测试"
-  short_description: "先核心后边缘，接口验证规则，内置浏览器验证页面，结果写回回归清单"
-  default_prompt: "使用 $sparkone-testing 测试当前工作区受影响的功能，先跑门禁和核心链路，避免重复测试，结果写回回归清单。"

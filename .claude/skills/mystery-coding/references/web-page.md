@@ -22,7 +22,7 @@ src/api/<模块>/<资源>/types.ts     类型
 src/views/<模块>/<资源>/index.vue  页面
 ```
 
-页面路径必须与菜单表里的 `component` 字段一致，例如菜单写 `mystery/store/index`，页面就是 `src/views/mystery/store/index.vue`。路由不在前端写，由后端按菜单下发。
+页面路径必须与菜单表里的 `component` 字段一致，例如菜单写 `gs/store/index`，页面就是 `src/views/gs/store/index.vue`。路由不在前端写，由后端按菜单下发。
 
 ## 接口定义
 

@@ -6,7 +6,8 @@
 
 | 规则 | 说明 |
 |---|---|
-| 命名 | `V{yyyyMMdd}_{n}__{模块}_{说明}.sql`，例如 `V20261220_1__mystery_store_init.sql` |
+| 命名 | `V{yyyyMMdd}.{开发者编号2位}{序号2位}__{模块}_{说明}.sql`，例如 `V20261220.0101__gs_store_init.sql`（jin 的编号是 01）。Flyway 版本号不能含字母，所以不用代号。按点分段逐段当数字比较，`1`、`2` 小于 `20261220.0101` |
+| 版本号要递增 | 合入 `next` 前，新脚本的版本号必须大于 `next` 上已有的最大版本号。生产环境 `out-of-order` 为 false，乱序会导致上线失败。同一天内按“开发者编号加序号”排序，不按先后，版本号不够大就给未合入的脚本改名。`migration-guard` 会检查 |
 | 不改旧脚本 | 已有脚本不能修改、删除、重命名，`script/ci/ci.sh migration-guard` 会检查。要改就新增脚本 |
 | 只用 PostgreSQL 语法 | 不写 `BEGIN` 和 `COMMIT`，Flyway 会把每个脚本放进一个事务 |
 | 表结构和数据回填放一起 | 加字段和给老数据赋值写在同一个脚本里 |
@@ -46,12 +47,12 @@ update_time timestamp without time zone,
 |---|---|---|---|
 | `menu_type` | `M` | `C` | `F` |
 | `path` | 路由路径片段 | 路由路径片段 | `#` |
-| `component` | 空 | `src/views/` 下的相对路径，不带 `.vue`，例如 `mystery/store/index` | 空 |
-| `perms` | 空 | `模块:资源:list` | `模块:资源:add` 等 |
+| `component` | 空 | `src/views/` 下的相对路径，不带 `.vue`，例如 `gs/store/index` | 空 |
+| `perms` | 空 | `gs:资源:list` | `gs:资源:add` 等 |
 
 规则：
 
-- 编号固定，不用自动生成。框架已占用 1 到 2103。神访从 20000 起，每个业务模块占 1000 个，区段登记在 `docs/ARCHITECTURE.md` 第 5 节。模块内每个页面占 10 个：页面本身用整十，按钮依次加 1。
+- 编号固定，不用自动生成。框架已占用 1 到 2103。神访从 20000 起，每个子域占 1000 个，区段登记在 `docs/ARCHITECTURE.md` 第 5 节。子域内每个页面占 20 个：页面本身用 20 的整数倍，按钮依次加 1。
 - 插入语句末尾加 `ON CONFLICT (menu_id) DO NOTHING`。
 - 页面的权限码与后端 `@SaCheckPermission`、前端 `v-hasPermi` 三处一致。
 - 超级管理员自动拥有全部菜单。其他角色要在 `sys_role_menu` 里关联。

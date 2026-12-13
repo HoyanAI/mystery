@@ -71,15 +71,19 @@ public class XxxController extends BaseController {
 - 跨租户读取用 `TenantHelper.ignore(() -> ...)`，只包住那一次查询。
 - 以指定租户身份执行用 `TenantHelper.dynamic(tenantId, () -> ...)`。
 - 用 `JdbcTemplate` 时框架不会加租户条件，必须自己在 SQL 里写。参照 `sparkone-admin` 里的 `DashboardOverviewService`。
-- 访问员端的接口是特例：访问员不属于任何租户，这类接口固定按访问员本人标识查询并跨租户，要单独做“只能查自己”的检查。具体方案见 `docs/mystery/02-实体与闭环梳理.md` 第 4.3 节，实现前先确认。
+- **当前请求拿不到租户编号时，`PlusTenantLineHandler.ignoreTable` 对所有表返回 true，即完全不过滤租户。** 访问员没有租户，访问员端的接口漏写本人条件，就会查出所有租户的数据。这类接口必须固定按访问员本人标识查询，并单独做“只能查自己”的检查。
+- 内部员工、访问员跨租户，客户账号属于租户。框架兜底方案和账号方案见 `docs/mystery/06-账号与租户方案.md`，业务含义见 `docs/mystery/02-实体与闭环梳理.md` 第 4.3 节，实现前先确认。
 
 ## 敏感数据
 
 - 身份证号等字段在实体上加 `@EncryptField` 加密存储，返回对象上加 `@Sensitive` 脱敏。
+- 字段加密已开启：`mybatis-encryptor.enable: true`，算法 AES，密钥取环境变量 `MYBATIS_ENCRYPT_PASSWORD`（16、24 或 32 字节），启动时 `EncryptorKeyValidator` 校验，不合法拒绝启动。
+- **一旦有加密数据入库，就不能更换密钥**，否则旧数据无法解密。
+- `@EncryptField` 字段只能做等值查询。模糊查询、排序、范围条件都无效，需要这类查询的字段不要加密，或另存脱敏或哈希列。
 - 新增的密钥类字段名要加进 `SystemConstants.EXCLUDE_PROPERTIES`，否则会出现在操作日志里。
 
 ## 测试
 
 - 测试类放模块的 `src/test/java`，类上必须加 `@Tag("dev")`，否则不会被执行。
-- 不依赖数据库和 Redis 的逻辑写纯单元测试。不要直接对 `CacheUtils` 做静态模拟，它的初始化依赖 Spring 环境。
+- 不依赖数据库和 Redis 的逻辑写纯单元测试。`CacheUtils` 已改为调用时才取 `CacheManager`，可以直接模拟；不要把它改回静态初始化取 Bean。
 - 依赖外部库的测试用 `@EnabledIfEnvironmentVariable` 限定，没有环境变量时自动跳过。
