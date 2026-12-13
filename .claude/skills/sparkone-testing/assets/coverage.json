@@ -1,0 +1,829 @@
+{
+  "schema_version": 2,
+  "suites": [
+    {
+      "id": "S0-GATE",
+      "tier": 0,
+      "policy": "always",
+      "title": "门禁",
+      "cases": [
+        {
+          "id": "RG-BASE-01",
+          "layers": [
+            "command"
+          ]
+        },
+        {
+          "id": "RG-DB-01",
+          "layers": [
+            "command"
+          ]
+        },
+        {
+          "id": "RG-FE-01",
+          "layers": [
+            "command"
+          ]
+        },
+        {
+          "id": "RG-H5-09",
+          "layers": [
+            "command"
+          ]
+        },
+        {
+          "id": "RG-AUTH-04",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-PERM-07",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-TEN-01",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-AUTH-01",
+          "layers": [
+            "browser"
+          ]
+        },
+        {
+          "id": "RG-H5-01",
+          "layers": [
+            "browser"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "I1-IDENTITY",
+      "tier": 1,
+      "policy": "always",
+      "title": "身份隔离矩阵",
+      "cases": [
+        {
+          "id": "RG-AUTH-03",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-AUTH-05",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-TEN-02",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-TEN-03",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-TEN-04",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-TEN-05",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-TEN-06",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-PERM-01",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-PERM-02",
+          "layers": [
+            "browser"
+          ]
+        },
+        {
+          "id": "RG-PERM-03",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-PERM-04",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-DATA-01",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-DATA-03",
+          "layers": [
+            "api"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "X1-CORE-FAIL",
+      "tier": 2,
+      "policy": "always",
+      "title": "核心异常",
+      "cases": [
+        {
+          "id": "RG-SYS-04",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-TEN-11",
+          "layers": [
+            "api"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S-FILE",
+      "tier": 2,
+      "policy": "always",
+      "title": "文件与对象存储",
+      "cases": [
+        {
+          "id": "RG-FILE-01",
+          "layers": [
+            "api"
+          ],
+          "deps": [
+            "oss"
+          ]
+        },
+        {
+          "id": "RG-FILE-02",
+          "layers": [
+            "browser"
+          ],
+          "deps": [
+            "oss"
+          ]
+        },
+        {
+          "id": "RG-FILE-03",
+          "layers": [
+            "api"
+          ],
+          "deps": [
+            "oss"
+          ]
+        },
+        {
+          "id": "RG-FILE-04",
+          "layers": [
+            "api"
+          ],
+          "deps": [
+            "oss"
+          ]
+        },
+        {
+          "id": "RG-FILE-05",
+          "layers": [
+            "api"
+          ],
+          "deps": [
+            "oss"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S-SSO",
+      "tier": 2,
+      "policy": "always",
+      "title": "第三方登录与同步",
+      "cases": [
+        {
+          "id": "RG-SOC-01",
+          "layers": [
+            "api",
+            "browser"
+          ],
+          "deps": [
+            "wecom"
+          ]
+        },
+        {
+          "id": "RG-SOC-02",
+          "layers": [
+            "api"
+          ],
+          "deps": [
+            "wecom"
+          ]
+        },
+        {
+          "id": "RG-SOC-03",
+          "layers": [
+            "manual"
+          ],
+          "deps": [
+            "wecom"
+          ]
+        },
+        {
+          "id": "RG-SOC-04",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-SOC-05",
+          "layers": [
+            "api"
+          ],
+          "deps": [
+            "wecom"
+          ]
+        },
+        {
+          "id": "RG-SOC-09",
+          "layers": [
+            "api"
+          ],
+          "deps": [
+            "wecom"
+          ]
+        },
+        {
+          "id": "RG-SOC-10",
+          "layers": [
+            "browser"
+          ]
+        },
+        {
+          "id": "RG-SOC-11",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-DATA-06",
+          "layers": [
+            "api"
+          ],
+          "deps": [
+            "wecom"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S-PRODLIKE",
+      "tier": 2,
+      "policy": "changed",
+      "title": "接近生产的配置（加密、验证码、prod profile）",
+      "cases": [
+        {
+          "id": "RG-BASE-02",
+          "layers": [
+            "command"
+          ]
+        },
+        {
+          "id": "RG-CFG-01",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-CFG-02",
+          "layers": [
+            "command"
+          ]
+        },
+        {
+          "id": "RG-AUTH-02",
+          "layers": [
+            "browser"
+          ]
+        },
+        {
+          "id": "RG-ENC-01",
+          "layers": [
+            "browser"
+          ]
+        },
+        {
+          "id": "RG-ENC-02",
+          "layers": [
+            "browser"
+          ]
+        },
+        {
+          "id": "RG-ENC-03",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-ENC-04",
+          "layers": [
+            "browser"
+          ]
+        },
+        {
+          "id": "RG-ACT-01",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-ACT-02",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-ACT-03",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-ACT-04",
+          "layers": [
+            "api"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S-SUPPORT",
+      "tier": 2,
+      "policy": "always",
+      "title": "重要支撑能力",
+      "cases": [
+        {
+          "id": "RG-TEN-07",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-TEN-12",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-AUTH-10",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-DATA-04",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-DATA-05",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-XLS-01",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-XLS-02",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-FILE-08",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-JOB-04",
+          "layers": [
+            "command"
+          ],
+          "deps": [
+            "wecom"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S-UI-SWEEP",
+      "tier": 2,
+      "policy": "always",
+      "title": "页面巡检",
+      "cases": [
+        {
+          "id": "RG-FE-02",
+          "layers": [
+            "browser"
+          ]
+        },
+        {
+          "id": "RG-PERM-05",
+          "layers": [
+            "browser"
+          ]
+        },
+        {
+          "id": "RG-H5-08",
+          "layers": [
+            "browser"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S-EDGE",
+      "tier": 3,
+      "policy": "always",
+      "title": "边缘功能",
+      "cases": [
+        {
+          "id": "RG-AUTH-06",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-AUTH-07",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-AUTH-08",
+          "layers": [
+            "api"
+          ],
+          "deps": [
+            "sms_mail"
+          ]
+        },
+        {
+          "id": "RG-AUTH-09",
+          "layers": [
+            "browser"
+          ]
+        },
+        {
+          "id": "RG-AUTH-11",
+          "layers": [
+            "browser"
+          ]
+        },
+        {
+          "id": "RG-AUTH-12",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-TEN-08",
+          "layers": [
+            "browser"
+          ]
+        },
+        {
+          "id": "RG-TEN-09",
+          "layers": [
+            "browser"
+          ]
+        },
+        {
+          "id": "RG-TEN-10",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-TEN-13",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-PERM-06",
+          "layers": [
+            "browser"
+          ]
+        },
+        {
+          "id": "RG-PERM-09",
+          "layers": [
+            "browser"
+          ]
+        },
+        {
+          "id": "RG-SOC-06",
+          "layers": [
+            "manual"
+          ],
+          "deps": [
+            "wecom"
+          ]
+        },
+        {
+          "id": "RG-SOC-07",
+          "layers": [
+            "manual"
+          ],
+          "deps": [
+            "wecom"
+          ]
+        },
+        {
+          "id": "RG-SOC-08",
+          "layers": [
+            "api"
+          ],
+          "deps": [
+            "wecom"
+          ]
+        },
+        {
+          "id": "RG-SOC-12",
+          "layers": [
+            "api"
+          ],
+          "deps": [
+            "wecom"
+          ]
+        },
+        {
+          "id": "RG-FILE-06",
+          "layers": [
+            "browser"
+          ]
+        },
+        {
+          "id": "RG-FILE-07",
+          "layers": [
+            "api"
+          ],
+          "deps": [
+            "oss"
+          ]
+        },
+        {
+          "id": "RG-XLS-03",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-XLS-06",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-ENC-07",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-PUSH-01",
+          "layers": [
+            "browser"
+          ]
+        },
+        {
+          "id": "RG-PUSH-04",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-FE-04",
+          "layers": [
+            "browser"
+          ]
+        },
+        {
+          "id": "RG-H5-10",
+          "layers": [
+            "browser"
+          ]
+        },
+        {
+          "id": "RG-SYS-01",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-SYS-02",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-SYS-03",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-SYS-05",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-SYS-06",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-SYS-07",
+          "layers": [
+            "api"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R-CHANGED",
+      "tier": 3,
+      "policy": "changed",
+      "title": "一次性与静态检查（相关文件变更时才跑）",
+      "cases": [
+        {
+          "id": "RG-BASE-03",
+          "layers": [
+            "command"
+          ]
+        },
+        {
+          "id": "RG-BASE-04",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-BASE-05",
+          "layers": [
+            "command"
+          ]
+        },
+        {
+          "id": "RG-CFG-03",
+          "layers": [
+            "command"
+          ]
+        },
+        {
+          "id": "RG-CFG-04",
+          "layers": [
+            "command"
+          ]
+        },
+        {
+          "id": "RG-CFG-05",
+          "layers": [
+            "command"
+          ]
+        },
+        {
+          "id": "RG-CFG-06",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-ENC-06",
+          "layers": [
+            "command"
+          ]
+        },
+        {
+          "id": "RG-WF-01",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-JOB-05",
+          "layers": [
+            "command"
+          ]
+        },
+        {
+          "id": "RG-DB-02",
+          "layers": [
+            "command"
+          ]
+        },
+        {
+          "id": "RG-DB-03",
+          "layers": [
+            "command"
+          ]
+        },
+        {
+          "id": "RG-DB-04",
+          "layers": [
+            "command"
+          ]
+        },
+        {
+          "id": "RG-DB-05",
+          "layers": [
+            "command"
+          ]
+        },
+        {
+          "id": "RG-ACT-05",
+          "layers": [
+            "api"
+          ]
+        },
+        {
+          "id": "RG-ACT-08",
+          "layers": [
+            "api"
+          ]
+        }
+      ]
+    }
+  ],
+  "merged": {
+    "RG-H5-02": {
+      "into": "RG-SOC-03",
+      "why": "同一条企微免登流程"
+    },
+    "RG-FE-05": {
+      "into": "RG-FE-02",
+      "why": "巡检时顺带查请求头和 CORS"
+    },
+    "RG-PUSH-03": {
+      "into": "RG-FE-02",
+      "why": "默认配置下巡检时确认没有连接报错"
+    },
+    "RG-ACT-07": {
+      "into": "RG-ACT-01",
+      "why": "同一个过滤器，顺带在 dev 下请求一次"
+    },
+    "RG-ENC-05": {
+      "into": "RG-AUTH-04",
+      "why": "默认配置下每轮都在验证"
+    },
+    "RG-BASE-06": {
+      "into": "RG-BASE-01",
+      "why": "同一次启动日志检查"
+    },
+    "RG-JOB-01": {
+      "into": "RG-BASE-01",
+      "why": "同一次启动日志检查"
+    },
+    "RG-XLS-05": {
+      "into": "RG-DATA-01",
+      "why": "数据范围检查里已包含导出"
+    }
+  },
+  "extras": {}
+}

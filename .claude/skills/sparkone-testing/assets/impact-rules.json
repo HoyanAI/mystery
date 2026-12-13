@@ -1,0 +1,19 @@
+[
+  {"id": "tests-only", "stop": true, "suites": [], "patterns": ["*/src/test/*", "*/__tests__/*", "*.spec.ts", "user-ui/tests/*"]},
+  {"id": "no-product-impact", "stop": true, "suites": [], "patterns": ["script/ci/*", "script/security/*", "script/sql/archive/*", "script/sql/ops/*", "script/local/*", ".vscode/*", ".editorconfig", ".gitignore", ".gitattributes", "LICENSE", "CODE_RULES.md", "*.md", "logs/*"]},
+  {"id": "migration", "suites": ["I1-IDENTITY", "R-CHANGED"], "patterns": ["sparkone-admin/src/main/resources/db/*"]},
+  {"id": "config", "suites": ["S-PRODLIKE", "R-CHANGED"], "patterns": ["sparkone-admin/src/main/resources/application*", "sparkone-admin/src/main/resources/env-example*", "sparkone-admin/src/main/resources/logback*", "sparkone-admin/src/main/resources/i18n/*", "deploy/*", "sparkone-admin/Dockerfile", "package-prod.bat"]},
+  {"id": "build", "suites": ["I1-IDENTITY", "S-PRODLIKE", "R-CHANGED"], "patterns": ["pom.xml", "*/pom.xml", "mvnw", "mvnw.cmd", ".mvn/*"]},
+  {"id": "common-core", "suites": ["I1-IDENTITY"], "patterns": ["sparkone-common/sparkone-common-core/*", "sparkone-common/sparkone-common-web/*", "sparkone-common/sparkone-common-json/*", "sparkone-common/sparkone-common-mybatis/*", "sparkone-common/sparkone-common-redis/*", "sparkone-common/sparkone-common-satoken/*", "sparkone-common/sparkone-common-security/*", "sparkone-common/sparkone-common-tenant/*", "sparkone-common/sparkone-common-bom/*"]},
+  {"id": "common-excel", "suites": ["S-SUPPORT", "S-EDGE"], "patterns": ["sparkone-common/sparkone-common-excel/*"]},
+  {"id": "common-oss", "suites": ["S-FILE"], "patterns": ["sparkone-common/sparkone-common-oss/*"]},
+  {"id": "common-social", "suites": ["S-SSO"], "patterns": ["sparkone-common/sparkone-common-social/*"]},
+  {"id": "common-encrypt", "suites": ["S-PRODLIKE"], "patterns": ["sparkone-common/sparkone-common-encrypt/*"]},
+  {"id": "common-guard", "suites": ["X1-CORE-FAIL"], "patterns": ["sparkone-common/sparkone-common-idempotent/*", "sparkone-common/sparkone-common-ratelimiter/*"]},
+  {"id": "common-edge", "suites": ["S-EDGE"], "patterns": ["sparkone-common/sparkone-common-doc/*", "sparkone-common/sparkone-common-log/*", "sparkone-common/sparkone-common-mail/*", "sparkone-common/sparkone-common-sensitive/*", "sparkone-common/sparkone-common-sms/*", "sparkone-common/sparkone-common-sse/*", "sparkone-common/sparkone-common-translation/*", "sparkone-common/pom.xml"]},
+  {"id": "admin-entry", "suites": ["I1-IDENTITY", "S-SSO"], "patterns": ["sparkone-admin/src/main/java/*"]},
+  {"id": "system", "suites": ["I1-IDENTITY", "S-SUPPORT", "S-EDGE"], "patterns": ["sparkone-modules/sparkone-system/*"]},
+  {"id": "web-admin-pages", "suites": ["S-UI-SWEEP", "S-EDGE"], "patterns": ["web/src/views/system/*", "web/src/views/monitor/*", "web/src/views/tenant/*", "web/src/views/dashboard*", "web/src/api/system/*", "web/src/api/monitor/*"]},
+  {"id": "web-shell", "suites": ["I1-IDENTITY", "S-UI-SWEEP"], "patterns": ["web/src/*", "web/package.json", "web/pnpm-lock.yaml", "web/vite.config.ts", "web/vite/*", "web/.env*"]},
+  {"id": "user-ui-shell", "suites": ["S-UI-SWEEP"], "patterns": ["user-ui/src/*", "user-ui/package*.json", "user-ui/vite.config.ts", "user-ui/.env*"]}
+]

@@ -1,0 +1,2 @@
+org.dromara.common.tenant.config.TenantConfig
+org.dromara.common.tenant.config.TenantResolveFilterConfig

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <artifactId>sparkone</artifactId>
+        <groupId>org.dromara</groupId>
+        <version>1.0.0</version>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <modules>
+        <module>sparkone-common-bom</module>
+        <module>sparkone-common-social</module>
+        <module>sparkone-common-core</module>
+        <module>sparkone-common-doc</module>
+        <module>sparkone-common-excel</module>
+        <module>sparkone-common-idempotent</module>
+        <module>sparkone-common-log</module>
+        <module>sparkone-common-mail</module>
+        <module>sparkone-common-mybatis</module>
+        <module>sparkone-common-oss</module>
+        <module>sparkone-common-ratelimiter</module>
+        <module>sparkone-common-redis</module>
+        <module>sparkone-common-satoken</module>
+        <module>sparkone-common-security</module>
+        <module>sparkone-common-sms</module>
+        <module>sparkone-common-web</module>
+        <module>sparkone-common-translation</module>
+        <module>sparkone-common-sensitive</module>
+        <module>sparkone-common-json</module>
+        <module>sparkone-common-encrypt</module>
+        <module>sparkone-common-tenant</module>
+        <module>sparkone-common-sse</module>
+    </modules>
+
+    <artifactId>sparkone-common</artifactId>
+    <packaging>pom</packaging>
+
+    <description>
+        common 通用模块
+    </description>
+
+</project>

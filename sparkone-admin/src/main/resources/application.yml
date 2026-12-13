@@ -1,0 +1,292 @@
+# 开发环境配置
+server:
+  # 服务器的HTTP端口，默认为8080
+  port: 8084
+  # 服务器监听地址，0.0.0.0表示监听所有网络接口
+  address: 0.0.0.0
+  servlet:
+    # 应用的访问路径
+    context-path: /
+  # undertow 配置
+  undertow:
+    # HTTP post内容的最大大小。当值为-1时，默认值为大小是无限的
+    max-http-post-size: 1GB
+    # 以下的配置会影响buffer,这些buffer会用于服务器连接的IO操作,有点类似netty的池化内存管理
+    # 每块buffer的空间大小,对于大文件上传需要增加buffer大小
+    buffer-size: 16384
+    # 是否分配的直接内存
+    direct-buffers: true
+    threads:
+      # 设置IO线程数, 它主要执行非阻塞的任务,它们会负责多个连接, 默认设置每个CPU核心一个线程
+      io: 8
+      # 阻塞任务线程池, 当执行类似servlet请求阻塞操作, undertow会从这个线程池中取得线程,它的值设置取决于系统的负载
+      worker: 256
+    # 添加其他大文件上传相关配置
+    options:
+      server:
+        # 请求解析超时时间
+        REQUEST_PARSE_TIMEOUT: 600000
+        # 最大请求时间
+        NO_REQUEST_TIMEOUT: 600000
+
+captcha:
+  # 是否启用验证码校验
+  enable: true
+  # 验证码类型 math 数组计算 char 字符验证
+  type: MATH
+  # line 线段干扰 circle 圆圈干扰 shear 扭曲干扰
+  category: CIRCLE
+  # 数字验证码位数
+  numberLength: 1
+  # 字符验证码长度
+  charLength: 4
+
+# 日志配置
+logging:
+  level:
+    # IDE 直接启动时使用 info；Maven 构建仍按 dev/prod profile 选择默认值
+    org.dromara: "${LOGGING_LEVEL:${sparkone.build.logging-levels.${sparkone.build.selected-logging-level}:info}}"
+    org.springframework: warn
+    org.mybatis.spring.mapper: error
+    org.apache.fury: warn
+  config: classpath:logback-plus.xml
+
+# 用户配置
+user:
+  password:
+    # 密码最大错误次数
+    maxRetryCount: 5
+    # 密码锁定时间（默认10分钟）
+    lockTime: 10
+
+# Spring配置
+spring:
+  application:
+    name: mystery
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+    validate-on-migrate: true
+    clean-disabled: true
+    out-of-order: false
+    # 脚本里的 ${...} 都是普通文本，不做占位符替换
+    placeholder-replacement: false
+  threads:
+    # 开启虚拟线程 仅jdk21可用
+    virtual:
+      enabled: false
+  # 资源信息
+  messages:
+    # 国际化资源文件路径
+    basename: i18n/messages
+  profiles:
+    # IDE 直接启动时使用 dev；Maven 构建仍按 -Pdev/-Pprod 选择默认值
+    active: "${SPRING_PROFILES_ACTIVE:${sparkone.build.profiles.${sparkone.build.selected-profile}:dev}}"
+  # 文件上传
+  servlet:
+    multipart:
+      # 单个文件大小
+      max-file-size: 50MB
+      # 设置总上传的文件大小
+      max-request-size: 50MB
+  mvc:
+    # 设置静态资源路径 防止所有请求都去查静态资源
+    static-path-pattern: /static/**
+    format:
+      date-time: yyyy-MM-dd HH:mm:ss
+  jackson:
+    # 日期格式化
+    date-format: yyyy-MM-dd HH:mm:ss
+    serialization:
+      # 格式化输出
+      indent_output: false
+      # 忽略无法转换的对象
+      fail_on_empty_beans: false
+    deserialization:
+      # 允许对象忽略json中不存在的属性
+      fail_on_unknown_properties: false
+
+# Maven 构建期 profile 与 IDE 未过滤资源的兼容映射
+sparkone:
+  social:
+    # 社交/SSO 登录 state 的 HMAC 签名密钥，必须通过环境变量 SOCIAL_STATE_SECRET 提供
+    # （至少 32 字符，可用 openssl rand -base64 48 生成），缺失时应用拒绝启动
+    state-secret: ${SOCIAL_STATE_SECRET:}
+  # 租户 SSO 通讯录自动同步（TenantSsoSyncJob）。默认关闭，生产是否开启见执行计划 D-17；
+  # 手动同步不受此开关影响
+  sso-sync:
+    enabled: ${SSO_SYNC_ENABLED:false}
+    cron: "${SSO_SYNC_CRON:0 0 2 * * ?}"
+  # actuator（/actuator/**）的 Basic 认证账号，未配置时一律返回 401（T1.6、R-15）
+  actuator:
+    username: ${MONITOR_USERNAME:}
+    password: ${MONITOR_PASSWORD:}
+  build:
+    selected-profile: "@profiles.active@"
+    selected-logging-level: "@logging.level@"
+    profiles:
+      dev: dev
+      prod: prod
+    logging-levels:
+      info: info
+      warn: warn
+
+# Sa-Token配置
+sa-token:
+  # token名称 (同时也是cookie名称)
+  token-name: Authorization
+  # 是否允许同一账号并发登录 (为true时允许一起登录, 为false时新登录挤掉旧登录)
+  is-concurrent: true
+  # 在多人登录同一账号时，是否共用一个token (为true时所有登录共用一个token, 为false时每次登录新建一个token)
+  is-share: false
+  # jwt秘钥 必须通过环境变量 SA_TOKEN_JWT_SECRET 提供（至少 32 字符，可用 openssl rand -base64 48 生成）
+  # 这里的空默认值仅为让启动校验给出清晰报错，不是可用密钥
+  jwt-secret-key: ${SA_TOKEN_JWT_SECRET:}
+
+# security配置
+security:
+  # 排除路径
+  excludes:
+    - /*.html
+    - /**/*.html
+    - /**/*.css
+    - /**/*.js
+    - /favicon.ico
+    - /error
+    - /*/api-docs
+    - /*/api-docs/**
+    - /api/integration/**
+
+# 多租户配置
+tenant:
+  # 是否开启
+  enable: true
+  # 排除表
+  excludes:
+    - sys_menu
+    - sys_tenant
+    - sys_tenant_package
+    - sys_role_dept
+    - sys_role_menu
+    - sys_user_post
+    - sys_user_role
+    - sys_client
+    - sys_oss_config
+
+# MyBatisPlus配置
+# https://baomidou.com/config/
+mybatis-plus:
+  # 自定义配置 是否全局开启逻辑删除 关闭后 所有逻辑删除功能将失效
+  enableLogicDelete: true
+  # 精确指定 mapper 包路径，避免全包扫描（优化启动速度）
+  mapperPackage: org.dromara.system.mapper
+  # 对应的 XML 文件位置
+  mapperLocations: classpath*:mapper/**/*Mapper.xml
+  # 精确指定实体包路径，避免全包扫描（优化启动速度）
+  typeAliasesPackage: org.dromara.system.domain
+  global-config:
+    dbConfig:
+      # 主键类型
+      # AUTO 自增 NONE 空 INPUT 用户输入 ASSIGN_ID 雪花 ASSIGN_UUID 唯一 UUID
+      # 如需改为自增 需要将数据库表全部设置为自增
+      idType: ASSIGN_ID
+
+# 数据加密
+mybatis-encryptor:
+  # 是否开启加密
+  enable: false
+  # 默认加密算法
+  algorithm: BASE64
+  # 编码方式 BASE64/HEX。默认BASE64
+  encode: BASE64
+  # 安全秘钥 对称算法的秘钥 如：AES，SM4
+  password:
+  # 公私钥 非对称算法的公私钥 如：SM2，RSA
+  publicKey:
+  privateKey:
+
+# api接口加密
+api-decrypt:
+  # 是否开启全局接口加密
+  enabled: true
+  # AES 加密头标识
+  headerFlag: encrypt-key
+  # 响应加密公钥（后端加密、前端用对应私钥解密），RSA-2048，X.509 DER 的 Base64。
+  # 通过环境变量注入；开发用密钥对见 env-example.properties，生产密钥必须自行生成，禁止复用。
+  publicKey: ${API_DECRYPT_PUBLIC_KEY:}
+  # 请求解密私钥（前端用对应公钥加密、后端解密），RSA-2048，PKCS#8 DER 的 Base64
+  privateKey: ${API_DECRYPT_PRIVATE_KEY:}
+
+# 简单OSS配置 (用于大文件上传)
+simple-oss:
+  endpoint: ${OSS_ENDPOINT:oss.goservice.cn}
+  access-key: ${OSS_ACCESS_KEY:}
+  secret-key: ${OSS_SECRET_KEY:}
+  bucket-name: ${OSS_BUCKET:sparkone}
+  use-https: true
+
+springdoc:
+  api-docs:
+    # 是否开启接口文档
+    enabled: true
+  info:
+    title: '神秘访客管理系统接口文档'
+    description: '神秘访客管理系统 API 文档'
+    version: '1.0.0'
+    contact:
+      name: mystery
+  components:
+    # 鉴权方式配置
+    security-schemes:
+      apiKey:
+        type: APIKEY
+        in: HEADER
+        name: ${sa-token.token-name}
+  group-configs:
+    - group: 1.通用模块
+      packages-to-scan: org.dromara.web
+    - group: 2.系统模块
+      packages-to-scan: org.dromara.system
+
+# 防止XSS攻击
+xss:
+  # 过滤开关
+  enabled: true
+  # 排除链接（多个用逗号分隔）
+  excludeUrls:
+    - /system/notice
+
+# 全局线程池相关配置
+# 如使用JDK21请直接使用虚拟线程 不要开启此配置
+thread-pool:
+  # 是否开启线程池
+  enabled: true
+  # 队列最大长度
+  queueCapacity: 128
+  # 线程池维护线程所允许的空闲时间
+  keepAliveSeconds: 300
+
+--- # 分布式锁 lock4j 全局配置
+lock4j:
+  # 获取分布式锁超时时间，默认为 3000 毫秒
+  acquire-timeout: 3000
+  # 分布式锁的超时时间，默认为 30 秒
+  expire: 30000
+
+--- # Actuator 监控端点的配置项
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,logfile
+  endpoint:
+    health:
+      show-details: WHEN_AUTHORIZED
+    logfile:
+      external-file: ./logs/sys-console.log
+
+--- # 默认/推荐使用sse推送
+sse:
+  enabled: false
+  path: /resource/sse

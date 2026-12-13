@@ -1,0 +1,26 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "java",
+            "name": "DromaraApplication",
+            "request": "launch",
+            "mainClass": "org.dromara.DromaraApplication",
+            "projectName": "sparkone-admin",
+            "preLaunchTask": "SparkOne: Maven compile"
+        },
+        {
+            "type": "java",
+            "name": "DromaraApplication (JAR)",
+            "request": "launch",
+            "javaExec": "${env:JAVA_HOME}\\bin\\java.exe",
+            "mainClass": "org.springframework.boot.loader.launch.JarLauncher",
+            "classPaths": [
+                "${workspaceFolder}\\sparkone-admin\\target\\sparkone-admin-vscode-mps-run.jar"
+            ],
+            "preLaunchTask": "SparkOne: Prepare backend JAR",
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}"
+        }
+    ]
+}

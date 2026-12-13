@@ -1,0 +1,79 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "SparkOne: Maven compile",
+            "type": "shell",
+            "command": "mvn",
+            "args": [
+                "-q",
+                "-pl",
+                "sparkone-admin",
+                "-am",
+                {
+                    "value": "-DskipTests=true",
+                    "quoting": "strong"
+                },
+                "compile"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "SparkOne: Maven package",
+            "type": "shell",
+            "command": "mvn",
+            "args": [
+                "-q",
+                "-pl",
+                "sparkone-admin",
+                "-am",
+                "-P",
+                "vscode",
+                {
+                    "value": "-Dmaven.test.skip=true",
+                    "quoting": "strong"
+                },
+                "package"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "SparkOne: Prepare backend JAR",
+            "type": "process",
+            "command": "powershell.exe",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}\\.vscode\\prepare-backend.ps1"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "SparkOne: Start backend (Maven)",
+            "type": "process",
+            "command": "powershell.exe",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}\\.vscode\\start-backend.ps1"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": []
+        }
+    ]
+}

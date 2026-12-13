@@ -1,0 +1,127 @@
+/**
+ * Stitch Design Tokens — Academic Intelligence Framework
+ * Source: Stitch project 5000627576605759315
+ */
+
+:root {
+  /* Primary palette */
+  --color-primary: #1A56DB;
+  --color-primary-container: #003FB1;
+  --color-on-primary: #FFFFFF;
+  --color-tertiary: #852B00;
+  --color-tertiary-container: #AD3B00;
+
+  /* Surface tiers — No-Line 规则靠这个分层 */
+  --surface: #FBFBFE;
+  --surface-container-lowest: #FFFFFF;
+  --surface-container-low: #F4F4F8;
+  --surface-container: #EDEDF2;
+  --surface-container-high: #E6E6EC;
+
+  /* Text */
+  --text-primary: #1A1C1E;
+  --text-secondary: #42474E;
+  --text-muted: #72787E;
+  --text-on-dark: #FFFFFF;
+
+  /* Semantic */
+  --color-success: #2E7D32;
+  --color-warning: #AD3B00;
+  --color-danger: #B3261E;
+  --color-accent: #6D28D9;
+
+  /* Semantic tints：标签、徽标、选中态的浅底 */
+  --color-primary-soft: rgba(26, 86, 219, 0.12);
+  --color-success-soft: rgba(46, 125, 50, 0.12);
+  --color-warning-soft: rgba(173, 59, 0, 0.12);
+  --color-danger-soft: rgba(179, 38, 30, 0.12);
+  --color-accent-soft: rgba(109, 40, 217, 0.12);
+
+  /* Radius */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-full: 9999px;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-8: 48px;
+  --space-10: 64px;
+
+  /* Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, system-ui, 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --fs-display: 44px;
+  --fs-h1: 32px;
+  --fs-stat: 28px;
+  --fs-h2: 24px;
+  --fs-h3: 20px;
+  --fs-lead: 18px;
+  --fs-body: 16px;
+  --fs-sub: 15px;
+  --fs-small: 14px;
+  --fs-meta: 13px;
+  --fs-caption: 12px;
+  --lh-tight: 1.25;
+  --lh-normal: 1.5;
+
+  /* Elevation — soft lift, no borders */
+  --elev-1: 0 1px 2px rgba(10, 14, 24, 0.04), 0 1px 3px rgba(10, 14, 24, 0.06);
+  --elev-2: 0 2px 6px rgba(10, 14, 24, 0.06), 0 4px 12px rgba(10, 14, 24, 0.08);
+  --elev-3: 0 4px 12px rgba(10, 14, 24, 0.08), 0 12px 32px rgba(10, 14, 24, 0.10);
+
+  /* 页面里已在引用的语义别名 */
+  --border-color: var(--surface-container-high);
+  --brand-primary: var(--color-primary);
+  --page-bg: var(--surface);
+
+  /* Mobile layout */
+  --tabbar-height: 64px;
+  --touch-min: 44px;
+}
+
+/* Vant 主题对齐设计令牌。Vant 组件样式按需导入、晚于本文件加载，需要更高优先级才能覆盖它的 :root */
+html:root {
+  --van-primary-color: var(--color-primary);
+  --van-success-color: var(--color-success);
+  --van-warning-color: var(--color-warning);
+  --van-danger-color: var(--color-danger);
+  --van-text-color: var(--text-primary);
+  --van-text-color-2: var(--text-secondary);
+  --van-text-color-3: var(--text-muted);
+  --van-border-color: var(--border-color);
+}
+
+html,
+body {
+  font-family: var(--font-sans);
+  background: var(--surface);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html {
+  touch-action: manipulation;
+}
+
+/* iOS 聚焦字号小于 16px 的输入框时会自动放大页面，这里压过各页 scoped 字号 */
+@media (max-width: 767px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+/* Toast 是 <Popup> 的子类，popup 的白色 background 按需导入时会反超 toast 的深色声明 */
+.van-toast.van-popup {
+  background: rgba(0, 0, 0, 0.7);
+  color: #fff;
+}

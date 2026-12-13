@@ -1,0 +1,277 @@
+@use './variables.module.scss' as *;
+
+#app {
+  .main-container {
+    height: 100vh;
+    transition: margin-left 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    margin-left: $base-sidebar-width;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sidebarHide {
+    margin-left: 0 !important;
+  }
+
+  .sidebar-container {
+    -webkit-transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    width: $base-sidebar-width !important;
+    background-color: var(--menuBg);
+    height: 100%;
+    position: fixed;
+    font-size: 0;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1001;
+    overflow: hidden;
+    // No-Line rule: use elevation for separation instead of a hard border
+    box-shadow: var(--elev-1);
+
+    // reset element-ui css
+    .horizontal-collapse-transition {
+      transition:
+        0s width ease-in-out,
+        0s padding-left ease-in-out,
+        0s padding-right ease-in-out;
+    }
+
+    .scrollbar-wrapper {
+      overflow-x: hidden !important;
+    }
+
+    .el-scrollbar__bar.is-vertical {
+      right: 0;
+    }
+
+    .el-scrollbar {
+      height: 100%;
+    }
+
+    &.has-logo {
+      .el-scrollbar {
+        height: calc(100% - 50px);
+      }
+    }
+
+    .is-horizontal {
+      display: none;
+    }
+
+    a {
+      display: inline-block;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    .svg-icon {
+      margin-right: 16px;
+    }
+
+    .el-menu {
+      border: none;
+      height: 100%;
+      width: 100% !important;
+
+      // 仅保留 margin/圆角；padding/width 让 element-plus 自动按层级计算
+      // —— 顶层 padding-left=20，二级=40，三级=60；非折叠 sub-menu__title 自带 padding-right=44(=20+24)，给箭头留位
+      // —— 不设 width，避免 .el-sub-menu__icon-arrow 通过 width: inherit 继承到 calc(100% - 16px)
+      .el-menu-item {
+        margin: 2px 8px;
+        border-radius: var(--radius-md);
+      }
+
+      .el-sub-menu__title {
+        margin: 2px 8px;
+        border-radius: var(--radius-md);
+      }
+
+      // 菜单项文字颜色
+      .el-menu-item,
+      .el-sub-menu__title {
+        span {
+          color: inherit;
+        }
+      }
+
+      // 激活态：文字用主色，背景用 surface-container（编辑化，不刺眼）
+      .el-menu-item.is-active {
+        background-color: var(--menuHover) !important;
+        color: var(--menuActiveText) !important;
+      }
+    }
+
+    .el-menu-item,
+    .menu-title {
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+      white-space: nowrap !important;
+    }
+
+    .el-menu-item .el-menu-tooltip__trigger {
+      display: inline-block !important;
+    }
+
+    // menu hover — all route through CSS vars that map to Stitch surface tiers
+    .theme-dark .sub-menu-title-noDropdown,
+    .theme-dark .el-sub-menu__title {
+      &:hover {
+        background-color: var(--subMenuTitleHover) !important;
+      }
+    }
+    .sub-menu-title-noDropdown,
+    .el-sub-menu__title {
+      &:hover {
+        background-color: var(--menuHover) !important;
+      }
+    }
+
+    & .theme-dark .is-active > .el-sub-menu__title {
+      color: var(--menuActiveText) !important;
+    }
+    & .is-active > .el-sub-menu__title {
+      color: var(--menuActiveText) !important;
+    }
+
+    & .nest-menu .el-sub-menu > .el-sub-menu__title,
+    & .el-sub-menu .el-menu-item {
+      min-width: $base-sidebar-width !important;
+      &:hover {
+        background-color: var(--subMenuHover) !important;
+      }
+    }
+
+    & .theme-dark .nest-menu .el-sub-menu > .el-sub-menu__title,
+    & .theme-dark .el-sub-menu .el-menu-item {
+      background-color: var(--subMenuBg) !important;
+
+      &:hover {
+        background-color: var(--subMenuHover) !important;
+      }
+    }
+
+    & .theme-dark .nest-menu .el-sub-menu > .el-sub-menu__title,
+    & .theme-dark .el-menu-item {
+      &:hover {
+        background-color: var(--menuHover) !important;
+      }
+    }
+    & .nest-menu .el-sub-menu > .el-sub-menu__title,
+    & .el-menu-item {
+      &:hover {
+        background-color: var(--menuHover) !important;
+      }
+    }
+  }
+
+  .hideSidebar {
+    .sidebar-container {
+      width: 54px !important;
+    }
+
+    .main-container {
+      margin-left: 54px;
+    }
+
+    .sub-menu-title-noDropdown {
+      padding: 0 !important;
+      position: relative;
+
+      .el-tooltip {
+        padding: 0 !important;
+
+        .svg-icon {
+          margin-left: 20px;
+        }
+      }
+    }
+
+    .el-sub-menu {
+      overflow: hidden;
+
+      & > .el-sub-menu__title {
+        padding: 0 !important;
+
+        .svg-icon {
+          margin-left: 20px;
+          // 抹掉全局 .svg-icon { margin-right: 16px }，否则 38px 容器装不下 ml20+icon14+mr16，图标被 flex 挤到 ~2px
+          margin-right: 0;
+        }
+      }
+    }
+
+    // 折叠态下，.el-menu-item 自身 padding 必须清零（默认 0 20px 在 38px 容器里会挤没图标）
+    // 内部由 element-plus 自动注入的 .el-menu-tooltip__trigger 自带 padding: 0 20px，
+    // 由它来定位 svg-icon（icon_left = 20px，与 .el-sub-menu__title 折叠态视觉对齐）
+    .el-menu-item {
+      padding: 0 !important;
+
+      .svg-icon {
+        margin-right: 0;
+      }
+    }
+
+    .el-menu--collapse {
+      .el-sub-menu {
+        & > .el-sub-menu__title {
+          & > span {
+            height: 0;
+            width: 0;
+            overflow: hidden;
+            visibility: hidden;
+            display: inline-block;
+          }
+          & > i {
+            height: 0;
+            width: 0;
+            overflow: hidden;
+            visibility: hidden;
+            display: inline-block;
+          }
+        }
+      }
+    }
+  }
+
+  .el-menu--collapse .el-menu .el-sub-menu {
+    min-width: $base-sidebar-width !important;
+  }
+
+  // mobile responsive
+  .mobile {
+    .main-container {
+      margin-left: 0px;
+    }
+
+    .sidebar-container {
+      transition: transform 0.28s;
+      width: $base-sidebar-width !important;
+    }
+
+    &.hideSidebar {
+      .sidebar-container {
+        pointer-events: none;
+        transition-duration: 0.3s;
+        transform: translate3d(-$base-sidebar-width, 0, 0);
+      }
+    }
+  }
+
+  .withoutAnimation {
+    .main-container,
+    .sidebar-container {
+      transition: none;
+    }
+  }
+}
+
+// when menu collapsed
+.el-menu--vertical {
+  & > .el-menu {
+    .svg-icon {
+      margin-right: 16px;
+    }
+  }
+}

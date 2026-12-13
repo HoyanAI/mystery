@@ -1,0 +1,79 @@
+######################################################################
+# Build Tools
+
+.gradle
+/build/
+!gradle/wrapper/gradle-wrapper.jar
+
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+######################################################################
+# IDE
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.codex-tmp-export-diagnosis
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+
+### JRebel ###
+rebel.xml
+
+### NetBeans ###
+nbproject/private/
+build/*
+nbbuild/
+nbdist/
+.nb-gradle/
+
+######################################################################
+# Others
+*.log
+*.xml.versionsBackup
+*.swp
+
+!*/build/*.java
+!*/build/*.html
+!*/build/*.xml
+
+.flattened-pom.xml
+*.zip
+
+/pluginv1/node_modules
+/pluginv1/dist
+/plugin/data
+/pluginv1/uploads
+/user-ui/dist
+/user-ui/dist
+/user-ui/dist
+/user-ui/node_modules
+
+# pnpm 本地依赖缓存
+.pnpm-store/
+
+# 批量生成账户明文密码清单，禁止提交
+sms-accounts-credentials.csv
+
+# 本地密钥文件，禁止提交
+/.vscode/*.local.env
+/.codex-tmp/
+
+# macOS
+.DS_Store
+
+# 本地环境变量 / 本地配置覆盖（含凭据，禁止提交；模板见 sparkone-admin/src/main/resources/env-example.properties）
+/.env
+/sparkone-admin/.env
+*.local.env
+application-local.yml
+application-local.properties

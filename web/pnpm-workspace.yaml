@@ -1,0 +1,6 @@
+allowBuilds:
+  '@parcel/watcher': false
+  esbuild: false
+  vue-demi: false
+overrides:
+  quill: 2.0.2

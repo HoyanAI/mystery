@@ -1,0 +1,57 @@
+{
+  "time": "2026-11-03T07:30:37.591Z",
+  "runId": "20261103-oss-1793691037205",
+  "endpoint": "oss-cn-shanghai.aliyuncs.com",
+  "bucket": "<bucket>",
+  "object": "GoService/QA10-20261103-oss-1793691037205/connectivity.txt",
+  "put": {
+    "status": 200,
+    "code": null,
+    "requestId": "6AE98D9D897E313932014C44"
+  },
+  "get": {
+    "status": 200,
+    "bytes": 53,
+    "sha256": "ea045233adb3b9f46c48c4f0566b00cc7913a6fda5ed69ffa33993cf2e430e4a",
+    "byteIdentical": true,
+    "requestId": "6AE98DA8C9940636353E4356"
+  },
+  "localConfiguration": {
+    "editCode": 200,
+    "enableCode": 200,
+    "active": [
+      "aliyun"
+    ],
+    "readbackMatches": true,
+    "prefix": "GoService/QA10-20261103-oss-1793691037205",
+    "previousDefault": "minio"
+  },
+  "applicationFile": {
+    "uploadStatus": 200,
+    "uploadCode": 200,
+    "ossId": "2117521188245745666",
+    "downloadStatus": 200,
+    "byteIdentical": true,
+    "bytes": 68,
+    "service": "aliyun",
+    "recordReadback": true
+  },
+  "timeCompleted": "2026-11-03T07:37:12.657Z",
+  "scope": "Real cloud prerequisite and local application OSS readiness checks only; not a full T0/T1 regression run.",
+  "retainedData": [
+    {
+      "object": "GoService/QA10-20261103-oss-1793691037205/connectivity.txt",
+      "bytes": 53,
+      "purpose": "QA connectivity proof"
+    },
+    {
+      "ossId": "2117521188245745666",
+      "purpose": "Application OSS roundtrip"
+    }
+  ],
+  "qaSessionLogout": {
+    "status": 200,
+    "code": 200
+  },
+  "note": "mystery 抽取时已删除学习中心、MPS 转码相关记录，并将真实桶名替换为占位符；其余为原仓库 2026-11-03 的 OSS 连通性检查记录，仅供参考。"
+}
