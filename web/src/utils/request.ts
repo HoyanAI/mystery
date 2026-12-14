@@ -163,9 +163,15 @@ service.interceptors.response.use(
       ElNotification.error({ title: msg });
       return Promise.reject('error');
     } else if (code === HttpStatus.SERVER_ERROR) {
+      if (res.config.headers?.silentError === true) {
+        return Promise.reject(new Error(msg));
+      }
       ElMessage({ message: msg, type: 'error' });
       return Promise.reject(new Error(msg));
     } else if (code === HttpStatus.WARN) {
+      if (res.config.headers?.silentError === true) {
+        return Promise.reject(new Error(msg));
+      }
       ElMessage({ message: msg, type: 'warning' });
       return Promise.reject(new Error(msg));
     } else if (code !== HttpStatus.SUCCESS) {
