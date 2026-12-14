@@ -51,4 +51,8 @@ public class GsTask extends TenantEntity {
     private Date assignedTime;
     /** 取消原因 */
     private String cancelReason;
+    /** 是否被 QC 抽中（进入 QC 步骤时确定） */
+    private Boolean qcSampled;
+    /** 放行时间 */
+    private Date releasedTime;
 }

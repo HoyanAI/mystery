@@ -314,6 +314,9 @@ gs:
     mode: ${GS_STORAGE_MODE:s3}
     # local 模式的存放目录
     local-dir: ${GS_STORAGE_LOCAL_DIR:${user.home}/.mystery/oss-local}
+  ai:
+    # AI 判定：off 不启用（所有 AI 题立即转 CK 判定，生产默认）；mock 模拟实现（得分为满分的 80%，仅开发测试）
+    mode: ${GS_AI_MODE:off}
   job:
-    # 邀请过期与任务提醒定时任务总开关
+    # 邀请过期、任务提醒、上传清理、AI 判定重试定时任务总开关
     enabled: ${GS_JOB_ENABLED:true}

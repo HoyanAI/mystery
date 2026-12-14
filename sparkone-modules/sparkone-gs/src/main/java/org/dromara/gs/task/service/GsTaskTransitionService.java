@@ -104,6 +104,54 @@ public class GsTaskTransitionService {
     }
 
     /**
+     * 审核流转（B10）：评分中、待 QC、待补正、已放行之间的转移。状态不变（同为评分中的两个步骤）时只改步骤。
+     * 带当前状态与当前步骤的条件更新，写审计。调用方须已锁任务行并在任务所属租户上下文中
+     *
+     * @param targetStatus 目标状态
+     * @param targetStep   目标步骤，可空（退回访问员、放行后清空）
+     * @param qcSampled    非空时写入 QC 抽样结果
+     * @param releasedTime 非空时写入放行时间
+     * @param action       审计动作
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void moveReview(GsTask task, String targetStatus, String targetStep, Boolean qcSampled, Date releasedTime,
+                           String action, String reason) {
+        if (!targetStatus.equals(task.getStatus())) {
+            GsTaskStateMachine.transit(task.getStatus(), targetStatus);
+        }
+        LambdaUpdateWrapper<GsTask> w = new LambdaUpdateWrapper<GsTask>()
+            .eq(GsTask::getTaskId, task.getTaskId())
+            .eq(GsTask::getStatus, task.getStatus())
+            .set(GsTask::getStatus, targetStatus)
+            .set(GsTask::getCurrentStep, targetStep)
+            .set(qcSampled != null, GsTask::getQcSampled, qcSampled)
+            .set(releasedTime != null, GsTask::getReleasedTime, releasedTime);
+        if (task.getCurrentStep() == null) {
+            w.isNull(GsTask::getCurrentStep);
+        } else {
+            w.eq(GsTask::getCurrentStep, task.getCurrentStep());
+        }
+        if (taskMapper.update(null, w) == 0) {
+            throw new ServiceException(STALE);
+        }
+        Map<String, Object> before = new LinkedHashMap<>();
+        before.put("status", task.getStatus());
+        before.put("step", task.getCurrentStep());
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("status", targetStatus);
+        after.put("step", targetStep);
+        auditLogService.record(GsAuditLogService.BIZ_TASK, task.getTaskId(), action, before, after, reason);
+        task.setStatus(targetStatus);
+        task.setCurrentStep(targetStep);
+        if (qcSampled != null) {
+            task.setQcSampled(qcSampled);
+        }
+        if (releasedTime != null) {
+            task.setReleasedTime(releasedTime);
+        }
+    }
+
+    /**
      * 取消：放行前任一状态进入已取消；未处理的待审批调价一并驳回
      */
     @Transactional(rollbackFor = Exception.class)

@@ -58,6 +58,12 @@ public class GsNotifyService {
         deliver(visitor, GsMailTemplates.withdrawSubject(info), GsMailTemplates.withdrawBody(info, reason), BIZ_TASK, task.getTaskId());
     }
 
+    /** 审核退回访问员补正通知 */
+    public void taskReturned(GsVisitor visitor, GsTask task, String reason) {
+        GsMailTemplates.Info info = info(task, null);
+        deliver(visitor, GsMailTemplates.returnSubject(info), GsMailTemplates.returnBody(info, reason), BIZ_TASK, task.getTaskId());
+    }
+
     /** 提醒 */
     public void reminder(GsVisitor visitor, GsTask task, GsRound round, String kind, int amount) {
         GsMailTemplates.Info info = info(task, round);

@@ -282,3 +282,6 @@ gs:
   mail:
     # 开发环境不真实发信，只写邮件记录（状态 mocked）
     mock: true
+  ai:
+    # 开发环境用模拟 AI 判定
+    mode: mock

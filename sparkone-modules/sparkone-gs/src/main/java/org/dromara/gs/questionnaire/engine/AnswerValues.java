@@ -6,7 +6,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 作答值的归一化。作答值可以是：选项值（字符串）、选项值数组、数值、文本，或判定得分 {@code {"judged": 数值}}。
+ * 作答值的归一化。作答值可以是：选项值（字符串）、选项值数组、数值、文本，或判定包装 {@code {"judged": 分数, "value": 作答}}
+ * （两个键都可省略）：跳转与选项计算看 {@code value}，计分以 {@code judged} 为准。
  *
  * @author jin
  */
@@ -54,6 +55,11 @@ final class AnswerValues {
         return r;
     }
 
+    /** 去掉判定包装后的作答内容：包装对象取 value（可能为 null），其他原样返回 */
+    static Object content(Object v) {
+        return v instanceof Map<?, ?> m ? m.get("value") : v;
+    }
+
     /** 判定得分，没有返回 null */
     static BigDecimal judged(Object v) {
         if (v instanceof Map<?, ?> m && m.get("judged") instanceof Number n) {
@@ -89,7 +95,7 @@ final class AnswerValues {
             return !l.isEmpty();
         }
         if (v instanceof Map<?, ?> m) {
-            return m.get("judged") instanceof Number;
+            return m.get("judged") instanceof Number || answered(m.get("value"));
         }
         return true;
     }

@@ -12,6 +12,7 @@
 import json
 import os
 import random
+import re
 import time
 import sys
 
@@ -1306,6 +1307,8 @@ def b9():
     in_qa = {"X-Tenant-Dynamic": qa_tid}
     tag = str(random.randint(100000, 999999))
 
+    # 审核配置会被其他批次的检查改掉（B7 存过单步配置），这里显式设为默认两步，保证提交后进入评分中
+    ub.call("PUT", "/gs/config", admin, {**CONFIG_BASE, "auditSteps": STEPS_TWO, "qcSampleRate": 20}, headers=in_qa)
     ub.call("POST", "/gs/project", admin, {"projectName": f"QA填写{tag}"}, headers=in_qa)
     _, t = ub.call("GET", f"/gs/project/list?pageNum=1&pageSize=50&projectName=QA填写{tag}", admin, headers=in_qa)
     project_id = rows(t)[0]["projectId"]
@@ -1483,7 +1486,230 @@ def b9():
     check("B9-20 后台用户不能调访问员端接口", denied(status, t), f"HTTP {status} {t[:80]}")
 
 
-BATCHES = {"b1": b1, "b2": b2, "b3": b3, "b4": b4, "b5": b5, "b6": b6, "b7": b7, "b8": b8, "b9": b9}
+# ---------------------------------------------------------------- B10
+
+def review_schema():
+    """fill_schema 的变体：门头照片改为 AI 计分，隐藏题需要 CK 判定"""
+    sc = fill_schema()
+    sc[1]["children"][1]["gs"]["scoreSource"] = "ai"
+    return sc
+
+
+CONFIG_BASE = {"reminderHoursEnabled": True, "reminderHours": 72, "reminderDaysEnabled": True, "reminderDays": 7,
+               "priceApprovalRatio": 30, "repeatLimitMonths": 6, "appealWindowDays": 7}
+STEPS_TWO = [{"key": "ck", "name": "CK 评分", "passTo": "qc", "returnTo": ["visitor"]},
+             {"key": "qc", "name": "QC 终审", "passTo": "release", "returnTo": ["visitor", "ck"]}]
+STEPS_THREE = [{"key": "ck1", "name": "CK 初审", "passTo": "ck2", "returnTo": ["visitor"]},
+               {"key": "ck2", "name": "CK 复审", "passTo": "qc", "returnTo": ["visitor", "ck1"]},
+               {"key": "qc", "name": "QC 终审", "passTo": "release", "returnTo": ["visitor", "ck2"]}]
+
+
+def b10():
+    """评分与放行：AI 模拟成功与失败转 CK、缺判定拦截、按配置流转与退回、QC 抽样与批量放行、报告版本与结算条目。"""
+    admin = ub.admin_token()
+    qa_tid = ub.find_qa_tenant(admin)["tenantId"]
+    in_qa = {"X-Tenant-Dynamic": qa_tid}
+    in_other = {"X-Tenant-Dynamic": ensure_tenant(admin, "qaiso2", "QA隔离测试租户二")}
+    tag = str(random.randint(100000, 999999))
+
+    def make_round(name, steps, rate, n):
+        _, t = ub.call("PUT", "/gs/config", admin, {**CONFIG_BASE, "auditSteps": steps, "qcSampleRate": rate}, headers=in_qa)
+        if ub.body_code(t) != 200:
+            sys.exit(f"保存执行配置失败：{t[:200]}")
+        ub.call("POST", "/gs/project", admin, {"projectName": f"QA审核{name}{tag}"}, headers=in_qa)
+        _, t = ub.call("GET", f"/gs/project/list?pageNum=1&pageSize=50&projectName=QA审核{name}{tag}", admin, headers=in_qa)
+        pid = rows(t)[0]["projectId"]
+        _, t = ub.call("POST", "/gs/questionnaire", admin, {"projectId": pid, "questionnaireName": f"QA审核问卷{name}{tag}",
+                                                           "scoreMode": "pass_rate", "schema": review_schema()}, headers=in_qa)
+        qid = data(t)
+        ub.call("POST", f"/gs/questionnaire/{qid}/trial", admin,
+                {"answers": {"q_greet": "o1", "q_words": ["a"], "q_rate": 3, "q_photo": 8, "q_ck": {"judged": 5}}}, headers=in_qa)
+        _, t = ub.call("POST", f"/gs/questionnaire/{qid}/publish", admin, headers=in_qa)
+        vid = (data(t) or {}).get("versionId")
+        if not vid:
+            sys.exit(f"审核问卷发布失败：{t[:300]}")
+        codes = [f"V{tag}{name}{i}" for i in range(n)]
+        for c in codes:
+            ub.call("POST", "/gs/store", admin, {"storeCode": c, "storeName": f"审核门店{c}", "city": "武汉"}, headers=in_qa)
+        _, t = ub.call("POST", "/gs/round", admin, {"projectId": pid, "roundName": f"QA审核轮{name}{tag}", "versionId": vid,
+                                                   "startDate": "2026-12-15", "endDate": "2027-01-15", "admissionRequired": False}, headers=in_qa)
+        rid = data(t)
+        upload(f"/gs/round/{rid}/stores/import", admin, "l.xlsx", make_xlsx([["门店编码", "基准价"]] + [[c, "120"] for c in codes]),
+               {"mode": "replace"}, in_qa)
+        _, t = ub.call("POST", f"/gs/round/{rid}/publish", admin, headers=in_qa)
+        if ub.body_code(t) != 200:
+            sys.exit(f"发布轮次失败：{t[:200]}")
+        _, t = ub.call("GET", f"/gs/task/list?pageNum=1&pageSize=50&roundId={rid}", admin, headers=in_qa)
+        return qid, rid, sorted(rows(t), key=lambda x: x["storeCode"])
+
+    def assign(task, vid, token):
+        ub.call("POST", "/gs/dispatch/invite", admin, {"taskId": task["taskId"], "visitorIds": [vid]}, headers=in_qa)
+        _, t = vcall("GET", "/gs/m/invitations", token)
+        inv = [i for i in (data(t) or []) if str(i.get("taskId")) == str(task["taskId"]) and i["status"] == "sent"][0]
+        vcall("POST", f"/gs/m/invitations/{inv['invitationId']}/accept", token)
+        ub.call("POST", f"/gs/dispatch/invitations/{inv['invitationId']}/select", admin, headers=in_qa)
+
+    def fill_submit(token, task, greet="o1", rate=4):
+        items = {"q_greet": greet, "q_rate": rate}
+        if greet == "o1":
+            items["q_words"] = ["a"]
+        vcall("PUT", f"/gs/m/tasks/{task['taskId']}/answers", token,
+              {"items": [{"questionKey": k, "value": v, "clientTime": int(time.time() * 1000)} for k, v in items.items()]})
+        _, sh = vcall("GET", f"/gs/m/tasks/{task['taskId']}/sheet", token)
+        if not ((data(sh) or {}).get("attachments") or {}).get("q_photo"):
+            upload_attachment(token, task["taskId"], "q_photo", "door.png", PNG_HEAD + os.urandom(400))
+        _, t = vcall("POST", f"/gs/m/tasks/{task['taskId']}/submit", token)
+        return t
+
+    def detail(task):
+        _, t = ub.call("GET", f"/gs/review/tasks/{task['taskId']}", admin, headers=in_qa)
+        return data(t) or {}, t
+
+    def q_of(d, key):
+        return next((q for q in d.get("questions", []) if q.get("questionKey") == key), {})
+
+    def wait_ai(task, want):
+        for _ in range(40):
+            d, _ = detail(task)
+            st = (q_of(d, "q_photo").get("ai") or {}).get("status")
+            if st == want:
+                return d
+            time.sleep(0.5)
+        return detail(task)[0]
+
+    def act(task, op, body):
+        _, t = ub.call("POST", f"/gs/review/tasks/{task['taskId']}/{op}", admin, body, headers=in_qa)
+        return t
+
+    def judge(task, items):
+        step = detail(task)[0].get("currentStep")
+        _, t = ub.call("PUT", f"/gs/review/tasks/{task['taskId']}/judgements", admin, {"step": step, "items": items}, headers=in_qa)
+        return t
+
+    # ---- 第一轮：默认两步，QC 抽检 100%
+    qid1, rid1, tasks1 = make_round("A", STEPS_TWO, 100, 3)
+    mobile_a, token_a, va = verified_visitor(admin)
+    _, token_b, vb = verified_visitor(admin)
+    t1, t2 = tasks1[0], tasks1[1]
+    ub.call("POST", "/gs/review/dev/ai-mode", admin, {"mode": "ok"}, headers=in_qa)
+    assign(t1, va, token_a)
+    t = fill_submit(token_a, t1)
+    d = wait_ai(t1, "ok")
+    check("B10-1 AI 模拟成功：门头照片得分为满分的 80%", ub.body_code(t) == 200 and str((q_of(d, "q_photo").get("ai") or {}).get("judged")) in ("8", "8.0", "8.00"),
+          str(q_of(d, "q_photo"))[:200])
+    hidden = q_of(d, "q_ck")
+    check("B10-2 审核详情含对访问员隐藏的题，且需要判定", hidden.get("hiddenFromVisitor") is True and hidden.get("needsJudge") is True
+          and "q_ck" in (d.get("missing") or []), str(hidden)[:160])
+    t = act(t1, "pass", {"step": "ck"})
+    check("B10-3 缺判定时不能通过", ub.body_code(t) != 200, t[:160])
+    t = judge(t1, [{"questionKey": "q_ck", "judged": 12, "comment": "超出分值"}])
+    check("B10-4 判定得分不能超过题目分值", ub.body_code(t) != 200, t[:120])
+    done_before = int((find_visitor(admin, mobile_a) or {}).get("completedCount") or 0)
+    judge(t1, [{"questionKey": "q_ck", "judged": 7, "comment": "基本符合"}])
+    t = act(t1, "pass", {"step": "ck"})
+    t_again = act(t1, "pass", {"step": "ck"})
+    d, _ = detail(t1)
+    check("B10-5 通过后进入 QC 步骤，抽检 100% 时被抽中；重复点击被拒", ub.body_code(t) == 200 and ub.body_code(t_again) != 200
+          and d.get("currentStep") == "qc" and (d.get("task") or {}).get("qcSampled") is True, f"{t[:80]} / {t_again[:80]}")
+    _, t = ub.call("PUT", f"/gs/review/tasks/{t1['taskId']}/judgements", admin,
+                   {"step": "ck", "items": [{"questionKey": "q_ck", "judged": 1}]}, headers=in_qa)
+    check("B10-5b 页面过期（步骤已变）时保存判定被拒", ub.body_code(t) != 200, t[:120])
+    _, t = ub.call("POST", "/gs/review/release-batch", admin, {"roundId": rid1}, headers=in_qa)
+    d, _ = detail(t1)
+    # 本轮此时只有 t1 一个任务在 QC 步骤，且被抽中
+    check("B10-6 批量放行跳过抽中的任务", ub.body_code(t) == 200 and (data(t) or {}).get("skippedSampled") == 1
+          and (data(t) or {}).get("released") == 0
+          and (d.get("task") or {}).get("status") == "qc", t[:160])
+    t = act(t1, "release", {"step": "qc"})
+    t_again = act(t1, "release", {"step": "qc"})
+    _, rp = ub.call("GET", f"/gs/review/tasks/{t1['taskId']}/reports", admin, headers=in_qa)
+    reports = data(rp) or []
+    _, tr = ub.call("POST", f"/gs/questionnaire/{qid1}/trial", admin,
+                    {"answers": {"q_greet": "o1", "q_words": ["a"], "q_rate": 4, "q_photo": {"judged": 8}, "q_ck": {"judged": 7}}}, headers=in_qa)
+    expect_total = (data(tr) or {}).get("total")
+    check("B10-7 放行生成报告版本 1，总分与引擎试填一致；重复放行不重复生成",
+          ub.body_code(t) == 200 and ub.body_code(t_again) != 200 and len(reports) == 1 and reports[0].get("versionNo") == 1
+          and float(reports[0].get("total")) == float(expect_total), f"{t[:80]} / {reports} / 期望 {expect_total}")
+    out = dev_sql(f"select amount, status from gs_settlement_item where task_id = {t1['taskId']}")
+    check("B10-8 放行生成结算条目，金额等于最终单价", "120" in out and "pending" in out, out[-200:])
+    v = find_visitor(admin, mobile_a)
+    check("B10-9 放行后访问员完成数加 1", int(v.get("completedCount") or 0) == done_before + 1, f"{done_before} -> {v.get('completedCount')}")
+
+    # 第二个任务：AI 失败转 CK、CK 改答案改变跳转、退回访问员后补正
+    ub.call("POST", "/gs/review/dev/ai-mode", admin, {"mode": "fail"}, headers=in_qa)
+    assign(t2, vb, token_b)
+    fill_submit(token_b, t2)
+    d = wait_ai(t2, "failed")
+    check("B10-10 AI 失败时该题转给 CK", "q_photo" in (d.get("missing") or []), str(q_of(d, "q_photo"))[:160])
+    judge(t2, [{"questionKey": "q_greet", "value": "o2", "comment": "录音显示未问候"}])
+    d, _ = detail(t2)
+    check("B10-11 CK 改单选答案后跳转随之变化", q_of(d, "q_words").get("skipped") is True
+          and (q_of(d, "q_greet").get("final") or {}).get("layer") == "ck", str(q_of(d, "q_words"))[:120])
+    t = act(t2, "return", {"step": "ck", "target": "qc", "reason": "不允许的去向"})
+    check("B10-12 退回去向必须在配置里", ub.body_code(t) != 200, t[:120])
+    t = act(t2, "return", {"step": "ck", "target": "visitor", "reason": "照片模糊"})
+    _, tk = ub.call("GET", f"/gs/task/{t2['taskId']}", admin, headers=in_qa)
+    _, sh = vcall("GET", f"/gs/m/tasks/{t2['taskId']}/sheet", token_b)
+    check("B10-13 退回访问员：任务待补正，访问员看到原因", ub.body_code(t) == 200 and (data(tk) or {}).get("status") == "returned"
+          and (data(sh) or {}).get("returnReason") == "照片模糊", f"{t[:80]} / {sh[:120]}")
+    ub.call("POST", "/gs/review/dev/ai-mode", admin, {"mode": "ok"}, headers=in_qa)
+    t = fill_submit(token_b, t2, rate=5)
+    d = wait_ai(t2, "ok")
+    check("B10-14 补正重提后回到第一步、重新 AI 判定，CK 判过的题标出访问员已修改", ub.body_code(t) == 200 and d.get("currentStep") == "ck"
+          and (q_of(d, "q_photo").get("ai") or {}).get("status") == "ok" and q_of(d, "q_greet").get("changedByVisitor") is True,
+          f"{t[:80]} / {str(q_of(d, 'q_greet'))[:160]}")
+
+    # ---- 第二轮：自定义三步，QC 抽检 0%
+    qid2, rid2, tasks2 = make_round("B", STEPS_THREE, 0, 2)
+    _, token_c, vc = verified_visitor(admin)
+    t3 = tasks2[0]
+    assign(t3, vc, token_c)
+    fill_submit(token_c, t3)
+    wait_ai(t3, "ok")
+    judge(t3, [{"questionKey": "q_ck", "judged": 9}])
+    t = act(t3, "pass", {"step": "ck1"})
+    d, _ = detail(t3)
+    step_after_1 = d.get("currentStep")
+    t2r = act(t3, "return", {"step": "ck2", "target": "ck1", "reason": "复审发现问题"})
+    d, _ = detail(t3)
+    check("B10-15 自定义三步按配置流转，并能退回上一步", ub.body_code(t) == 200 and step_after_1 == "ck2"
+          and ub.body_code(t2r) == 200 and d.get("currentStep") == "ck1" and (d.get("task") or {}).get("status") == "scoring",
+          f"{step_after_1} / {t2r[:80]}")
+    act(t3, "pass", {"step": "ck1"})
+    act(t3, "pass", {"step": "ck2"})
+    d, _ = detail(t3)
+    _, t = ub.call("POST", "/gs/review/release-batch", admin, {"roundId": rid2}, headers=in_qa)
+    _, tk = ub.call("GET", f"/gs/task/{t3['taskId']}", admin, headers=in_qa)
+    check("B10-16 抽检 0% 时未被抽中，批量放行可以放行", (d.get("task") or {}).get("qcSampled") is False
+          and (data(t) or {}).get("released", 0) >= 1 and (data(tk) or {}).get("status") == "released", f"{t[:120]}")
+
+    _, t = ub.call("GET", f"/gs/review/tasks/{t2['taskId']}", admin, headers=in_other)
+    check("B10-17 其他租户看不到审核详情", ub.body_code(t) != 200 or not data(t), t[:120])
+    status, t = vcall("GET", "/gs/review/tasks?pageNum=1&pageSize=10", token_a)
+    check("B10-18 访问员不能调审核接口", denied(status, t), f"HTTP {status} {t[:80]}")
+    _, t = ub.call("GET", f"/gs/review/tasks?pageNum=1&pageSize=50&roundId={rid1}&status=scoring", admin, headers=in_qa)
+    row = [r for r in rows(t) if str(r["taskId"]) == str(t2["taskId"])]
+    check("B10-19 审核列表带当前步骤与提交次数", row and row[0].get("currentStepName") == "CK 评分" and int(row[0].get("submitCount") or 0) == 2,
+          str(row)[:200])
+
+    # 并发放行：同一任务两个请求同时放行，只生成一份报告与一条结算条目
+    import threading
+    judge(t2, [{"questionKey": "q_ck", "judged": 6}])
+    act(t2, "pass", {"step": "ck"})
+    res = {}
+    ths = [threading.Thread(target=lambda k=k: res.__setitem__(k, act(t2, "release", {"step": "qc"}))) for k in ("x", "y")]
+    for th in ths:
+        th.start()
+    for th in ths:
+        th.join()
+    _, rp = ub.call("GET", f"/gs/review/tasks/{t2['taskId']}/reports", admin, headers=in_qa)
+    out = dev_sql(f"select count(*) as n from gs_settlement_item where task_id = {t2['taskId']}")
+    oks = sum(1 for v in res.values() if ub.body_code(v) == 200)
+    check("B10-20 并发放行只成功一次，只有一份报告与一条结算条目", oks == 1 and len(data(rp) or []) == 1 and out.strip() == "1",
+          f"{[v[:60] for v in res.values()]} / {out[-80:]}")
+
+
+BATCHES = {"b1": b1, "b2": b2, "b3": b3, "b4": b4, "b5": b5, "b6": b6, "b7": b7, "b8": b8, "b9": b9, "b10": b10}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in list(BATCHES) + ["all"]:

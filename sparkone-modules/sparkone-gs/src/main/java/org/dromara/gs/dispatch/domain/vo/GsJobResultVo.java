@@ -24,4 +24,7 @@ public class GsJobResultVo implements Serializable {
 
     /** 清理的超时未完成上传数 */
     private Integer uploadsCleared;
+
+    /** 重试的 AI 判定项数 */
+    private Integer aiRetried;
 }

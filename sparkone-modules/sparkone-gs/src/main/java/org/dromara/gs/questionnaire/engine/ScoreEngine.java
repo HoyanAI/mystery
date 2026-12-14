@@ -13,7 +13,8 @@ import java.util.Set;
  * 计分引擎（纯 Java）。规则：
  * <ul>
  * <li>每题得分 earned 落在 [0, score]：single 取所选选项分；multi 取选项分之和并封顶；rating 为 作答值 / maxRating x score；
- * 其他题型取判定层给出的 {@code {"judged": 数值}}。任何题型只要作答是判定得分，都以判定得分为准。未作答记 0。</li>
+ * 其他题型取判定层给出的 {@code {"judged": 数值}}。任何题型只要作答带判定得分，都以判定得分为准；
+ * 判定包装里的 {@code value} 是作答内容（跳转、选项计算用）。未作答记 0。</li>
  * <li>计入分母的题：score &gt; 0 且未被跳过。隐藏题照常计入。</li>
  * <li>pass_rate：Σearned / Σscore x 100；weighted：Σ(weight x earned / score) / Σweight x 100。
  * 模块分按模块内计入题算；总分按全部计入题算。分母为 0 时为 null。</li>
@@ -86,9 +87,10 @@ public final class ScoreEngine {
         BigDecimal e;
         if (judged != null) {
             e = judged;
-        } else if (!AnswerValues.answered(a)) {
+        } else if (!AnswerValues.answered(AnswerValues.content(a))) {
             e = BigDecimal.ZERO;
         } else {
+            a = AnswerValues.content(a);
             switch (q.kind) {
                 case "single" -> {
                     String v = AnswerValues.asOptionValue(a);

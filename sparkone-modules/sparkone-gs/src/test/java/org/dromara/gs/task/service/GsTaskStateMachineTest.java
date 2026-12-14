@@ -39,7 +39,11 @@ class GsTaskStateMachineTest {
                     || (GsTaskStatus.GATED.equals(to) && GsTaskStatus.UNASSIGNED.equals(from))
                     || (GsTaskStatus.READY.equals(to) && GsTaskStatus.GATED.equals(from))
                     || (GsTaskStatus.DOING.equals(to) && GsTaskStatus.READY.equals(from))
-                    || (GsTaskStatus.SCORING.equals(to) && (GsTaskStatus.DOING.equals(from) || GsTaskStatus.RETURNED.equals(from)));
+                    || (GsTaskStatus.SCORING.equals(to) && (GsTaskStatus.DOING.equals(from) || GsTaskStatus.RETURNED.equals(from)
+                        || GsTaskStatus.QC.equals(from)))
+                    || (GsTaskStatus.QC.equals(to) && GsTaskStatus.SCORING.equals(from))
+                    || (GsTaskStatus.RETURNED.equals(to) && (GsTaskStatus.SCORING.equals(from) || GsTaskStatus.QC.equals(from)))
+                    || (GsTaskStatus.RELEASED.equals(to) && GsTaskStatus.QC.equals(from));
                 assertEquals(expected, GsTaskStateMachine.canTransit(from, to), from + " -> " + to);
             }
         }
@@ -71,6 +75,18 @@ class GsTaskStateMachineTest {
         assertThrows(ServiceException.class, () -> GsTaskStateMachine.transit(GsTaskStatus.READY, GsTaskStatus.SCORING));
         assertThrows(ServiceException.class, () -> GsTaskStateMachine.transit(GsTaskStatus.SCORING, GsTaskStatus.DOING));
         assertThrows(ServiceException.class, () -> GsTaskStateMachine.transit(GsTaskStatus.GATED, GsTaskStatus.DOING));
+    }
+
+    @Test
+    void reviewTransitions() {
+        assertEquals(GsTaskStatus.QC, GsTaskStateMachine.transit(GsTaskStatus.SCORING, GsTaskStatus.QC));
+        assertEquals(GsTaskStatus.SCORING, GsTaskStateMachine.transit(GsTaskStatus.QC, GsTaskStatus.SCORING));
+        assertEquals(GsTaskStatus.RETURNED, GsTaskStateMachine.transit(GsTaskStatus.SCORING, GsTaskStatus.RETURNED));
+        assertEquals(GsTaskStatus.RETURNED, GsTaskStateMachine.transit(GsTaskStatus.QC, GsTaskStatus.RETURNED));
+        assertEquals(GsTaskStatus.RELEASED, GsTaskStateMachine.transit(GsTaskStatus.QC, GsTaskStatus.RELEASED));
+        // 评分中不能跳过 QC 直接放行；已放行不能再变
+        assertThrows(ServiceException.class, () -> GsTaskStateMachine.transit(GsTaskStatus.SCORING, GsTaskStatus.RELEASED));
+        assertThrows(ServiceException.class, () -> GsTaskStateMachine.transit(GsTaskStatus.RELEASED, GsTaskStatus.SCORING));
     }
 
     @Test

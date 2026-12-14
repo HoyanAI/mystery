@@ -1,0 +1,115 @@
+import { describe, it, expect } from 'vitest';
+import type { ReviewQuestion } from '@/api/gs/review/types';
+import { answerText, changedItems, firstEditError, groupByModule, initEdit, mediaKind, needsAuthFetch, nextStepName, stepStates, validateJudged } from '../review';
+
+const q = (over: Partial<ReviewQuestion>): ReviewQuestion => ({
+  questionKey: 'q1',
+  moduleKey: 'm1',
+  title: '题',
+  kind: 'text',
+  scoreSource: 'ck',
+  hiddenFromVisitor: false,
+  score: 10,
+  skipped: false,
+  needsJudge: true,
+  changedByVisitor: false,
+  ...over
+});
+
+describe('answerText', () => {
+  const opts = [
+    { label: '是', value: 'y' },
+    { label: '否', value: 'n' }
+  ];
+  it('选项显示文字', () => {
+    expect(answerText({ kind: 'single', options: opts }, 'y')).toBe('是');
+    expect(answerText({ kind: 'multi', options: opts }, ['y', 'n'])).toBe('是、否');
+  });
+  it('评分显示 x/max', () => expect(answerText({ kind: 'rating', maxRating: 5 }, 4)).toBe('4/5'));
+  it('空值未作答', () => {
+    expect(answerText({ kind: 'text' }, null)).toBe('未作答');
+    expect(answerText({ kind: 'multi' }, [])).toBe('未作答');
+  });
+  it('评分 0 不算空', () => expect(answerText({ kind: 'rating', maxRating: 5 }, 0)).toBe('0/5'));
+});
+
+describe('validateJudged', () => {
+  it('范围与小数位', () => {
+    expect(validateJudged(null, 10)).toBe('');
+    expect(validateJudged(0, 10)).toBe('');
+    expect(validateJudged(10, 10)).toBe('');
+    expect(validateJudged(10.01, 10)).toContain('不能超过');
+    expect(validateJudged(-1, 10)).toContain('小于');
+    expect(validateJudged(1.234, 10)).toContain('2 位小数');
+    expect(validateJudged(1.25, 10)).toBe('');
+  });
+});
+
+describe('changedItems', () => {
+  const qs = [
+    q({ questionKey: 'a', ck: { judged: '3', comment: '' } }),
+    q({ questionKey: 'b' }),
+    q({ questionKey: 'c', scoreSource: 'visitor', kind: 'single', visitor: { value: 'y' } }),
+    q({ questionKey: 'd', skipped: true })
+  ];
+  const edits = () => Object.fromEntries(qs.map((x) => [x.questionKey, initEdit(x)]));
+  it('未改动为空', () => expect(changedItems(qs, edits(), false)).toEqual([]));
+  it('只含改动过的题，跳过与 QC 不提交', () => {
+    const e = edits();
+    e.a.judged = 4;
+    e.a.comment = ' 备注 ';
+    e.b.comment = ' 备注 ';
+    e.c.value = 'n';
+    e.c.valueDirty = true;
+    e.d.judged = 1;
+    expect(changedItems(qs, e, false)).toEqual([
+      { questionKey: 'a', judged: 4, value: null, comment: '备注' },
+      { questionKey: 'b', judged: null, value: null, comment: '备注' },
+      { questionKey: 'c', judged: null, value: 'n', comment: '' }
+    ]);
+    expect(changedItems(qs, e, true)).toEqual([]);
+  });
+  it('只改备注带上已有判定分，清空判定分不算改动并提示', () => {
+    const e = edits();
+    e.a.comment = '说明';
+    expect(changedItems(qs, e, false)).toEqual([{ questionKey: 'a', judged: 3, value: null, comment: '说明' }]);
+    const e2 = edits();
+    e2.a.judged = null;
+    expect(changedItems(qs, e2, false)).toEqual([]);
+    expect(firstEditError(qs, e2, false)).toContain('不能清空');
+  });
+  it('校验错误定位到题', () => {
+    const e = edits();
+    e.a.judged = 11;
+    expect(firstEditError(qs, e, false)).toContain('不能超过');
+    expect(firstEditError(qs, e, true)).toBe('');
+  });
+});
+
+describe('steps', () => {
+  const steps = [
+    { key: 'ck', name: 'CK 审核' },
+    { key: 'qc', name: 'QC' }
+  ];
+  it('状态与下一步', () => {
+    expect(stepStates(steps, 'qc').map((s) => s.state)).toEqual(['done', 'current']);
+    expect(stepStates(steps, 'x').map((s) => s.state)).toEqual(['todo', 'todo']);
+    expect(nextStepName(steps, 'ck')).toBe('QC');
+    expect(nextStepName(steps, 'qc')).toBe('放行');
+  });
+});
+
+describe('其他', () => {
+  it('分组保持顺序，未知模块归其他', () => {
+    const g = groupByModule([{ moduleKey: 'm1', title: 'M1', skipped: false }], [q({ questionKey: 'a' }), q({ questionKey: 'b', moduleKey: 'zz' })]);
+    expect(g.map((x) => x.module.title)).toEqual(['M1', '其他']);
+  });
+  it('附件类型与取令牌判断', () => {
+    expect(mediaKind('image/png')).toBe('image');
+    expect(mediaKind('audio/mp3')).toBe('audio');
+    expect(mediaKind(undefined)).toBe('file');
+    expect(needsAuthFetch('/gs/review/attachments/1/content')).toBe(true);
+    expect(needsAuthFetch('https://x/y')).toBe(false);
+    expect(needsAuthFetch('//x/y')).toBe(false);
+  });
+});

@@ -30,7 +30,7 @@ public final class JumpEngine {
             if (skipped.contains(q.key) || !"single".equals(q.kind) || q.jumps.isEmpty()) {
                 continue;
             }
-            String chosen = AnswerValues.asOptionValue(answers.get(q.key));
+            String chosen = AnswerValues.asOptionValue(AnswerValues.content(answers.get(q.key)));
             String target = chosen == null ? null : q.jumps.get(chosen);
             if (target == null) {
                 continue;

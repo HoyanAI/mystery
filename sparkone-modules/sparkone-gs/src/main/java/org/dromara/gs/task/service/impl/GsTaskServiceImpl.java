@@ -357,7 +357,7 @@ public class GsTaskServiceImpl implements IGsTaskService {
     }
 
     /** 昵称，没有昵称时用打码手机号 */
-    static String displayName(GsVisitor v) {
+    public static String displayName(GsVisitor v) {
         if (StrUtil.isNotBlank(v.getNickName())) {
             return v.getNickName();
         }

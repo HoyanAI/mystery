@@ -1,0 +1,132 @@
+package org.dromara.gs.review.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import lombok.RequiredArgsConstructor;
+import org.dromara.common.core.exception.ServiceException;
+import org.dromara.gs.answer.domain.GsAnswerItem;
+import org.dromara.gs.answer.domain.GsAnswerSheet;
+import org.dromara.gs.answer.mapper.GsAnswerItemMapper;
+import org.dromara.gs.answer.mapper.GsAnswerSheetMapper;
+import org.dromara.gs.questionnaire.domain.GsQuestionnaireVersion;
+import org.dromara.gs.questionnaire.engine.QuestionnaireJson;
+import org.dromara.gs.questionnaire.engine.QuestionnaireSchema;
+import org.dromara.gs.questionnaire.engine.QuestionnaireSchemaParser;
+import org.dromara.gs.questionnaire.mapper.GsQuestionnaireVersionMapper;
+import org.dromara.gs.review.FinalAnswerComposer;
+import org.dromara.gs.round.domain.GsRound;
+import org.dromara.gs.round.mapper.GsRoundMapper;
+import org.dromara.gs.task.domain.GsTask;
+import org.dromara.gs.task.mapper.GsTaskMapper;
+import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 审核与评分用到的数据读取：问卷版本（含完整结构，含对访问员隐藏的题）、承接人的答卷、各层作答。
+ * 都在调用方已进入的租户上下文里执行
+ *
+ * @author jin
+ */
+@Component
+@RequiredArgsConstructor
+public class GsReviewData {
+
+    /** 问卷版本的解析结果 */
+    public record VersionInfo(Long versionId, QuestionnaireSchema schema, String scoreMode) {
+    }
+
+    private final GsQuestionnaireVersionMapper versionMapper;
+    private final GsAnswerSheetMapper sheetMapper;
+    private final GsAnswerItemMapper itemMapper;
+    private final GsTaskMapper taskMapper;
+    private final GsRoundMapper roundMapper;
+
+    /**
+     * 锁任务行（空更新取得行锁）再读取最新状态。与同一任务上的其他审核写入、撤回、取消串行。
+     * 租户条件由框架自动加，别的租户的任务按不存在处理
+     */
+    public GsTask lockTask(Long taskId) {
+        int rows = taskMapper.update(null, new LambdaUpdateWrapper<GsTask>()
+            .eq(GsTask::getTaskId, taskId).setSql("status = status"));
+        GsTask task = rows == 0 ? null : taskMapper.selectById(taskId);
+        if (task == null) {
+            throw new ServiceException("任务不存在");
+        }
+        return task;
+    }
+
+    /** 不加锁读取任务（只读接口用），不存在或不属于当前租户时报错 */
+    public GsTask requireTask(Long taskId) {
+        GsTask task = taskMapper.selectById(taskId);
+        if (task == null) {
+            throw new ServiceException("任务不存在");
+        }
+        return task;
+    }
+
+    /** 任务所属轮次，没有返回 null */
+    public GsRound roundOf(GsTask task) {
+        return task.getRoundId() == null ? null : roundMapper.selectById(task.getRoundId());
+    }
+
+    /** 版本的完整结构与计分模式（取版本快照里的 score_mode） */
+    public VersionInfo version(Long versionId) {
+        GsQuestionnaireVersion v = versionMapper.selectById(versionId);
+        if (v == null) {
+            throw new ServiceException("问卷版本不存在");
+        }
+        return new VersionInfo(versionId, QuestionnaireSchemaParser.parse(v.getRenderSchema()), v.getScoreMode());
+    }
+
+    /** 任务当前承接人的答卷，没有返回 null */
+    public GsAnswerSheet sheetOf(GsTask task) {
+        if (task.getVisitorId() == null) {
+            return null;
+        }
+        return sheetMapper.selectOne(new LambdaQueryWrapper<GsAnswerSheet>()
+            .eq(GsAnswerSheet::getTaskId, task.getTaskId())
+            .eq(GsAnswerSheet::getVisitorId, task.getVisitorId()), false);
+    }
+
+    /** 若干答卷的全部作答，按答卷编号分组 */
+    public Map<Long, List<GsAnswerItem>> itemsBySheet(Collection<Long> sheetIds) {
+        Map<Long, List<GsAnswerItem>> r = new LinkedHashMap<>();
+        if (sheetIds.isEmpty()) {
+            return r;
+        }
+        for (GsAnswerItem it : itemMapper.selectList(new LambdaQueryWrapper<GsAnswerItem>()
+            .in(GsAnswerItem::getSheetId, sheetIds))) {
+            r.computeIfAbsent(it.getSheetId(), k -> new ArrayList<>()).add(it);
+        }
+        return r;
+    }
+
+    /** 作答行转为合成用的分层结构（题目标识 -> 各层） */
+    public static Map<String, List<FinalAnswerComposer.LayerItem>> layers(List<GsAnswerItem> items) {
+        Map<String, List<FinalAnswerComposer.LayerItem>> r = new LinkedHashMap<>();
+        if (items == null) {
+            return r;
+        }
+        for (GsAnswerItem it : items) {
+            r.computeIfAbsent(it.getQuestionKey(), k -> new ArrayList<>()).add(toLayerItem(it));
+        }
+        return r;
+    }
+
+    public static FinalAnswerComposer.LayerItem toLayerItem(GsAnswerItem it) {
+        Date t = it.getUpdateTime() != null ? it.getUpdateTime() : it.getCreateTime();
+        return new FinalAnswerComposer.LayerItem(it.getLayer(), it.getJudgeStatus(), parse(it.getValue()),
+            t == null ? 0L : t.getTime());
+    }
+
+    /** 作答 JSON 文本转对象（Map、List、数值、字符串、null） */
+    public static Object parse(String json) {
+        return json == null ? null : QuestionnaireJson.MAPPER.readValue(json, Object.class);
+    }
+}

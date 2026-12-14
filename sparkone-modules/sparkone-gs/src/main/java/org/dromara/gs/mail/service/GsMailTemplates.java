@@ -56,6 +56,15 @@ public final class GsMailTemplates {
         return "您好，您承接的任务“" + s(i.storeName()) + "”已被撤回，任务回到待分配。\n原因：" + s(reason) + "\n\n" + taskLines(i);
     }
 
+    public static String returnSubject(Info i) {
+        return "【" + s(i.brand()) + "】任务需要补正：" + s(i.storeName());
+    }
+
+    public static String returnBody(Info i, String reason) {
+        return "您好，您提交的任务“" + s(i.storeName()) + "”经审核需要补正，请登录访问员端修改后重新提交。\n退回原因：" + s(reason)
+            + "\n\n" + taskLines(i);
+    }
+
     public static String reminderSubject(Info i) {
         return "【" + s(i.brand()) + "】任务提醒：" + s(i.storeName());
     }

@@ -28,6 +28,9 @@ import org.dromara.gs.questionnaire.engine.AnswerValueValidator;
 import org.dromara.gs.questionnaire.engine.QuestionnaireJson;
 import org.dromara.gs.questionnaire.engine.QuestionnaireSchema;
 import org.dromara.gs.questionnaire.engine.SubmitChecker;
+import org.dromara.gs.config.domain.vo.GsAuditStep;
+import org.dromara.gs.review.GsAuditFlow;
+import org.dromara.gs.review.ai.GsAiDispatchService;
 import org.dromara.gs.round.GsRoundStatus;
 import org.dromara.gs.round.domain.GsRound;
 import org.dromara.gs.round.mapper.GsRoundMapper;
@@ -74,12 +77,13 @@ public class GsAppAnswerService {
     private final GsAppTaskAccess access;
     private final GsTaskTransitionService transitionService;
     private final GsAuditLogService auditLogService;
+    private final GsAiDispatchService aiDispatchService;
 
     public GsAppAnswerService(GsTaskMapper taskMapper, GsRoundMapper roundMapper, SysTenantMapper tenantMapper,
                               GsAnswerSheetMapper sheetMapper, GsAnswerItemMapper itemMapper,
                               GsAttachmentMapper attachmentMapper, GsAttachmentService attachmentService,
                               GsAppTaskAccess access, GsTaskTransitionService transitionService,
-                              GsAuditLogService auditLogService) {
+                              GsAuditLogService auditLogService, GsAiDispatchService aiDispatchService) {
         this.taskMapper = taskMapper;
         this.roundMapper = roundMapper;
         this.tenantMapper = tenantMapper;
@@ -90,6 +94,7 @@ public class GsAppAnswerService {
         this.access = access;
         this.transitionService = transitionService;
         this.auditLogService = auditLogService;
+        this.aiDispatchService = aiDispatchService;
     }
 
     // ---------------------------------------------------------------- 任务
@@ -443,6 +448,14 @@ public class GsAppAnswerService {
                 throw new ServiceException("答卷已提交，不能重复提交");
             }
             transitionService.advance(task, GsTaskStatus.SCORING, "submit");
+            // B10：进入审核。补正重提也一样回到第一步（CK 层保留，AI 层清掉重新分发）
+            List<GsAuditStep> steps = GsAuditFlow.parseSteps(round == null ? null : round.getConfigSnapshot());
+            String firstStep = GsAuditFlow.firstStep(steps);
+            String firstStatus = GsAuditFlow.taskStatus(steps, firstStep);
+            Boolean sampled = GsTaskStatus.QC.equals(firstStatus) ? Boolean.valueOf(GsAuditFlow.sampled(task.getTaskId(),
+                GsAuditFlow.sampleRate(round == null ? null : round.getConfigSnapshot()))) : Boolean.FALSE;
+            transitionService.moveReview(task, firstStatus, firstStep, sampled, null, "enter_review", null);
+            aiDispatchService.dispatch(task, sheet);
             auditLogService.record(GsAuditLogService.BIZ_SHEET, sheet.getSheetId(), "submit",
                 Map.of("status", sheet.getStatus(), "submitCount", before),
                 Map.of("status", GsSheetStatus.SUBMITTED, "submitCount", before + 1), null);

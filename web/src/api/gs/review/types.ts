@@ -1,0 +1,132 @@
+export type ReviewStatus = 'scoring' | 'qc';
+export type ScoreSource = 'visitor' | 'ai' | 'ck';
+export type AiStatus = 'ok' | 'failed' | 'pending';
+
+export interface ReviewTaskVO {
+  taskId: number | string;
+  roundId: number | string;
+  roundName: string;
+  storeCode: string;
+  storeName: string;
+  city: string;
+  visitorId?: number | string;
+  visitorName?: string;
+  status: ReviewStatus | string;
+  currentStep: string;
+  currentStepName: string;
+  submitCount: number;
+  pendingCount: number;
+  aiFailedCount: number;
+  total?: string | number | null;
+  qcSampled: boolean;
+  lastSubmitTime?: string;
+}
+
+export interface ReviewQuery extends PageQuery {
+  roundId?: number | string;
+  status?: string;
+  step?: string;
+  qcSampled?: boolean;
+  storeCode?: string;
+  aiFailed?: boolean;
+}
+
+export interface ReviewTaskInfo extends ReviewTaskVO {
+  finalPrice?: string | number;
+  returnReason?: string;
+}
+
+export interface StepOption {
+  key: string;
+  name: string;
+}
+
+export interface ModuleScore {
+  moduleKey: string;
+  title: string;
+  score?: string | number | null;
+  skipped: boolean;
+}
+
+export interface QuestionOption {
+  label: string;
+  value: string | number;
+  score?: string | number;
+}
+
+export interface ReviewAttachment {
+  attachmentId: number | string;
+  fileName: string;
+  contentType: string;
+  fileSize: number;
+  previewUrl: string;
+}
+
+export interface CkLayer {
+  judged?: string | number | null;
+  value?: unknown;
+  comment?: string | null;
+  operatorName?: string;
+  time?: string;
+}
+
+export interface ReviewQuestion {
+  questionKey: string;
+  moduleKey: string;
+  title: string;
+  kind: string;
+  scoreSource: ScoreSource;
+  hiddenFromVisitor: boolean;
+  score: string | number;
+  options?: QuestionOption[] | null;
+  maxRating?: number | null;
+  visitor?: { value?: unknown } | null;
+  ai?: { status: AiStatus; judged?: string | number | null; comment?: string | null } | null;
+  ck?: CkLayer | null;
+  final?: { value?: unknown; judged?: string | number | null; layer?: string } | null;
+  earned?: string | number | null;
+  skipped: boolean;
+  needsJudge: boolean;
+  changedByVisitor: boolean;
+  attachments?: ReviewAttachment[] | null;
+}
+
+export interface ReviewDetail {
+  task: ReviewTaskInfo;
+  steps: StepOption[];
+  currentStep: string | null;
+  isQcStep: boolean;
+  returnTargets: StepOption[];
+  modules: ModuleScore[];
+  questions: ReviewQuestion[];
+  total?: string | number | null;
+  missing: string[];
+}
+
+export interface JudgementItem {
+  questionKey: string;
+  judged: number | null;
+  value: unknown;
+  comment: string;
+}
+
+export interface ReviewActionResult {
+  status: string;
+  currentStep?: string;
+}
+
+export interface BatchReleaseResult {
+  released: number;
+  skippedSampled: number;
+  failed: number;
+  remaining: number;
+}
+
+export interface ReportVersionVO {
+  reportId: number | string;
+  versionNo: number;
+  source: string;
+  total: string | number;
+  moduleScores: unknown;
+  createTime: string;
+}

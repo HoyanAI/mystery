@@ -1,0 +1,127 @@
+package org.dromara.gs.review.domain.vo;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.Data;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+
+/**
+ * 审核详情
+ *
+ * @author jin
+ */
+@Data
+public class GsReviewDetailVo {
+
+    private GsReviewTaskVo task;
+    /** 步骤列表，按配置顺序 */
+    private List<KeyName> steps = new ArrayList<>();
+    private String currentStep;
+    @JsonProperty("isQcStep")
+    private Boolean isQcStep;
+    /** 可退回的去向，访问员显示为“访问员” */
+    private List<KeyName> returnTargets = new ArrayList<>();
+    private List<ModuleRow> modules = new ArrayList<>();
+    private List<QuestionRow> questions = new ArrayList<>();
+    private Double total;
+    /** 缺判定的题标识 */
+    private List<String> missing = new ArrayList<>();
+
+    @Data
+    public static class KeyName {
+        private String key;
+        private String name;
+
+        public KeyName() {
+        }
+
+        public KeyName(String key, String name) {
+            this.key = key;
+            this.name = name;
+        }
+    }
+
+    @Data
+    public static class ModuleRow {
+        private String moduleKey;
+        private String title;
+        /** 模块分，模块内缺判定时为空 */
+        private Double score;
+        /** 整模块被跳过 */
+        private Boolean skipped;
+    }
+
+    @Data
+    public static class OptionRow {
+        private String label;
+        private String value;
+        private BigDecimal score;
+    }
+
+    @Data
+    public static class VisitorLayer {
+        private Object value;
+    }
+
+    @Data
+    public static class AiLayer {
+        /** ok、failed、pending */
+        private String status;
+        private BigDecimal judged;
+        private String comment;
+    }
+
+    @Data
+    public static class CkLayer {
+        private BigDecimal judged;
+        private Object value;
+        private String comment;
+        private String operatorName;
+        private Date time;
+    }
+
+    @Data
+    public static class FinalLayer {
+        private Object value;
+        private BigDecimal judged;
+        /** 决定最终值的层：appeal、ck、ai、visitor */
+        private String layer;
+    }
+
+    @Data
+    public static class AttachmentRow {
+        private Long attachmentId;
+        private String fileName;
+        private String contentType;
+        private Long fileSize;
+        private String previewUrl;
+    }
+
+    @Data
+    public static class QuestionRow {
+        private String questionKey;
+        private String moduleKey;
+        private String title;
+        private String kind;
+        private String scoreSource;
+        private Boolean hiddenFromVisitor;
+        /** 满分 */
+        private BigDecimal score;
+        private List<OptionRow> options = new ArrayList<>();
+        private Integer maxRating;
+        private VisitorLayer visitor;
+        private AiLayer ai;
+        private CkLayer ck;
+        @JsonProperty("final")
+        private FinalLayer finalValue;
+        /** 得分；被跳过、不计分、缺判定时为空 */
+        private Double earned;
+        private Boolean skipped;
+        private Boolean needsJudge;
+        private Boolean changedByVisitor;
+        private List<AttachmentRow> attachments = new ArrayList<>();
+    }
+}
