@@ -1,0 +1,370 @@
+package org.dromara.gs.task.service.impl;
+
+import cn.hutool.core.util.StrUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import lombok.RequiredArgsConstructor;
+import org.dromara.common.core.exception.ServiceException;
+import org.dromara.common.mybatis.core.page.PageQuery;
+import org.dromara.common.mybatis.core.page.TableDataInfo;
+import org.dromara.common.satoken.utils.LoginHelper;
+import org.dromara.gs.audit.domain.GsAuditLog;
+import org.dromara.gs.audit.mapper.GsAuditLogMapper;
+import org.dromara.gs.audit.service.GsAuditLogService;
+import org.dromara.gs.common.GsTenantGuard;
+import org.dromara.gs.questionnaire.engine.QuestionnaireJson;
+import org.dromara.gs.round.domain.GsRound;
+import org.dromara.gs.round.mapper.GsRoundMapper;
+import org.dromara.gs.task.GsTaskStatus;
+import org.dromara.gs.task.domain.GsPriceAdjust;
+import org.dromara.gs.task.domain.GsTask;
+import org.dromara.gs.task.domain.bo.GsPriceBo;
+import org.dromara.gs.task.domain.bo.GsTaskBo;
+import org.dromara.gs.task.domain.vo.GsAuditLogVo;
+import org.dromara.gs.task.domain.vo.GsPriceAdjustVo;
+import org.dromara.gs.task.domain.vo.GsPriceResultVo;
+import org.dromara.gs.task.domain.vo.GsTaskDetailVo;
+import org.dromara.gs.task.domain.vo.GsTaskVo;
+import org.dromara.gs.task.mapper.GsPriceAdjustMapper;
+import org.dromara.gs.task.mapper.GsTaskMapper;
+import org.dromara.gs.task.service.GsPriceRule;
+import org.dromara.gs.task.service.GsTaskStateMachine;
+import org.dromara.gs.task.service.GsTaskTransitionService;
+import org.dromara.gs.task.service.IGsTaskService;
+import org.dromara.gs.visitor.domain.GsVisitor;
+import org.dromara.gs.visitor.mapper.GsVisitorMapper;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * 单店任务服务。gs_task、gs_price_adjust 等都是租户级表，这里不写 tenant_id 条件
+ *
+ * @author jin
+ */
+@RequiredArgsConstructor
+@Service
+public class GsTaskServiceImpl implements IGsTaskService {
+
+    private static final String STALE = GsTaskTransitionService.STALE;
+    private static final BigDecimal DEFAULT_APPROVAL_RATIO = new BigDecimal("30");
+    private static final String PENDING = "pending";
+    private static final String APPROVED = "approved";
+    private static final String REJECTED = "rejected";
+
+    private final GsTaskMapper baseMapper;
+    private final GsPriceAdjustMapper priceAdjustMapper;
+    private final GsRoundMapper roundMapper;
+    private final GsVisitorMapper visitorMapper;
+    private final GsAuditLogMapper auditLogMapper;
+    private final GsAuditLogService auditLogService;
+    private final GsTaskTransitionService transitionService;
+
+    @Override
+    public TableDataInfo<GsTaskVo> selectPage(GsTaskBo bo, PageQuery pageQuery) {
+        GsTenantGuard.requireBrandTenant();
+        LambdaQueryWrapper<GsTask> lqw = new LambdaQueryWrapper<GsTask>()
+            .eq(bo.getRoundId() != null, GsTask::getRoundId, bo.getRoundId())
+            .eq(StrUtil.isNotBlank(bo.getStatus()), GsTask::getStatus, bo.getStatus())
+            .eq(StrUtil.isNotBlank(bo.getCity()), GsTask::getCity, bo.getCity())
+            .eq(StrUtil.isNotBlank(bo.getRegion()), GsTask::getRegion, bo.getRegion())
+            .like(StrUtil.isNotBlank(bo.getStoreCode()), GsTask::getStoreCode, bo.getStoreCode())
+            .eq(bo.getVisitorId() != null, GsTask::getVisitorId, bo.getVisitorId())
+            .orderByDesc(GsTask::getTaskId);
+        Page<GsTask> page = baseMapper.selectPage(pageQuery.build(), lqw);
+        TableDataInfo<GsTaskVo> info = TableDataInfo.build(toVos(page.getRecords()));
+        info.setTotal(page.getTotal());
+        return info;
+    }
+
+    @Override
+    public GsTaskDetailVo selectById(Long taskId) {
+        GsTenantGuard.requireBrandTenant();
+        GsTask task = requireTask(taskId);
+        GsTaskVo base = toVos(List.of(task)).get(0);
+        GsTaskDetailVo vo = new GsTaskDetailVo();
+        copy(base, vo);
+        List<GsPriceAdjust> adjusts = priceAdjustMapper.selectList(new LambdaQueryWrapper<GsPriceAdjust>()
+            .eq(GsPriceAdjust::getTaskId, taskId).orderByDesc(GsPriceAdjust::getAdjustId));
+        for (GsPriceAdjust a : adjusts) {
+            GsPriceAdjustVo av = new GsPriceAdjustVo();
+            av.setAdjustId(a.getAdjustId());
+            av.setOldPrice(a.getOldPrice());
+            av.setNewPrice(a.getNewPrice());
+            av.setRatio(a.getRatio());
+            av.setReason(a.getReason());
+            av.setStatus(a.getStatus());
+            av.setApplicant(a.getApplicant());
+            av.setApprover(a.getApprover());
+            av.setApproveTime(a.getApproveTime());
+            av.setApproveRemark(a.getApproveRemark());
+            av.setCreateTime(a.getCreateTime());
+            vo.getPriceAdjusts().add(av);
+        }
+        Set<Long> adjustIds = adjusts.stream().map(GsPriceAdjust::getAdjustId).collect(Collectors.toSet());
+        LambdaQueryWrapper<GsAuditLog> logQuery = new LambdaQueryWrapper<GsAuditLog>()
+            .and(w -> {
+                w.nested(x -> x.eq(GsAuditLog::getBizType, GsAuditLogService.BIZ_TASK).eq(GsAuditLog::getBizId, taskId));
+                if (!adjustIds.isEmpty()) {
+                    w.or(x -> x.eq(GsAuditLog::getBizType, GsAuditLogService.BIZ_PRICE).in(GsAuditLog::getBizId, adjustIds));
+                }
+            })
+            .orderByDesc(GsAuditLog::getOperTime).orderByDesc(GsAuditLog::getLogId);
+        for (GsAuditLog l : auditLogMapper.selectList(logQuery)) {
+            GsAuditLogVo lv = new GsAuditLogVo();
+            lv.setAction(l.getAction());
+            lv.setReason(l.getReason());
+            lv.setOperator(l.getOperator());
+            lv.setOperTime(l.getOperTime());
+            lv.setBeforeValue(l.getBeforeValue());
+            lv.setAfterValue(l.getAfterValue());
+            vo.getAuditLogs().add(lv);
+        }
+        return vo;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public GsPriceResultVo adjustPrice(Long taskId, GsPriceBo bo) {
+        GsTenantGuard.requireBrandTenant();
+        // 先锁任务行（与取消、审批争同一把锁，加锁顺序统一为 任务 再 调价记录），并取最新数据
+        GsTask task = lockTask(taskId, "任务已放行或已取消，不能调价");
+        if (priceAdjustMapper.exists(new LambdaQueryWrapper<GsPriceAdjust>()
+            .eq(GsPriceAdjust::getTaskId, taskId).eq(GsPriceAdjust::getStatus, PENDING))) {
+            throw new ServiceException("该任务已有待审批的调价，请先处理");
+        }
+        BigDecimal newPrice = bo.getNewPrice().setScale(2);
+        BigDecimal threshold = approvalRatio(task.getRoundId());
+        boolean needApproval = GsPriceRule.needApproval(task.getBasePrice(), newPrice, threshold);
+        GsPriceAdjust adj = new GsPriceAdjust();
+        adj.setTaskId(taskId);
+        adj.setOldPrice(task.getFinalPrice());
+        adj.setNewPrice(newPrice);
+        adj.setRatio(GsPriceRule.ratio(task.getBasePrice(), newPrice));
+        adj.setReason(bo.getReason().trim());
+        adj.setApplicant(currentUserId());
+        if (needApproval) {
+            adj.setStatus(PENDING);
+            try {
+                priceAdjustMapper.insert(adj);
+            } catch (DuplicateKeyException e) {
+                throw new ServiceException("该任务已有待审批的调价，请先处理");
+            }
+            auditLogService.record(GsAuditLogService.BIZ_PRICE, adj.getAdjustId(), "apply",
+                Map.of("finalPrice", task.getFinalPrice()), Map.of("newPrice", newPrice, "status", PENDING), adj.getReason());
+            return new GsPriceResultVo(false, adj.getAdjustId());
+        }
+        adj.setStatus(APPROVED);
+        priceAdjustMapper.insert(adj);
+        // 带旧价格与非终态条件，并发调价只有一个成功
+        int rows = baseMapper.update(null, new LambdaUpdateWrapper<GsTask>()
+            .eq(GsTask::getTaskId, taskId)
+            .eq(GsTask::getFinalPrice, task.getFinalPrice())
+            .notIn(GsTask::getStatus, GsTaskStatus.RELEASED, GsTaskStatus.CANCELLED)
+            .set(GsTask::getFinalPrice, newPrice));
+        if (rows == 0) {
+            throw new ServiceException(STALE);
+        }
+        auditLogService.record(GsAuditLogService.BIZ_PRICE, adj.getAdjustId(), "apply",
+            Map.of("finalPrice", task.getFinalPrice()), Map.of("finalPrice", newPrice, "status", APPROVED), adj.getReason());
+        return new GsPriceResultVo(true, adj.getAdjustId());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void approve(Long adjustId, String remark) {
+        GsTenantGuard.requireBrandTenant();
+        GsPriceAdjust adj = requireAdjust(adjustId);
+        // 先锁任务行再改调价记录，顺序与取消一致，避免死锁
+        GsTask task = lockTask(adj.getTaskId(), "任务已放行或已取消，不能审批");
+        decide(adj, APPROVED, remark);
+        int rows = baseMapper.update(null, new LambdaUpdateWrapper<GsTask>()
+            .eq(GsTask::getTaskId, task.getTaskId())
+            .notIn(GsTask::getStatus, GsTaskStatus.RELEASED, GsTaskStatus.CANCELLED)
+            .set(GsTask::getFinalPrice, adj.getNewPrice()));
+        if (rows == 0) {
+            throw new ServiceException(STALE);
+        }
+        auditLogService.record(GsAuditLogService.BIZ_PRICE, adjustId, "approve",
+            Map.of("finalPrice", task.getFinalPrice(), "status", PENDING),
+            Map.of("finalPrice", adj.getNewPrice(), "status", APPROVED), remark);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void reject(Long adjustId, String remark) {
+        GsTenantGuard.requireBrandTenant();
+        GsPriceAdjust adj = requireAdjust(adjustId);
+        decide(adj, REJECTED, remark);
+        auditLogService.record(GsAuditLogService.BIZ_PRICE, adjustId, "reject",
+            Map.of("status", PENDING), Map.of("status", REJECTED), remark);
+    }
+
+    /** 审批决定：条件更新确保记录仍为 pending */
+    private void decide(GsPriceAdjust adj, String status, String remark) {
+        int rows = priceAdjustMapper.update(null, new LambdaUpdateWrapper<GsPriceAdjust>()
+            .eq(GsPriceAdjust::getAdjustId, adj.getAdjustId())
+            .eq(GsPriceAdjust::getStatus, PENDING)
+            .set(GsPriceAdjust::getStatus, status)
+            .set(GsPriceAdjust::getApprover, currentUserId())
+            .set(GsPriceAdjust::getApproveTime, new Date())
+            .set(GsPriceAdjust::getApproveRemark, StrUtil.isBlank(remark) ? null : remark.trim()));
+        if (rows == 0) {
+            throw new ServiceException(STALE);
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void cancel(Long taskId, String reason) {
+        GsTenantGuard.requireBrandTenant();
+        transitionService.cancel(requireTask(taskId), reason.trim());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void withdraw(Long taskId, String reason) {
+        GsTenantGuard.requireBrandTenant();
+        transitionService.withdraw(requireTask(taskId), reason.trim());
+    }
+
+    private GsTask requireTask(Long taskId) {
+        GsTask task = taskId == null ? null : baseMapper.selectById(taskId);
+        if (task == null) {
+            throw new ServiceException("任务不存在");
+        }
+        return task;
+    }
+
+    /**
+     * 锁任务行：对非终态任务做一次空更新取得行锁直到事务结束，返回加锁后的最新数据。
+     * 任务不存在报“任务不存在”，已是终态报 terminalMessage
+     */
+    private GsTask lockTask(Long taskId, String terminalMessage) {
+        int rows = baseMapper.update(null, new LambdaUpdateWrapper<GsTask>()
+            .eq(GsTask::getTaskId, taskId)
+            .notIn(GsTask::getStatus, GsTaskStatus.RELEASED, GsTaskStatus.CANCELLED)
+            .setSql("status = status"));
+        if (rows == 0) {
+            requireTask(taskId);
+            throw new ServiceException(terminalMessage);
+        }
+        return requireTask(taskId);
+    }
+
+    private GsPriceAdjust requireAdjust(Long adjustId) {
+        GsPriceAdjust adj = adjustId == null ? null : priceAdjustMapper.selectById(adjustId);
+        if (adj == null) {
+            throw new ServiceException("调价记录不存在");
+        }
+        return adj;
+    }
+
+    /** 审批比例取轮次发布时的快照，没有快照时用默认值 */
+    private BigDecimal approvalRatio(Long roundId) {
+        GsRound round = roundMapper.selectById(roundId);
+        if (round != null && StrUtil.isNotBlank(round.getConfigSnapshot())) {
+            JsonNode node = QuestionnaireJson.read(round.getConfigSnapshot()).path("priceApprovalRatio");
+            if (node.isNumber()) {
+                return node.decimalValue();
+            }
+        }
+        return DEFAULT_APPROVAL_RATIO;
+    }
+
+    private static Long currentUserId() {
+        try {
+            return LoginHelper.getUserId();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static void copy(GsTaskVo from, GsTaskVo to) {
+        to.setTaskId(from.getTaskId());
+        to.setRoundId(from.getRoundId());
+        to.setRoundName(from.getRoundName());
+        to.setStoreId(from.getStoreId());
+        to.setStoreCode(from.getStoreCode());
+        to.setStoreName(from.getStoreName());
+        to.setProvince(from.getProvince());
+        to.setCity(from.getCity());
+        to.setRegion(from.getRegion());
+        to.setSubRegion(from.getSubRegion());
+        to.setAddress(from.getAddress());
+        to.setBasePrice(from.getBasePrice());
+        to.setFinalPrice(from.getFinalPrice());
+        to.setVisitorId(from.getVisitorId());
+        to.setVisitorName(from.getVisitorName());
+        to.setStatus(from.getStatus());
+        to.setCurrentStep(from.getCurrentStep());
+        to.setReadyTime(from.getReadyTime());
+        to.setCancelReason(from.getCancelReason());
+        to.setCreateTime(from.getCreateTime());
+    }
+
+    private List<GsTaskVo> toVos(List<GsTask> tasks) {
+        List<GsTaskVo> list = new ArrayList<>(tasks.size());
+        if (tasks.isEmpty()) {
+            return list;
+        }
+        Set<Long> roundIds = tasks.stream().map(GsTask::getRoundId).collect(Collectors.toSet());
+        Set<Long> visitorIds = tasks.stream().map(GsTask::getVisitorId).filter(java.util.Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, String> roundNames = roundMapper.selectByIds(roundIds).stream()
+            .collect(Collectors.toMap(GsRound::getRoundId, GsRound::getRoundName));
+        Map<Long, String> visitorNames = new HashMap<>();
+        if (!visitorIds.isEmpty()) {
+            for (GsVisitor v : visitorMapper.selectByIds(visitorIds)) {
+                visitorNames.put(v.getVisitorId(), displayName(v));
+            }
+        }
+        for (GsTask t : tasks) {
+            GsTaskVo vo = new GsTaskVo();
+            vo.setTaskId(t.getTaskId());
+            vo.setRoundId(t.getRoundId());
+            vo.setRoundName(roundNames.get(t.getRoundId()));
+            vo.setStoreId(t.getStoreId());
+            vo.setStoreCode(t.getStoreCode());
+            vo.setStoreName(t.getStoreName());
+            vo.setProvince(t.getProvince());
+            vo.setCity(t.getCity());
+            vo.setRegion(t.getRegion());
+            vo.setSubRegion(t.getSubRegion());
+            vo.setAddress(t.getAddress());
+            vo.setBasePrice(t.getBasePrice());
+            vo.setFinalPrice(t.getFinalPrice());
+            vo.setVisitorId(t.getVisitorId());
+            vo.setVisitorName(t.getVisitorId() == null ? null : visitorNames.get(t.getVisitorId()));
+            vo.setStatus(t.getStatus());
+            vo.setCurrentStep(t.getCurrentStep());
+            vo.setReadyTime(t.getReadyTime());
+            vo.setCancelReason(t.getCancelReason());
+            vo.setCreateTime(t.getCreateTime());
+            list.add(vo);
+        }
+        return list;
+    }
+
+    /** 昵称，没有昵称时用打码手机号 */
+    static String displayName(GsVisitor v) {
+        if (StrUtil.isNotBlank(v.getNickName())) {
+            return v.getNickName();
+        }
+        String m = v.getMobile();
+        if (m != null && m.length() >= 7) {
+            return m.substring(0, 3) + "****" + m.substring(m.length() - 4);
+        }
+        return m;
+    }
+}

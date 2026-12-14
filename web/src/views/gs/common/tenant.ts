@@ -15,3 +15,6 @@ export const isDefaultTenant = (): boolean => !useDynamicTenantStore().tenantId 
 
 /** 提示文案：项目和问卷属于品牌租户 */
 export const BRAND_TENANT_TIP_QUESTIONNAIRE = '项目和问卷属于品牌租户，请先在左下角切换到品牌租户';
+
+/** 提示文案：轮次、任务和执行配置属于品牌租户 */
+export const BRAND_TENANT_TIP_ROUND = '轮次、单店任务和执行配置属于品牌租户，请先在左下角切换到品牌租户';

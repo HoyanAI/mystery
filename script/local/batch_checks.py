@@ -815,7 +815,198 @@ def b6():
     check("B6-6 试填后可以发布导入的问卷", ub.body_code(t) == 200, t[:200])
 
 
-BATCHES = {"b1": b1, "b2": b2, "b3": b3, "b4": b4, "b5": b5, "b6": b6}
+# ---------------------------------------------------------------- B7
+
+def published_questionnaire(admin, in_qa, tag):
+    """建项目、问卷并发布第 1 版，返回 (projectId, versionId)"""
+    ub.call("POST", "/gs/project", admin, {"projectName": f"QA轮次{tag}"}, headers=in_qa)
+    _, t = ub.call("GET", f"/gs/project/list?pageNum=1&pageSize=50&projectName=QA轮次{tag}", admin, headers=in_qa)
+    project_id = rows(t)[0]["projectId"]
+    _, t = ub.call("POST", "/gs/questionnaire", admin, {"projectId": project_id, "questionnaireName": f"QA轮次问卷{tag}",
+                                                       "scoreMode": "pass_rate", "schema": sample_schema()}, headers=in_qa)
+    qid = data(t)
+    ub.call("POST", f"/gs/questionnaire/{qid}/trial", admin, {"answers": {"q_greet": "o1", "q_rate": 3}}, headers=in_qa)
+    _, t = ub.call("POST", f"/gs/questionnaire/{qid}/publish", admin, headers=in_qa)
+    return project_id, (data(t) or {}).get("versionId")
+
+
+def b7():
+    """轮次与单店任务：名单、发布生成任务与快照、增补、调价审批、取消撤回、配置快照、门店使用。"""
+    admin = ub.admin_token()
+    qa_tid = ub.find_qa_tenant(admin)["tenantId"]
+    in_qa = {"X-Tenant-Dynamic": qa_tid}
+    in_other = {"X-Tenant-Dynamic": ensure_tenant(admin, "qaiso2", "QA隔离测试租户二")}
+    tag = str(random.randint(100000, 999999))
+    project_id, version_id = published_questionnaire(admin, in_qa, tag)
+
+    codes = [f"R{tag}{i}" for i in range(4)]
+    for c in codes:
+        ub.call("POST", "/gs/store", admin, {"storeCode": c, "storeName": f"轮次门店{c}", "city": "杭州", "region": "华东",
+                                             "subRegion": "杭州一区", "address": "原地址"}, headers=in_qa)
+
+    ub.call("PUT", "/gs/config", admin, {"auditSteps": [{"key": "ck", "name": "CK 评分", "passTo": "qc", "returnTo": ["visitor"]},
+                                                         {"key": "qc", "name": "QC 终审", "passTo": "release", "returnTo": ["visitor", "ck"]}],
+                                         "reminderHoursEnabled": True, "reminderHours": 72, "reminderDaysEnabled": True,
+                                         "reminderDays": 7, "qcSampleRate": 20, "priceApprovalRatio": 30,
+                                         "repeatLimitMonths": 6, "appealWindowDays": 7}, headers=in_qa)
+
+    _, t = ub.call("POST", "/gs/round", admin, {"projectId": project_id, "roundName": f"QA第1轮{tag}", "versionId": version_id,
+                                               "startDate": "2026-12-15", "endDate": "2027-01-15",
+                                               "admissionRequired": True}, headers=in_qa)
+    round_id = data(t)
+    check("B7-1 新建轮次", ub.body_code(t) == 200 and round_id, t[:160])
+
+    bad = make_xlsx([["门店编码", "基准价"], [codes[0], "100"], [codes[0], "100"], ["不存在的编码", "100"], [codes[1], "-5"]])
+    status, t = upload(f"/gs/round/{round_id}/stores/import", admin, "list.xlsx", bad, {"mode": "replace"}, in_qa)
+    _, t2 = ub.call("GET", f"/gs/round/{round_id}/stores", admin, headers=in_qa)
+    lst = data(t2) if isinstance(data(t2), list) else rows(t2)
+    err_rows = (parse(t).get("data") or {}).get("rows") or []
+    err_text = " ".join(f"{r.get('storeCode', '')} {r.get('message', '')}" for r in err_rows) + (parse(t).get("msg") or "")
+    check("B7-2 名单导入：重复、匹配不上、基准价非法逐行列出，整批不写入",
+          ub.body_code(t) != 200 and not lst and len(err_rows) >= 3 and "重复" in err_text and "不存在的编码" in err_text,
+          f"{t[:400]}")
+    good = make_xlsx([["门店编码", "基准价"], [codes[0], "100"], [codes[1], "120.5"], [codes[2], "80"]])
+    status, t = upload(f"/gs/round/{round_id}/stores/import", admin, "list.xlsx", good, {"mode": "replace"}, in_qa)
+    _, t2 = ub.call("GET", f"/gs/round/{round_id}/stores", admin, headers=in_qa)
+    lst = data(t2) if isinstance(data(t2), list) else rows(t2)
+    check("B7-3 名单导入成功", ub.body_code(t) == 200 and {r["storeCode"] for r in lst} == set(codes[:3]), f"{t[:120]} / {lst}")
+
+    _, t = ub.call("POST", f"/gs/round/{round_id}/publish", admin, headers=in_qa)
+    check("B7-4 发布后按名单生成任务", ub.body_code(t) == 200 and (data(t) or {}).get("taskCount") == 3, t[:160])
+    _, t = ub.call("POST", f"/gs/round/{round_id}/publish", admin, headers=in_qa)
+    check("B7-5 不能重复发布", ub.body_code(t) != 200, t[:120])
+
+    def tasks():
+        _, t = ub.call("GET", f"/gs/task/list?pageNum=1&pageSize=50&roundId={round_id}", admin, headers=in_qa)
+        return rows(t)
+    ts = tasks()
+    t0 = [x for x in ts if x["storeCode"] == codes[0]][0]
+    check("B7-6 任务带门店快照与基准价，初始为待分配", t0.get("address") == "原地址" and float(t0.get("finalPrice")) == 100
+          and t0.get("status") == "unassigned", str(t0)[:200])
+
+    store0 = [r for r in rows(ub.call("GET", f"/gs/store/list?pageNum=1&pageSize=10&storeCode={codes[0]}", admin, headers=in_qa)[1])][0]
+    ub.call("PUT", "/gs/store", admin, {**{k: store0[k] for k in ("storeId", "storeCode", "storeName", "city")},
+                                        "address": "新地址"}, headers=in_qa)
+    t0b = [x for x in tasks() if x["storeCode"] == codes[0]][0]
+    check("B7-7 改门店资料不影响已发布的任务", t0b.get("address") == "原地址", str(t0b)[:160])
+
+    store3 = rows(ub.call("GET", f"/gs/store/list?pageNum=1&pageSize=10&storeCode={codes[3]}", admin, headers=in_qa)[1])[0]
+    _, t = ub.call("POST", f"/gs/round/{round_id}/stores", admin, {"items": [{"storeId": store3["storeId"], "basePrice": 90}]}, headers=in_qa)
+    check("B7-8 执行中可以增补门店并直接生成任务", ub.body_code(t) == 200 and len(tasks()) == 4, t[:160])
+    _, t = ub.call("POST", f"/gs/round/{round_id}/stores", admin, {"items": [{"storeId": store3["storeId"], "basePrice": 90}]}, headers=in_qa)
+    check("B7-9 同一轮同一门店不能重复", ub.body_code(t) != 200 and len(tasks()) == 4, t[:160])
+
+    _, t = ub.call("POST", f"/gs/task/{t0['taskId']}/price", admin, {"newPrice": 130, "reason": "偏远"}, headers=in_qa)
+    d = data(t) or {}
+    check("B7-10 上调恰好 30% 直接生效", d.get("applied") is True, t[:160])
+    t1 = [x for x in tasks() if x["storeCode"] == codes[1]][0]
+    _, t = ub.call("POST", f"/gs/task/{t1['taskId']}/price", admin, {"newPrice": 200, "reason": "节假日"}, headers=in_qa)
+    d = data(t) or {}
+    t1b = [x for x in tasks() if x["taskId"] == t1["taskId"]][0]
+    check("B7-11 超过审批比例进入审批，价格暂不变", d.get("applied") is False and float(t1b["finalPrice"]) == 120.5, t[:160])
+    _, t = ub.call("POST", f"/gs/task/{t1['taskId']}/price", admin, {"newPrice": 210, "reason": "再调"}, headers=in_qa)
+    check("B7-12 同一任务同时只能有一条待审批", ub.body_code(t) != 200, t[:160])
+    _, t = ub.call("POST", f"/gs/task/price/{d.get('adjustId')}/approve", admin, {"remark": "同意"}, headers=in_qa)
+    t1c = [x for x in tasks() if x["taskId"] == t1["taskId"]][0]
+    check("B7-13 审批通过后价格生效", ub.body_code(t) == 200 and float(t1c["finalPrice"]) == 200, t[:160])
+
+    _, t = ub.call("POST", f"/gs/task/{t0['taskId']}/withdraw", admin, {"reason": "无承接人"}, headers=in_qa)
+    check("B7-14 待分配的任务不能撤回（状态机）", ub.body_code(t) != 200, t[:160])
+    _, t = ub.call("POST", f"/gs/task/{t0['taskId']}/cancel", admin, {"reason": ""}, headers=in_qa)
+    check("B7-15 取消必须填原因", ub.body_code(t) != 200, t[:160])
+    _, t = ub.call("POST", f"/gs/task/{t0['taskId']}/cancel", admin, {"reason": "门店停业"}, headers=in_qa)
+    _, t2 = ub.call("GET", f"/gs/task/{t0['taskId']}", admin, headers=in_qa)
+    det = data(t2) or {}
+    check("B7-16 取消任务并留审计日志", ub.body_code(t) == 200 and det.get("status") == "cancelled"
+          and any(l.get("reason") == "门店停业" for l in det.get("auditLogs", [])), t2[:300])
+
+    _, t = ub.call("DELETE", f"/gs/store/{store0['storeId']}", admin, headers=in_qa)
+    check("B7-17 被轮次使用过的门店不能删除", ub.body_code(t) != 200, t[:160])
+
+    _, t = ub.call("PUT", f"/gs/round/{round_id}/finish", admin, headers=in_qa)
+    check("B7-18 执行中的轮次不能直接完结", ub.body_code(t) != 200, t[:120])
+    _, t = ub.call("PUT", f"/gs/round/{round_id}/closing", admin, headers=in_qa)
+    _, t2 = ub.call("PUT", f"/gs/round/{round_id}/finish", admin, headers=in_qa)
+    check("B7-19 有未放行的任务时不能完结", ub.body_code(t) == 200 and ub.body_code(t2) != 200, f"{t[:80]} / {t2[:120]}")
+
+    ub.call("PUT", "/gs/config", admin, {"auditSteps": [{"key": "ck", "name": "CK 评分", "passTo": "release", "returnTo": ["visitor"]}],
+                                         "reminderHoursEnabled": True, "reminderHours": 48, "reminderDaysEnabled": False,
+                                         "reminderDays": 7, "qcSampleRate": 50, "priceApprovalRatio": 10,
+                                         "repeatLimitMonths": 6, "appealWindowDays": 7}, headers=in_qa)
+    t2x = [x for x in tasks() if x["storeCode"] == codes[2]][0]
+    _, t = ub.call("POST", f"/gs/task/{t2x['taskId']}/price", admin, {"newPrice": 100, "reason": "上调 25%"}, headers=in_qa)
+    check("B7-20 改配置不影响已发布轮次（仍按发布时的 30% 审批比例）", (data(t) or {}).get("applied") is True, t[:160])
+
+    full = {"reminderHoursEnabled": True, "reminderHours": 72, "reminderDaysEnabled": True, "reminderDays": 7,
+            "qcSampleRate": 20, "priceApprovalRatio": 30, "repeatLimitMonths": 6, "appealWindowDays": 7}
+    _, t = ub.call("PUT", "/gs/config", admin, {**full, "auditSteps": [{"key": "a", "name": "甲", "passTo": "b", "returnTo": []},
+                                                                      {"key": "b", "name": "乙", "passTo": "a", "returnTo": []}]}, headers=in_qa)
+    msg = parse(t).get("msg") or ""
+    # 其余字段都合法，被拒只能是因为成环（以前的写法缺必填字段，被参数校验拦下，是假阳性）
+    check("B7-21 审核步骤不能成环", ub.body_code(t) != 200 and ("环" in msg or "放行" in msg), t[:160])
+    _, t = ub.call("PUT", "/gs/config", admin, {**full, "auditSteps": [{"key": "ck", "name": "CK 评分", "passTo": "release", "returnTo": ["visitor"]}]}, headers=in_qa)
+    check("B7-21b 合法的单步配置可以保存（对照）", ub.body_code(t) == 200, t[:160])
+
+    _, t = ub.call("GET", f"/gs/task/list?pageNum=1&pageSize=50&roundId={round_id}", admin, headers=in_other)
+    check("B7-22 其他租户看不到这些任务", not rows(t), t[:120])
+    t3x = [x for x in tasks() if x["storeCode"] == codes[3]][0]
+    _, t = ub.call("GET", f"/gs/task/{t3x['taskId']}", admin, headers=in_other)
+    check("B7-22b 其他租户用编号也取不到任务详情", ub.body_code(t) != 200 or not data(t), t[:120])
+    _, t = ub.call("POST", f"/gs/task/{t3x['taskId']}/cancel", admin, {"reason": "越权取消"}, headers=in_other)
+    t3y = [x for x in tasks() if x["taskId"] == t3x["taskId"]][0]
+    check("B7-22c 其他租户用编号也不能取消任务", ub.body_code(t) != 200 and t3y["status"] != "cancelled", t[:120])
+    vtoken, _ = visitor_login("visitor_password", QA_VISITOR_MOBILE, QA_PASSWORD)
+    status, t = vcall("GET", "/gs/task/list?pageNum=1&pageSize=10", vtoken)
+    check("B7-23 访问员不能调任务管理接口", denied(status, t), f"HTTP {status} {t[:100]}")
+
+    # 并发：发布与追加名单同时发生，结束后任务数必须等于名单店数
+    import threading
+    extra = [f"C{tag}{i}" for i in range(6)]
+    for c in extra:
+        ub.call("POST", "/gs/store", admin, {"storeCode": c, "storeName": f"并发门店{c}", "city": "杭州"}, headers=in_qa)
+    _, t = ub.call("POST", "/gs/round", admin, {"projectId": project_id, "roundName": f"QA并发轮{tag}", "versionId": version_id,
+                                               "startDate": "2026-12-15", "endDate": "2027-01-15", "admissionRequired": False}, headers=in_qa)
+    rid = data(t)
+    upload(f"/gs/round/{rid}/stores/import", admin, "a.xlsx", make_xlsx([["门店编码", "基准价"]] + [[c, "50"] for c in extra[:3]]),
+           {"mode": "replace"}, in_qa)
+    more = make_xlsx([["门店编码", "基准价"]] + [[c, "60"] for c in extra[3:]])
+    results = {}
+    def do_publish():
+        results["publish"] = ub.call("POST", f"/gs/round/{rid}/publish", admin, headers=in_qa)
+    def do_import():
+        results["import"] = upload(f"/gs/round/{rid}/stores/import", admin, "b.xlsx", more, {"mode": "append"}, in_qa)
+    ths = [threading.Thread(target=do_publish), threading.Thread(target=do_import)]
+    for th in ths:
+        th.start()
+    for th in ths:
+        th.join()
+    _, t = ub.call("GET", f"/gs/round/{rid}/stores", admin, headers=in_qa)
+    store_n = len(data(t) if isinstance(data(t), list) else rows(t))
+    _, t = ub.call("GET", f"/gs/task/list?pageNum=1&pageSize=50&roundId={rid}", admin, headers=in_qa)
+    task_n = len(rows(t))
+    check("B7-24 发布与追加名单并发时，任务数等于名单店数", task_n == store_n and task_n in (3, 6),
+          f"名单 {store_n}、任务 {task_n}；publish {results['publish'][1][:80]} / import {results['import'][1][:80]}")
+
+    # 并发：调价（进审批）与取消同时发生，已取消的任务上不能留下待审批调价
+    _, t = ub.call("GET", f"/gs/task/list?pageNum=1&pageSize=50&roundId={rid}", admin, headers=in_qa)
+    victim = rows(t)[0]
+    def do_price():
+        results["price"] = ub.call("POST", f"/gs/task/{victim['taskId']}/price", admin, {"newPrice": 500, "reason": "并发调价"}, headers=in_qa)
+    def do_cancel():
+        results["cancel"] = ub.call("POST", f"/gs/task/{victim['taskId']}/cancel", admin, {"reason": "并发取消"}, headers=in_qa)
+    ths = [threading.Thread(target=do_price), threading.Thread(target=do_cancel)]
+    for th in ths:
+        th.start()
+    for th in ths:
+        th.join()
+    _, t = ub.call("GET", f"/gs/task/{victim['taskId']}", admin, headers=in_qa)
+    det = data(t) or {}
+    pending = [a for a in det.get("priceAdjusts", []) if a.get("status") == "pending"]
+    check("B7-25 调价与取消并发后，已取消的任务上没有待审批调价", det.get("status") == "cancelled" and not pending,
+          f"{det.get('status')} pending={pending}")
+
+
+BATCHES = {"b1": b1, "b2": b2, "b3": b3, "b4": b4, "b5": b5, "b6": b6, "b7": b7}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in list(BATCHES) + ["all"]:

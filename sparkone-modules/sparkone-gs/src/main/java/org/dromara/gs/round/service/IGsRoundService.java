@@ -1,0 +1,62 @@
+package org.dromara.gs.round.service;
+
+import org.dromara.common.mybatis.core.page.PageQuery;
+import org.dromara.common.mybatis.core.page.TableDataInfo;
+import org.dromara.gs.round.domain.bo.GsRoundBo;
+import org.dromara.gs.round.domain.bo.GsRoundStoresBo;
+import org.dromara.gs.round.domain.vo.GsRoundImportVo;
+import org.dromara.gs.round.domain.vo.GsRoundPublishVo;
+import org.dromara.gs.round.domain.vo.GsRoundStoreVo;
+import org.dromara.gs.round.domain.vo.GsRoundVo;
+
+import java.io.InputStream;
+import java.util.Collection;
+import java.util.List;
+
+/**
+ * 轮次服务
+ *
+ * @author jin
+ */
+public interface IGsRoundService {
+
+    /** 轮次分页列表 */
+    TableDataInfo<GsRoundVo> selectPage(GsRoundBo bo, PageQuery pageQuery);
+
+    /** 轮次详情 */
+    GsRoundVo selectById(Long roundId);
+
+    /** 新建草稿轮次，返回轮次编号 */
+    Long insert(GsRoundBo bo);
+
+    /** 修改轮次，仅草稿 */
+    void update(GsRoundBo bo);
+
+    /** 删除轮次，仅草稿 */
+    void delete(Long roundId);
+
+    /** 当轮名单 */
+    List<GsRoundStoreVo> listStores(Long roundId);
+
+    /** 手工加入名单；执行中的轮次同时生成任务 */
+    void addStores(Long roundId, GsRoundStoresBo bo);
+
+    /** 从名单删除，仅草稿 */
+    void deleteStores(Long roundId, Collection<Long> ids);
+
+    /**
+     * 导入名单，仅草稿。有任何错误行整批不写入并抛业务异常
+     *
+     * @param mode replace 覆盖或 append 追加
+     */
+    GsRoundImportVo importStores(Long roundId, InputStream input, String mode);
+
+    /** 发布 */
+    GsRoundPublishVo publish(Long roundId);
+
+    /** 执行中 到 收尾中 */
+    void closing(Long roundId);
+
+    /** 收尾中 到 已完结 */
+    void finish(Long roundId);
+}

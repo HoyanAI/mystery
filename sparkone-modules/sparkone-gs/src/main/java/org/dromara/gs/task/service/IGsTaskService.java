@@ -1,0 +1,38 @@
+package org.dromara.gs.task.service;
+
+import org.dromara.common.mybatis.core.page.PageQuery;
+import org.dromara.common.mybatis.core.page.TableDataInfo;
+import org.dromara.gs.task.domain.bo.GsPriceBo;
+import org.dromara.gs.task.domain.bo.GsTaskBo;
+import org.dromara.gs.task.domain.vo.GsPriceResultVo;
+import org.dromara.gs.task.domain.vo.GsTaskDetailVo;
+import org.dromara.gs.task.domain.vo.GsTaskVo;
+
+/**
+ * 单店任务服务
+ *
+ * @author jin
+ */
+public interface IGsTaskService {
+
+    /** 任务分页列表 */
+    TableDataInfo<GsTaskVo> selectPage(GsTaskBo bo, PageQuery pageQuery);
+
+    /** 任务详情（含调价记录与审计日志） */
+    GsTaskDetailVo selectById(Long taskId);
+
+    /** 调价：不超过比例直接生效，超过生成待审批记录 */
+    GsPriceResultVo adjustPrice(Long taskId, GsPriceBo bo);
+
+    /** 审批通过 */
+    void approve(Long adjustId, String remark);
+
+    /** 审批驳回 */
+    void reject(Long adjustId, String remark);
+
+    /** 取消任务 */
+    void cancel(Long taskId, String reason);
+
+    /** 撤回任务 */
+    void withdraw(Long taskId, String reason);
+}

@@ -1,0 +1,61 @@
+package org.dromara.gs.task.service;
+
+import org.dromara.common.core.exception.ServiceException;
+import org.dromara.gs.task.GsTaskStatus;
+
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 单店任务状态机。所有修改 gs_task.status 的地方都必须先经过 {@link #transit}。
+ * 本批只实现发布生成之外的两类转移，其余（准入、执行、评分、QC、退回）在 B8-B10 接入：
+ * <pre>
+ * gated | ready | doing -> unassigned  撤回（承接人清空）
+ * 放行前任一状态          -> cancelled   取消
+ * </pre>
+ * 放行前的状态：unassigned、gated、ready、doing、scoring、qc、returned。
+ *
+ * @author jin
+ */
+public final class GsTaskStateMachine {
+
+    private static final Map<String, Set<String>> TRANSITIONS = Map.of(
+        GsTaskStatus.UNASSIGNED, Set.of(GsTaskStatus.CANCELLED),
+        GsTaskStatus.GATED, Set.of(GsTaskStatus.UNASSIGNED, GsTaskStatus.CANCELLED),
+        GsTaskStatus.READY, Set.of(GsTaskStatus.UNASSIGNED, GsTaskStatus.CANCELLED),
+        GsTaskStatus.DOING, Set.of(GsTaskStatus.UNASSIGNED, GsTaskStatus.CANCELLED),
+        GsTaskStatus.SCORING, Set.of(GsTaskStatus.CANCELLED),
+        GsTaskStatus.QC, Set.of(GsTaskStatus.CANCELLED),
+        GsTaskStatus.RETURNED, Set.of(GsTaskStatus.CANCELLED),
+        GsTaskStatus.RELEASED, Set.of(),
+        GsTaskStatus.CANCELLED, Set.of()
+    );
+
+    private GsTaskStateMachine() {
+    }
+
+    /**
+     * 校验转移，允许时返回目标状态，否则抛业务异常
+     */
+    public static String transit(String current, String target) {
+        if (!canTransit(current, target)) {
+            throw new ServiceException("当前任务状态不允许该操作");
+        }
+        return target;
+    }
+
+    /**
+     * 转移是否允许
+     */
+    public static boolean canTransit(String current, String target) {
+        Set<String> allowed = current == null ? null : TRANSITIONS.get(current);
+        return allowed != null && allowed.contains(target);
+    }
+
+    /**
+     * 是否已到终态（已放行或已取消）
+     */
+    public static boolean isTerminal(String status) {
+        return GsTaskStatus.RELEASED.equals(status) || GsTaskStatus.CANCELLED.equals(status);
+    }
+}

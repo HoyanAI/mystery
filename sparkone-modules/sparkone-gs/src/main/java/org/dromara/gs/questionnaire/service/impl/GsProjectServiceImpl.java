@@ -18,6 +18,8 @@ import org.dromara.gs.questionnaire.domain.vo.GsProjectVo;
 import org.dromara.gs.questionnaire.mapper.GsProjectMapper;
 import org.dromara.gs.questionnaire.mapper.GsQuestionnaireMapper;
 import org.dromara.gs.questionnaire.service.IGsProjectService;
+import org.dromara.gs.round.domain.GsRound;
+import org.dromara.gs.round.mapper.GsRoundMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,6 +38,7 @@ public class GsProjectServiceImpl implements IGsProjectService {
 
     private final GsProjectMapper baseMapper;
     private final GsQuestionnaireMapper questionnaireMapper;
+    private final GsRoundMapper roundMapper;
 
     @Override
     public TableDataInfo<GsProjectVo> selectPage(GsProjectBo bo, PageQuery pageQuery) {
@@ -106,6 +109,9 @@ public class GsProjectServiceImpl implements IGsProjectService {
         }
         if (questionnaireMapper.selectCount(new LambdaQueryWrapper<GsQuestionnaire>().in(GsQuestionnaire::getProjectId, ids)) > 0) {
             throw new ServiceException("项目下还有问卷，不能删除");
+        }
+        if (roundMapper.selectCount(new LambdaQueryWrapper<GsRound>().in(GsRound::getProjectId, ids)) > 0) {
+            throw new ServiceException("项目下已有轮次，不能删除");
         }
         baseMapper.deleteByIds(ids);
     }
