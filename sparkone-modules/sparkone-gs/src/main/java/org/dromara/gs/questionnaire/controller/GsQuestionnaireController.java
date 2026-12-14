@@ -1,7 +1,14 @@
 package org.dromara.gs.questionnaire.controller;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
+import cn.dev33.satoken.annotation.SaMode;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.dromara.common.core.exception.ServiceException;
+import org.dromara.common.excel.utils.ExcelUtil;
+import org.dromara.gs.questionnaire.domain.vo.GsQuestionImportVo;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartFile;
 import org.dromara.common.core.domain.R;
 import org.dromara.common.log.annotation.Log;
 import org.dromara.common.log.enums.BusinessType;
@@ -23,6 +30,9 @@ import org.dromara.gs.questionnaire.service.IGsQuestionnaireService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -52,7 +62,8 @@ public class GsQuestionnaireController extends BaseController {
      *
      * @param id 问卷编号
      */
-    @SaCheckPermission("gs:questionnaire:query")
+    // 设计器页面只授予修改权限（菜单 23060）的员工也要能载入草稿，所以查询或修改权限任一即可
+    @SaCheckPermission(value = {"gs:questionnaire:query", "gs:questionnaire:edit"}, mode = SaMode.OR)
     @GetMapping("/{id}")
     public R<GsQuestionnaireDetailVo> getInfo(@PathVariable Long id) {
         return R.ok(questionnaireService.selectById(id));
@@ -90,6 +101,33 @@ public class GsQuestionnaireController extends BaseController {
     public R<Void> saveDraft(@PathVariable Long id, @Validated @RequestBody GsQuestionnaireDraftBo bo) {
         questionnaireService.saveDraft(id, bo.getSchema());
         return R.ok();
+    }
+
+    /**
+     * 按模板导入题目，追加到草稿末尾
+     *
+     * @param id   问卷编号
+     * @param file Excel 文件
+     */
+    @SaCheckPermission("gs:questionnaire:edit")
+    @Log(title = "问卷导题", businessType = BusinessType.IMPORT, isSaveRequestData = false)
+    @PostMapping(value = "/{id}/importQuestions", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public R<Void> importQuestions(@PathVariable Long id, @RequestPart("file") MultipartFile file) throws IOException {
+        if (file.isEmpty()) {
+            throw new ServiceException("导入文件不能为空");
+        }
+        try (InputStream input = file.getInputStream()) {
+            return R.ok(questionnaireService.importQuestions(id, input));
+        }
+    }
+
+    /**
+     * 下载题目导入模板
+     */
+    @SaCheckPermission("gs:questionnaire:edit")
+    @PostMapping("/importTemplate")
+    public void importTemplate(HttpServletResponse response) {
+        ExcelUtil.exportExcel(new ArrayList<>(), "题目导入模板", GsQuestionImportVo.class, response);
     }
 
     /**

@@ -23,6 +23,9 @@
   },
   "dependencies": {
     "@element-plus/icons-vue": "2.3.1",
+    "@form-create/element-ui": "3.3.6",
+    "@form-create/vant": "3.3.6",
+    "@form-create/vant-designer": "3.6.0",
     "@highlightjs/vue-plugin": "2.1.0",
     "@vueup/vue-quill": "1.2.0",
     "@vueuse/core": "13.1.0",
@@ -39,6 +42,7 @@
     "nprogress": "0.2.0",
     "pinia": "3.0.2",
     "screenfull": "6.0.2",
+    "vant": "4.10.2",
     "vue": "3.5.44",
     "vue-cropper": "1.1.1",
     "vue-i18n": "11.4.29",

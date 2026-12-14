@@ -12,6 +12,7 @@ import org.dromara.gs.questionnaire.domain.vo.GsTrialResultVo;
 import org.dromara.gs.questionnaire.domain.vo.GsVersionDetailVo;
 import tools.jackson.databind.JsonNode;
 
+import java.io.InputStream;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +38,13 @@ public interface IGsQuestionnaireService {
 
     /** 保存草稿：校验脚本标记并解析结构，内容变化后试填失效 */
     void saveDraft(Long questionnaireId, JsonNode schema);
+
+    /**
+     * 按模板导入题目，追加到草稿末尾。任何一行有错则整批不写入
+     *
+     * @return 导入结果说明
+     */
+    String importQuestions(Long questionnaireId, InputStream input);
 
     /** 试填：用草稿计分，通过时记录试填哈希 */
     GsTrialResultVo trial(Long questionnaireId, Map<String, Object> answers);

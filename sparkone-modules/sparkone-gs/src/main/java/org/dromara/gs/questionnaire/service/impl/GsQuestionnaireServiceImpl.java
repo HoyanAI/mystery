@@ -6,7 +6,16 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import cn.idev.excel.exception.ExcelAnalysisException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.poi.poifs.filesystem.FileMagic;
+import org.dromara.common.excel.core.ExcelResult;
+import org.dromara.common.excel.utils.ExcelUtil;
+import org.dromara.gs.questionnaire.domain.vo.GsQuestionImportVo;
+import org.dromara.gs.questionnaire.importer.GsQuestionImportListener;
+import java.io.IOException;
+import java.io.InputStream;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.common.mybatis.core.page.TableDataInfo;
@@ -60,6 +69,7 @@ import java.util.stream.Collectors;
  *
  * @author jin
  */
+@Slf4j
 @RequiredArgsConstructor
 @Service
 public class GsQuestionnaireServiceImpl implements IGsQuestionnaireService {
@@ -170,6 +180,36 @@ public class GsQuestionnaireServiceImpl implements IGsQuestionnaireService {
             .eq(GsQuestionnaire::getQuestionnaireId, q.getQuestionnaireId())
             .set(GsQuestionnaire::getDraftSchema, QuestionnaireJson.write(schema))
             .set(GsQuestionnaire::getDraftHash, hash));
+    }
+
+    @Override
+    public String importQuestions(Long questionnaireId, InputStream input) {
+        GsTenantGuard.requireBrandTenant();
+        GsQuestionnaire q = require(questionnaireId);
+        try (InputStream in = FileMagic.prepareToCheckMagic(input)) {
+            FileMagic format = FileMagic.valueOf(in);
+            if (format != FileMagic.OLE2 && format != FileMagic.OOXML) {
+                throw new ServiceException("请上传有效的xls或xlsx工作簿");
+            }
+            GsQuestionImportListener listener = new GsQuestionImportListener(QuestionnaireJson.read(q.getDraftSchema()));
+            ExcelResult<GsQuestionImportVo> result = ExcelUtil.importExcel(in, GsQuestionImportVo.class, listener);
+            String message = result.getAnalysis();
+            // 复用保存草稿：脚本标记与结构解析校验、更新草稿哈希（试填标记随哈希变化失效）
+            saveDraft(questionnaireId, listener.getResult().schema());
+            return message;
+        } catch (ExcelAnalysisException e) {
+            if (e.getCause() instanceof ServiceException se) {
+                throw se;
+            }
+            throw new ServiceException("Excel文件无法解析，请检查文件是否完整并使用题目导入模板");
+        } catch (IOException e) {
+            throw new ServiceException("读取导入文件失败");
+        } catch (ServiceException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("题目导入失败 questionnaireId={}", questionnaireId, e);
+            throw new ServiceException("系统异常，请重试");
+        }
     }
 
     @Override

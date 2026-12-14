@@ -1,0 +1,221 @@
+<template>
+  <div class="gs-cfg">
+    <div class="gs-cfg__item">
+      <label>题型</label>
+      <el-select v-if="isAttachment" size="small" :model-value="gs.kind" @update:model-value="setKind">
+        <el-option v-for="k in ATTACHMENT_KINDS" :key="k" :label="KIND_LABELS[k]" :value="k" />
+      </el-select>
+      <el-tag v-else size="small" type="info">{{ KIND_LABELS[gs.kind] }}</el-tag>
+    </div>
+
+    <div class="gs-cfg__grid">
+      <div class="gs-cfg__item">
+        <label>分值（0 为不计分）</label>
+        <el-input-number :model-value="gs.score" size="small" :min="0" :max="10000" :precision="2" controls-position="right" @update:model-value="setScore" />
+      </div>
+      <div class="gs-cfg__item">
+        <label>权重（加权模式用）</label>
+        <el-input-number :model-value="gs.weight" size="small" :min="0.01" :max="10000" :precision="2" controls-position="right" @update:model-value="(v?: number) => patch({ weight: v ?? 1 })" />
+      </div>
+    </div>
+
+    <div class="gs-cfg__item">
+      <label>评分来源</label>
+      <el-select size="small" :model-value="gs.scoreSource" @update:model-value="(v: string) => patch({ scoreSource: v as ScoreSource })">
+        <el-option
+          v-for="s in SCORE_SOURCES"
+          :key="s"
+          :label="SCORE_SOURCE_LABELS[s]"
+          :value="s"
+          :disabled="gs.hiddenFromVisitor && gs.score > 0 && s !== 'ck'"
+        />
+      </el-select>
+      <div v-if="gs.hiddenFromVisitor && gs.score > 0" class="gs-cfg__tip">对访问员隐藏的计分题只能由 CK 评分</div>
+    </div>
+
+    <div class="gs-cfg__switches">
+      <el-checkbox :model-value="gs.required" @update:model-value="(v: any) => patch({ required: !!v })">必答</el-checkbox>
+      <el-checkbox :model-value="gs.hiddenFromVisitor" @update:model-value="setHiddenFromVisitor">对访问员隐藏</el-checkbox>
+      <el-checkbox :model-value="gs.hiddenFromClient" @update:model-value="(v: any) => patch({ hiddenFromClient: !!v })">对客户隐藏</el-checkbox>
+      <el-checkbox v-if="gs.kind === 'audio' || gs.kind === 'video'" :model-value="gs.transcribe" @update:model-value="(v: any) => patch({ transcribe: !!v })">
+        转写
+      </el-checkbox>
+    </div>
+
+    <div v-if="gs.kind === 'rating'" class="gs-cfg__item">
+      <label>满分（评分上限，1 到 1000）</label>
+      <el-input-number :model-value="gs.maxRating ?? 5" size="small" :min="1" :max="1000" :precision="0" controls-position="right" @update:model-value="(v?: number) => patch({ maxRating: v ?? 5 })" />
+    </div>
+
+    <div v-if="isAttachment" class="gs-cfg__item">
+      <label>附件格式（扩展名，可自行输入）</label>
+      <el-select
+        size="small"
+        multiple
+        filterable
+        allow-create
+        default-first-option
+        :model-value="gs.attachmentFormats ?? []"
+        placeholder="不限制"
+        @update:model-value="setFormats"
+      >
+        <el-option v-for="f in formatSuggestions" :key="f" :label="f" :value="f" />
+      </el-select>
+    </div>
+
+    <template v-if="gs.kind === 'number'">
+      <div class="gs-cfg__grid">
+        <div class="gs-cfg__item">
+          <label>最小值</label>
+          <el-input-number :model-value="gs.min" size="small" :min="-10000" :max="10000" controls-position="right" @update:model-value="(v?: number) => patch({ min: v ?? undefined })" />
+        </div>
+        <div class="gs-cfg__item">
+          <label>最大值</label>
+          <el-input-number :model-value="gs.max" size="small" :min="-10000" :max="10000" controls-position="right" @update:model-value="(v?: number) => patch({ max: v ?? undefined })" />
+        </div>
+      </div>
+      <div class="gs-cfg__item">
+        <label>小数位（0 到 6）</label>
+        <el-input-number :model-value="gs.precision" size="small" :min="0" :max="6" :precision="0" controls-position="right" @update:model-value="(v?: number) => patch({ precision: v ?? undefined })" />
+      </div>
+    </template>
+
+    <div v-if="gs.kind === 'single'" class="gs-cfg__item">
+      <label>跳转（选了某个选项后跳到后面的题）</label>
+      <div v-if="gs.hiddenFromVisitor" class="gs-cfg__tip">对访问员隐藏的题不能带跳转</div>
+      <template v-else>
+        <div v-if="!optionRows.length" class="gs-cfg__tip">先添加选项</div>
+        <div v-for="o in optionRows" :key="o.value" class="gs-cfg__jump">
+          <span class="gs-cfg__jump-label" :title="o.label">{{ o.label || '(空选项)' }}</span>
+          <el-select
+            size="small"
+            clearable
+            placeholder="不跳转"
+            :model-value="gs.jumps?.[o.value] ?? ''"
+            @visible-change="(open: boolean) => open && refreshCandidates()"
+            @update:model-value="(v: string) => setJump(o.value, v)"
+          >
+            <el-option v-if="jumpMissing(o.value)" :label="'（目标已不存在）' + gs.jumps?.[o.value]" :value="gs.jumps?.[o.value] ?? ''" disabled />
+            <el-option v-for="c in candidates" :key="c.value" :label="c.label" :value="c.value" />
+          </el-select>
+        </div>
+      </template>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import {
+  ATTACHMENT_KINDS,
+  ATTACHMENT_TYPE,
+  GsBlock,
+  JumpCandidate,
+  KIND_LABELS,
+  Kind,
+  SCORE_SOURCES,
+  SCORE_SOURCE_LABELS,
+  ScoreSource,
+  defaultGs,
+  jumpCandidates
+} from '../schema/convert';
+
+const props = defineProps<{ modelValue?: Partial<GsBlock>; ruleType?: string }>();
+const emit = defineEmits<{ (e: 'update:modelValue', v: GsBlock): void }>();
+
+const designer = inject<any>('designer', null);
+const activeRule = (): any => designer?.setupState?.activeRule;
+
+const ruleType = computed(() => props.ruleType ?? activeRule()?.type ?? 'input');
+const isAttachment = computed(() => ruleType.value === ATTACHMENT_TYPE);
+
+const gs = computed<GsBlock>(() => ({ ...defaultGs(ruleType.value), ...(props.modelValue ?? {}) }) as GsBlock);
+
+const optionRows = computed(() =>
+  ((activeRule()?.options ?? []) as any[]).map((o) => ({ label: String(o?.label ?? o?.text ?? ''), value: String(o?.value ?? '') })).filter((o) => o.value)
+);
+
+const candidates = ref<JumpCandidate[]>([]);
+const refreshCandidates = () => {
+  const rules = designer?.setupState?.getRule?.() ?? [];
+  candidates.value = jumpCandidates(rules, String(activeRule()?.field ?? ''));
+};
+onMounted(refreshCandidates);
+
+const jumpMissing = (optionValue: string) => {
+  const t = gs.value.jumps?.[optionValue];
+  return !!t && !candidates.value.some((c) => c.value === t);
+};
+
+const FORMAT_SUGGESTIONS: Record<string, string[]> = {
+  image: ['jpg', 'jpeg', 'png', 'gif', 'webp'],
+  audio: ['mp3', 'm4a', 'wav', 'aac'],
+  video: ['mp4', 'mov'],
+  document: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx']
+};
+const formatSuggestions = computed(() => FORMAT_SUGGESTIONS[gs.value.kind] ?? []);
+
+/** 附件题在画布上显示的题型和格式，写在组件属性里 */
+const syncAttachmentProps = (next: GsBlock) => {
+  const r = activeRule();
+  if (r && r.type === ATTACHMENT_TYPE) {
+    r.props = { ...(r.props ?? {}), kind: next.kind, formats: (next.attachmentFormats ?? []).join(',') };
+  }
+};
+
+const patch = (p: Partial<GsBlock>) => {
+  // 用 JSON 往返去掉值为 undefined 的键
+  const next = JSON.parse(JSON.stringify({ ...gs.value, ...p })) as GsBlock;
+  if (isAttachment.value) syncAttachmentProps(next);
+  emit('update:modelValue', next);
+};
+
+const setKind = (k: Kind) => {
+  const p: Partial<GsBlock> = { kind: k, attachmentFormats: [] };
+  if (k !== 'audio' && k !== 'video') p.transcribe = false;
+  patch(p);
+};
+
+const setFormats = (list: string[]) => {
+  const norm = Array.from(new Set(list.map((s) => String(s).trim().toLowerCase().replace(/^\./, '')).filter(Boolean)));
+  patch({ attachmentFormats: norm });
+};
+
+const setScore = (v?: number) => {
+  const score = v ?? 0;
+  const p: Partial<GsBlock> = { score };
+  // 对访问员隐藏的计分题评分来源必须是 CK
+  if (score > 0 && gs.value.hiddenFromVisitor) p.scoreSource = 'ck';
+  patch(p);
+};
+
+const setHiddenFromVisitor = (v: any) => {
+  const hidden = !!v;
+  const p: Partial<GsBlock> = { hiddenFromVisitor: hidden };
+  if (hidden) {
+    p.jumps = undefined;
+    if (gs.value.score > 0) p.scoreSource = 'ck';
+  }
+  patch(p);
+};
+
+const setJump = (optionValue: string, target?: string) => {
+  const jumps = { ...(gs.value.jumps ?? {}) };
+  if (target) jumps[optionValue] = target;
+  else delete jumps[optionValue];
+  patch({ jumps: Object.keys(jumps).length ? jumps : undefined });
+};
+</script>
+
+<style scoped>
+.gs-cfg { display: flex; flex-direction: column; gap: 10px; }
+.gs-cfg__item { display: flex; flex-direction: column; gap: 4px; }
+.gs-cfg__item > label { font-size: 12px; color: var(--el-text-color-regular); }
+.gs-cfg__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gs-cfg__grid :deep(.el-input-number) { width: 100%; }
+.gs-cfg__item :deep(.el-input-number) { width: 100%; }
+.gs-cfg__switches { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.gs-cfg__tip { color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.4; }
+.gs-cfg__jump { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.gs-cfg__jump-label { flex: 0 0 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.gs-cfg__jump :deep(.el-select) { flex: 1; min-width: 0; }
+</style>

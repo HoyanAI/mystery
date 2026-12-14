@@ -754,7 +754,68 @@ def b5():
     check("B5-24 访问员不能调问卷管理接口", denied(status, t), f"HTTP {status} {t[:100]}")
 
 
-BATCHES = {"b1": b1, "b2": b2, "b3": b3, "b4": b4, "b5": b5}
+# ---------------------------------------------------------------- B6
+
+def b6():
+    """按模板批量导题：多模块、同名模块合并、逐行报错整批不写入、导入后须重新试填。"""
+    admin = ub.admin_token()
+    in_qa = {"X-Tenant-Dynamic": ub.find_qa_tenant(admin)["tenantId"]}
+    tag = str(random.randint(100000, 999999))
+    ub.call("POST", "/gs/project", admin, {"projectName": f"QA导题{tag}"}, headers=in_qa)
+    _, t = ub.call("GET", f"/gs/project/list?pageNum=1&pageSize=50&projectName=QA导题{tag}", admin, headers=in_qa)
+    project_id = rows(t)[0]["projectId"]
+    _, t = ub.call("POST", "/gs/questionnaire", admin, {"projectId": project_id, "questionnaireName": f"QA导题问卷{tag}",
+                                                       "scoreMode": "pass_rate", "schema": sample_schema()}, headers=in_qa)
+    qid = data(t)
+    ub.call("POST", f"/gs/questionnaire/{qid}/trial", admin, {"answers": {"q_greet": "o1", "q_rate": 3}}, headers=in_qa)
+
+    head = ["模块", "题目", "题型", "选项", "选项分值", "分值", "权重", "必答", "评分来源", "对访问员隐藏", "对客户隐藏"]
+    bad = make_xlsx([head,
+                     ["陈列", "货架是否整齐", "单选", "是|否", "5", "5", "1", "是", "访问员", "否", "否"],
+                     ["陈列", "", "单行文本", "", "", "0", "1", "否", "", "否", "否"],
+                     ["收银", "收银员是否唱收唱付", "神秘题型", "", "", "5", "1", "否", "CK", "否", "否"],
+                     ["收银", "小票照片", "图片", "", "", "5", "1", "是", "访问员", "是", "否"]])
+    status, t = upload(f"/gs/questionnaire/{qid}/importQuestions", admin, "q.xlsx", bad, {}, in_qa)
+    msg = parse(t).get("msg") or ""
+    _, d = ub.call("GET", f"/gs/questionnaire/{qid}", admin, headers=in_qa)
+    count_after_bad = sum(len(m.get("children", [])) for m in (data(d) or {}).get("schema", []))
+    check("B6-1 有错误行时整批不写入，逐行列出原因", ub.body_code(t) != 200 and count_after_bad == 4
+          and len([x for x in msg.split("\n") if x.strip()]) >= 4, f"HTTP {status} {msg[:300]}")
+
+    good = make_xlsx([head,
+                      ["陈列", "货架是否整齐", "单选", "是|否", "5|0", "5", "1", "是", "访问员", "否", "否"],
+                      ["陈列", "价签是否清晰", "多选", "价格|品名|规格", "2|2|2", "6", "1", "否", "访问员", "否", "否"],
+                      ["收银", "收银员是否唱收唱付", "单行文本", "", "", "5", "1", "否", "CK", "是", "否"],
+                      ["收银", "收银录音", "音频", "", "", "0", "1", "是", "", "否", "是"]])
+    status, t = upload(f"/gs/questionnaire/{qid}/importQuestions", admin, "q.xlsx", good, {}, in_qa)
+    _, d = ub.call("GET", f"/gs/questionnaire/{qid}", admin, headers=in_qa)
+    detail = data(d) or {}
+    modules = detail.get("schema", [])
+    titles = [m.get("title") for m in modules]
+    display = [m for m in modules if m.get("title") == "陈列"]
+    check("B6-2 合法文件导入成功，同名的“陈列”模块合并，新增“收银”模块",
+          ub.body_code(t) == 200 and titles == ["迎宾", "陈列", "收银"] and display and len(display[0]["children"]) == 4,
+          f"{t[:160]} / {titles}")
+    imported = [q for m in modules for q in m.get("children", []) if q.get("title") == "价签是否清晰"]
+    q = imported[0] if imported else {}
+    check("B6-3 导入的题目符合契约：field 前缀、选项值自动生成、分值与题型",
+          q.get("field", "").startswith("q_") and q.get("gs", {}).get("kind") == "multi"
+          and len(q.get("options", [])) == 3 and all(o.get("value") for o in q.get("options", [])), str(q)[:300])
+    check("B6-4 导入后草稿须重新试填", detail.get("trialPassed") is False, str(detail.get("trialPassed")))
+    _, t = ub.call("POST", f"/gs/questionnaire/{qid}/publish", admin, headers=in_qa)
+    check("B6-5 导入后未试填不能发布", ub.body_code(t) != 200, t[:160])
+    answers = {"q_greet": "o1", "q_rate": 3}
+    for m in modules:
+        for qq in m.get("children", []):
+            if qq.get("gs", {}).get("required") and qq["field"] not in answers:
+                kind = qq["gs"]["kind"]
+                answers[qq["field"]] = qq["options"][0]["value"] if kind == "single" else {"judged": 0}
+    _, t = ub.call("POST", f"/gs/questionnaire/{qid}/trial", admin, {"answers": answers}, headers=in_qa)
+    _, t = ub.call("POST", f"/gs/questionnaire/{qid}/publish", admin, headers=in_qa)
+    check("B6-6 试填后可以发布导入的问卷", ub.body_code(t) == 200, t[:200])
+
+
+BATCHES = {"b1": b1, "b2": b2, "b3": b3, "b4": b4, "b5": b5, "b6": b6}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in list(BATCHES) + ["all"]:

@@ -4,7 +4,45 @@ import autoprefixer from 'autoprefixer'; // css自动添加兼容性前缀
 import path from 'path';
 import { existsSync, readFileSync } from 'node:fs';
 
+/**
+ * 问卷设计器页面及其自研组件：只有这些文件引用的第三方依赖（form-create、vant、codemirror 等）进独立分包 gs-designer，
+ * 不进入口加载的 vendor 包。判断方法：模块的所有引用者（静态与动态）都来自设计器页面时才归入。
+ */
+const DESIGNER_SOURCE = /[\\/]src[\\/]views[\\/]gs[\\/]questionnaire[\\/](designer\.vue|kit[\\/])/;
+
+/**
+ * 只有设计器用到的 Element Plus 组件目录。它们经 element-plus 总入口也能被 main.ts 等引用到，
+ * 引用者判断会把它们当成共用模块，所以按路径单独指定。新增或移除设计器用到的组件时同步检查。
+ */
+const DESIGNER_ONLY_ELEMENT = /[\\/]element-plus[\\/]es[\\/]components[\\/](cascader|cascader-panel|collapse|popconfirm|time-select|transfer|container|slider)[\\/]/;
+
+const createDesignerOnlyChecker = (getModuleInfo: (id: string) => any) => {
+  const known = new Map<string, boolean>();
+  const visit = (id: string, path: Set<string>): boolean => {
+    if (DESIGNER_SOURCE.test(id)) return true;
+    const cached = known.get(id);
+    if (cached !== undefined) return cached;
+    if (path.has(id)) return true; // 环：按乐观处理，由其余引用者决定
+    const info = getModuleInfo(id);
+    if (!info || info.isEntry) return false;
+    const importers: string[] = [...(info.importers ?? []), ...(info.dynamicImporters ?? [])];
+    if (!importers.length) return false;
+    path.add(id);
+    const result = importers.every((i) => visit(i, path));
+    path.delete(id);
+    // 只缓存确定的结果：false 总是确定的，true 只在不依赖环的乐观假设时才缓存（路径为空）
+    if (!result || path.size === 0) known.set(id, result);
+    return result;
+  };
+  return (id: string) => visit(id, new Set());
+};
+
 export default defineConfig(({ mode, command }) => {
+  let designerOnly: ((id: string) => boolean) | undefined;
+  const isDesignerOnly = (id: string, getModuleInfo: (id: string) => any) => {
+    designerOnly ??= createDesignerOnlyChecker(getModuleInfo);
+    return designerOnly(id);
+  };
   const env = loadEnv(mode, process.cwd());
   // 两端共用本地证书；未生成证书时保留 HTTP，生产构建不读取证书。
   const certPath = path.resolve(__dirname, '../.codex-tmp/certs/dev.pem');
@@ -40,8 +78,9 @@ export default defineConfig(({ mode, command }) => {
       rollupOptions: {
         output: {
           // 恢复代码分割以避免单个chunk过大导致解析问题
-          manualChunks: (id) => {
+          manualChunks: (id, { getModuleInfo }) => {
             if (id.includes('node_modules')) {
+              if (DESIGNER_ONLY_ELEMENT.test(id) || isDesignerOnly(id, getModuleInfo)) return 'gs-designer';
               if (id.includes('echarts') || id.includes('zrender')) return 'echarts';
               if (id.includes('element-plus')) return 'element-plus';
               if (id.includes('vxe-table') || id.includes('vxe-pc-ui')) return 'vxe-table';

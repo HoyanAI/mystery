@@ -1,6 +1,16 @@
 allowBuilds:
   '@parcel/watcher': false
+  core-js-pure: false
   esbuild: false
   vue-demi: false
 overrides:
   quill: 2.0.2
+# 依赖审计的已评估例外（2026-12-14，用户确认）。只列经过评估的条目，其他 high 及以上照常拦截。
+auditConfig:
+  ignoreGhsas:
+    # wangeditor 富文本编辑器 XSS（GHSA-g7mw-5cq6-fv82），无补丁版本。
+    # 来源：@form-create/vant-designer 的构建产物内联了 @form-create/component-wangeditor，替换依赖去不掉。
+    # 不可利用：富文本组件已从设计器组件栏隐藏，后端 ScriptMarkerValidator 的类型白名单拒绝该组件，
+    # 运行时永不实例化；代码只在员工打开问卷设计器时加载。
+    # 复查：升级 form-create 或该公告出现补丁版本时重新评估并移除本条。
+    - GHSA-g7mw-5cq6-fv82
