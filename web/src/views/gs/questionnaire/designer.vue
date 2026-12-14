@@ -34,7 +34,7 @@
           ref="designerRef"
           :menu="menu"
           :config="config"
-          height="calc(100vh - 230px)"
+          height="100%"
           @copy="afterCopy"
           @paste-rule="afterCopy"
         />
@@ -339,11 +339,16 @@ onBeforeUnmount(() => {
 </style>
 
 <style scoped>
+.gs-designer-page { display: flex; flex-direction: column; height: 100%; }
 .toolbar-card { margin-bottom: 12px; }
 .toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .toolbar__title { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 200px; }
 .toolbar__actions { display: flex; gap: 8px; }
 .toolbar__tip { margin-top: 8px; font-size: 12px; color: var(--el-text-color-secondary); }
-.designer-wrap { border: 1px solid var(--el-border-color-light); border-radius: 8px; overflow: hidden; }
+.designer-wrap { flex: 1; min-height: 320px; border: 1px solid var(--el-border-color-light); border-radius: 8px; overflow: hidden; }
+.designer-wrap :deep(._fc-designer) { min-height: 0; }
+/* 去掉后台全局 aside 留白，让配置列按扣除滚动条后的实际宽度布局。 */
+.designer-wrap :deep(.el-aside) { padding: 0; margin-bottom: 0; }
+.designer-wrap :deep(._fc-r-config) { grid-template-columns: minmax(0, 1fr); }
 .problem-list { margin: 0; padding-left: 20px; line-height: 1.9; max-height: 60vh; overflow: auto; }
 </style>
