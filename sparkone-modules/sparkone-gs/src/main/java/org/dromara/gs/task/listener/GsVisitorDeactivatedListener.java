@@ -3,6 +3,10 @@ package org.dromara.gs.task.listener;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.tenant.helper.TenantHelper;
+import org.dromara.gs.invitation.GsInvitationStatus;
+import org.dromara.gs.invitation.domain.GsInvitation;
+import org.dromara.gs.invitation.mapper.GsInvitationMapper;
+import org.dromara.gs.invitation.service.GsInvitationService;
 import org.dromara.gs.task.GsTaskStatus;
 import org.dromara.gs.task.domain.GsTask;
 import org.dromara.gs.task.mapper.GsTaskMapper;
@@ -22,7 +26,8 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 /**
- * 访问员停用或拉黑后，撤回其在所有租户未完成（待准入、待执行、执行中）的任务。
+ * 访问员停用或拉黑后：先撤销其在所有租户还没确定承接的有效邀请（已发出、已接受），
+ * 再撤回其在所有租户未完成（待准入、待执行、执行中）的任务。
  * 先在忽略租户的范围里只读查出 (租户, 任务)，再按租户切换上下文逐个撤回并写审计；
  * 一个租户或一个任务失败只记日志，不影响其他租户与任务。
  * 停用事务提交后才执行；没有事务时（例如直接发布事件）也立即执行。
@@ -37,12 +42,17 @@ public class GsVisitorDeactivatedListener {
 
     private final GsTaskMapper taskMapper;
     private final GsTaskTransitionService transitionService;
+    private final GsInvitationMapper invitationMapper;
+    private final GsInvitationService invitationService;
     private final TransactionTemplate tx;
 
     public GsVisitorDeactivatedListener(GsTaskMapper taskMapper, GsTaskTransitionService transitionService,
+                                        GsInvitationMapper invitationMapper, GsInvitationService invitationService,
                                         PlatformTransactionManager transactionManager) {
         this.taskMapper = taskMapper;
         this.transitionService = transitionService;
+        this.invitationMapper = invitationMapper;
+        this.invitationService = invitationService;
         this.tx = new TransactionTemplate(transactionManager);
         // 提交后的回调里原事务已结束，每个租户另开事务
         this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -60,6 +70,7 @@ public class GsVisitorDeactivatedListener {
      * 撤回该访问员在所有租户的未完成任务
      */
     public void withdrawAll(Long visitorId, String reason) {
+        revokeInvitations(visitorId, reason);
         // 只读：忽略租户查出 (tenant_id, task_id)，不在这个范围里做任何写入
         Supplier<List<GsTask>> query = () -> taskMapper.selectList(new LambdaQueryWrapper<GsTask>()
             .select(GsTask::getTenantId, GsTask::getTaskId)
@@ -75,6 +86,29 @@ public class GsVisitorDeactivatedListener {
                 TenantHelper.dynamic(e.getKey(), () -> withdrawInTenant(visitorId, e.getValue(), reason));
             } catch (Exception ex) {
                 log.error("访问员 {} 停用后撤回租户 {} 的任务失败", visitorId, e.getKey(), ex);
+            }
+        }
+    }
+
+    /**
+     * 撤销该访问员在所有租户的有效邀请（已发出、已接受）。已选中的邀请随任务撤回一起解除
+     */
+    private void revokeInvitations(Long visitorId, String reason) {
+        Supplier<List<GsInvitation>> query = () -> invitationMapper.selectList(new LambdaQueryWrapper<GsInvitation>()
+            .select(GsInvitation::getTenantId, GsInvitation::getInvitationId)
+            .eq(GsInvitation::getVisitorId, visitorId)
+            .in(GsInvitation::getStatus, GsInvitationStatus.OPEN));
+        List<GsInvitation> found = TenantHelper.ignore(query);
+        Map<String, List<Long>> byTenant = new LinkedHashMap<>();
+        for (GsInvitation inv : found) {
+            byTenant.computeIfAbsent(inv.getTenantId(), k -> new ArrayList<>()).add(inv.getInvitationId());
+        }
+        for (Map.Entry<String, List<Long>> e : byTenant.entrySet()) {
+            try {
+                TenantHelper.dynamic(e.getKey(), () -> tx.executeWithoutResult(
+                    status -> invitationService.revokeOpenByIds(e.getValue(), reason)));
+            } catch (Exception ex) {
+                log.error("访问员 {} 停用后撤销租户 {} 的邀请失败", visitorId, e.getKey(), ex);
             }
         }
     }

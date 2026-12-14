@@ -16,6 +16,7 @@ import org.dromara.gs.visitor.domain.GsVisitor;
 import org.dromara.gs.visitor.domain.bo.GsVisitorBo;
 import org.dromara.gs.visitor.domain.vo.GsVisitorVo;
 import org.dromara.gs.visitor.event.GsVisitorDeactivatedEvent;
+import org.dromara.gs.visitor.event.GsVisitorVerifiedEvent;
 import org.dromara.gs.visitor.mapper.GsVisitorMapper;
 import org.dromara.gs.visitor.service.GsVisitorAuthStateMachine;
 import org.dromara.gs.visitor.service.IGsVisitorService;
@@ -117,6 +118,10 @@ public class GsVisitorServiceImpl implements IGsVisitorService {
             .set(GsVisitor::getAuthRejectReason, rejectReason));
         if (rows == 0) {
             throw new ServiceException("认证状态已变化，请刷新后重试");
+        }
+        if (GsVisitorConstants.AUTH_VERIFIED.equals(target)) {
+            // 监听方在事务提交后才处理，按租户推进该访问员的待准入任务
+            eventPublisher.publishEvent(new GsVisitorVerifiedEvent(visitor.getVisitorId()));
         }
     }
 

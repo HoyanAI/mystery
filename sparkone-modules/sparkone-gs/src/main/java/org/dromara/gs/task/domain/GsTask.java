@@ -47,6 +47,8 @@ public class GsTask extends TenantEntity {
     private String currentStep;
     /** 进入待执行的时间 */
     private Date readyTime;
+    /** 确认承接人的时间，撤回时清空 */
+    private Date assignedTime;
     /** 取消原因 */
     private String cancelReason;
 }

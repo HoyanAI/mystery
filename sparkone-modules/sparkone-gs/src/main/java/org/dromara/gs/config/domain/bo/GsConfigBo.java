@@ -69,4 +69,9 @@ public class GsConfigBo {
     @Min(value = 0, message = "申诉窗口天数范围 0 到 365")
     @Max(value = 365, message = "申诉窗口天数范围 0 到 365")
     private Integer appealWindowDays;
+
+    /** 邀请有效小时数，不传则保持原值（新建时默认 48） */
+    @Min(value = 1, message = "邀请有效小时数范围 1 到 720")
+    @Max(value = 720, message = "邀请有效小时数范围 1 到 720")
+    private Integer invitationExpireHours;
 }

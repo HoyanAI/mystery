@@ -37,4 +37,6 @@ public class GsConfigVo implements Serializable {
     private Integer repeatLimitMonths;
     /** 申诉窗口天数 */
     private Integer appealWindowDays;
+    /** 邀请有效小时数 */
+    private Integer invitationExpireHours = 48;
 }

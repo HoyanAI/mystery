@@ -1,0 +1,93 @@
+package org.dromara.gs.mail.service;
+
+import lombok.RequiredArgsConstructor;
+import org.dromara.common.core.utils.StringUtils;
+import org.dromara.common.tenant.helper.TenantHelper;
+import org.dromara.gs.round.domain.GsRound;
+import org.dromara.gs.round.mapper.GsRoundMapper;
+import org.dromara.gs.task.domain.GsTask;
+import org.dromara.gs.visitor.domain.GsVisitor;
+import org.dromara.system.domain.SysTenant;
+import org.dromara.system.mapper.SysTenantMapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import org.springframework.stereotype.Service;
+
+import java.util.Date;
+
+/**
+ * 业务通知邮件：组装内容并在当前事务提交后发送。调用方须已在正确的租户上下文里（品牌名称取当前租户）。
+ * 访问员没有邮箱时记一条失败记录，不抛错
+ *
+ * @author jin
+ */
+@RequiredArgsConstructor
+@Service
+public class GsNotifyService {
+
+    public static final String BIZ_INVITATION = "invitation";
+    public static final String BIZ_TASK = "task";
+    public static final String BIZ_REMINDER = "reminder";
+
+    private final GsMailService mailService;
+    private final SysTenantMapper tenantMapper;
+    private final GsRoundMapper roundMapper;
+
+    /** 邀请邮件 */
+    public void invitation(GsVisitor visitor, GsTask task, GsRound round, Long invitationId, Date expireTime) {
+        GsMailTemplates.Info info = info(task, round);
+        deliver(visitor, GsMailTemplates.invitationSubject(info), GsMailTemplates.invitationBody(info, expireTime),
+            BIZ_INVITATION, invitationId);
+    }
+
+    /** 未选中通知 */
+    public void unselected(GsVisitor visitor, GsTask task, GsRound round, Long invitationId) {
+        GsMailTemplates.Info info = info(task, round);
+        deliver(visitor, GsMailTemplates.unselectedSubject(info), GsMailTemplates.unselectedBody(info),
+            BIZ_INVITATION, invitationId);
+    }
+
+    /** 任务取消通知承接人 */
+    public void taskCancelled(GsVisitor visitor, GsTask task, String reason) {
+        GsMailTemplates.Info info = info(task, null);
+        deliver(visitor, GsMailTemplates.cancelSubject(info), GsMailTemplates.cancelBody(info, reason), BIZ_TASK, task.getTaskId());
+    }
+
+    /** 任务撤回通知原承接人 */
+    public void taskWithdrawn(GsVisitor visitor, GsTask task, String reason) {
+        GsMailTemplates.Info info = info(task, null);
+        deliver(visitor, GsMailTemplates.withdrawSubject(info), GsMailTemplates.withdrawBody(info, reason), BIZ_TASK, task.getTaskId());
+    }
+
+    /** 提醒 */
+    public void reminder(GsVisitor visitor, GsTask task, GsRound round, String kind, int amount) {
+        GsMailTemplates.Info info = info(task, round);
+        deliver(visitor, GsMailTemplates.reminderSubject(info), GsMailTemplates.reminderBody(info, kind, amount),
+            BIZ_REMINDER, task.getTaskId());
+    }
+
+    private void deliver(GsVisitor visitor, String subject, String body, String bizType, Long bizId) {
+        if (visitor == null || StringUtils.isBlank(visitor.getEmail())) {
+            mailService.recordMissingAddress(subject, body, bizType, bizId, "访问员未填写邮箱");
+            return;
+        }
+        mailService.sendAfterCommit(visitor.getEmail(), subject, body, bizType, bizId);
+    }
+
+    private GsMailTemplates.Info info(GsTask task, GsRound round) {
+        GsRound r = round;
+        if (r == null && task.getRoundId() != null) {
+            r = roundMapper.selectById(task.getRoundId());
+        }
+        return new GsMailTemplates.Info(brandName(), task.getStoreName(), task.getAddress(), task.getFinalPrice(),
+            r == null ? null : r.getRoundName(), r == null ? null : r.getStartDate(), r == null ? null : r.getEndDate());
+    }
+
+    private String brandName() {
+        String tenantId = TenantHelper.getTenantId();
+        if (StringUtils.isBlank(tenantId)) {
+            return "";
+        }
+        SysTenant tenant = tenantMapper.selectOne(new LambdaQueryWrapper<SysTenant>().eq(SysTenant::getTenantId, tenantId), false);
+        return tenant == null || tenant.getCompanyName() == null ? tenantId : tenant.getCompanyName();
+    }
+}

@@ -3,6 +3,10 @@ package org.dromara.gs.task.listener;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.tenant.helper.TenantHelper;
+import org.dromara.gs.invitation.GsInvitationStatus;
+import org.dromara.gs.invitation.domain.GsInvitation;
+import org.dromara.gs.invitation.mapper.GsInvitationMapper;
+import org.dromara.gs.invitation.service.GsInvitationService;
 import org.dromara.gs.task.GsTaskStatus;
 import org.dromara.gs.task.domain.GsTask;
 import org.dromara.gs.task.mapper.GsTaskMapper;
@@ -46,6 +50,7 @@ class GsVisitorDeactivatedListenerTest {
         com.baomidou.mybatisplus.core.MybatisConfiguration cfg = new com.baomidou.mybatisplus.core.MybatisConfiguration();
         org.apache.ibatis.builder.MapperBuilderAssistant a = new org.apache.ibatis.builder.MapperBuilderAssistant(cfg, "");
         com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(a, org.dromara.gs.task.domain.GsTask.class);
+        com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(a, GsInvitation.class);
     }
 
     private static GsTask found(String tenant, long taskId) {
@@ -65,10 +70,12 @@ class GsVisitorDeactivatedListenerTest {
 
     private GsTaskMapper taskMapper = mock(GsTaskMapper.class);
     private GsTaskTransitionService transition = mock(GsTaskTransitionService.class);
+    private GsInvitationMapper invitationMapper = mock(GsInvitationMapper.class);
+    private GsInvitationService invitationService = mock(GsInvitationService.class);
     private RecordingTxManager txm = new RecordingTxManager();
 
     private GsVisitorDeactivatedListener listener() {
-        return new GsVisitorDeactivatedListener(taskMapper, transition, txm);
+        return new GsVisitorDeactivatedListener(taskMapper, transition, invitationMapper, invitationService, txm);
     }
 
     /** 内存事务管理器：只记录开始、提交、回滚与传播行为，配合真实的 TransactionTemplate 语义 */
@@ -122,8 +129,8 @@ class GsVisitorDeactivatedListenerTest {
         try (MockedStatic<TenantHelper> ignored = tenantHelper(tenants, events)) {
             listener().onDeactivated(new GsVisitorDeactivatedEvent(7L, "停用"));
         }
-        // 先只读查询，再每个租户切换一次
-        assertEquals(List.of("ignore", "dynamic:T1", "dynamic:T2"), events);
+        // 先只读查邀请、再只读查任务，然后每个租户切换一次
+        assertEquals(List.of("ignore", "ignore", "dynamic:T1", "dynamic:T2"), events);
         verify(transition, org.mockito.Mockito.times(3)).withdraw(any(GsTask.class), eq("访问员停用"));
         InOrder order = inOrder(taskMapper, transition);
         order.verify(taskMapper).selectList(any(Wrapper.class));
@@ -175,7 +182,42 @@ class GsVisitorDeactivatedListenerTest {
         try (MockedStatic<TenantHelper> ignored = tenantHelper(new ArrayList<>(), events)) {
             listener().withdrawAll(7L, "停用");
         }
-        assertEquals(List.of("ignore"), events);
+        assertEquals(List.of("ignore", "ignore"), events);
         verify(transition, never()).withdraw(any(), anyString());
+        verify(invitationService, never()).revokeOpenByIds(any(), anyString());
+    }
+
+    private static GsInvitation foundInvitation(String tenant, long id) {
+        GsInvitation i = new GsInvitation();
+        i.setTenantId(tenant);
+        i.setInvitationId(id);
+        i.setStatus(GsInvitationStatus.SENT);
+        return i;
+    }
+
+    @Test
+    void revokesOpenInvitationsPerTenantBeforeWithdrawingTasks() {
+        when(invitationMapper.selectList(any(Wrapper.class))).thenReturn(List.of(
+            foundInvitation("T1", 101), foundInvitation("T2", 201), foundInvitation("T1", 102)));
+        when(taskMapper.selectList(any(Wrapper.class))).thenReturn(List.of());
+        List<String> events = new ArrayList<>();
+        try (MockedStatic<TenantHelper> ignored = tenantHelper(new ArrayList<>(), events)) {
+            listener().onDeactivated(new GsVisitorDeactivatedEvent(7L, "停用"));
+        }
+        assertEquals(List.of("ignore", "dynamic:T1", "dynamic:T2", "ignore"), events);
+        verify(invitationService).revokeOpenByIds(eq(List.of(101L, 102L)), eq("访问员停用"));
+        verify(invitationService).revokeOpenByIds(eq(List.of(201L)), eq("访问员停用"));
+    }
+
+    @Test
+    void invitationRevokeFailureDoesNotStopTaskWithdrawal() {
+        when(invitationMapper.selectList(any(Wrapper.class))).thenReturn(List.of(foundInvitation("T1", 101)));
+        org.mockito.Mockito.doThrow(new ServiceException("x")).when(invitationService).revokeOpenByIds(any(), anyString());
+        when(taskMapper.selectList(any(Wrapper.class))).thenReturn(List.of(found("T1", 11)));
+        when(taskMapper.selectById(11L)).thenReturn(full(11, 7, GsTaskStatus.READY));
+        try (MockedStatic<TenantHelper> ignored = tenantHelper(new ArrayList<>(), new ArrayList<>())) {
+            listener().withdrawAll(7L, "停用");
+        }
+        verify(transition).withdraw(any(GsTask.class), eq("停用"));
     }
 }

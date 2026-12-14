@@ -33,6 +33,18 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '实名认证' }
   },
   {
+    path: '/invitations',
+    name: 'Invitations',
+    component: () => import('@/pages/invitations/index.vue'),
+    meta: { title: '我的邀请' }
+  },
+  {
+    path: '/invitations/:id',
+    name: 'InvitationDetail',
+    component: () => import('@/pages/invitations/detail.vue'),
+    meta: { title: '邀请详情', hideTabBar: true }
+  },
+  {
     path: '/:pathMatch(.*)*',
     redirect: '/'
   }

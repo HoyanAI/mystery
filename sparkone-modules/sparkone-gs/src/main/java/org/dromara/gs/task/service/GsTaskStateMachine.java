@@ -8,8 +8,10 @@ import java.util.Set;
 
 /**
  * 单店任务状态机。所有修改 gs_task.status 的地方都必须先经过 {@link #transit}。
- * 本批只实现发布生成之外的两类转移，其余（准入、执行、评分、QC、退回）在 B8-B10 接入：
+ * 已实现的转移（执行、评分、QC、退回在 B9-B10 接入）：
  * <pre>
+ * unassigned -> gated     确认承接人（B8）
+ * gated -> ready          开放问卷（B8）
  * gated | ready | doing -> unassigned  撤回（承接人清空）
  * 放行前任一状态          -> cancelled   取消
  * </pre>
@@ -20,8 +22,8 @@ import java.util.Set;
 public final class GsTaskStateMachine {
 
     private static final Map<String, Set<String>> TRANSITIONS = Map.of(
-        GsTaskStatus.UNASSIGNED, Set.of(GsTaskStatus.CANCELLED),
-        GsTaskStatus.GATED, Set.of(GsTaskStatus.UNASSIGNED, GsTaskStatus.CANCELLED),
+        GsTaskStatus.UNASSIGNED, Set.of(GsTaskStatus.GATED, GsTaskStatus.CANCELLED),
+        GsTaskStatus.GATED, Set.of(GsTaskStatus.READY, GsTaskStatus.UNASSIGNED, GsTaskStatus.CANCELLED),
         GsTaskStatus.READY, Set.of(GsTaskStatus.UNASSIGNED, GsTaskStatus.CANCELLED),
         GsTaskStatus.DOING, Set.of(GsTaskStatus.UNASSIGNED, GsTaskStatus.CANCELLED),
         GsTaskStatus.SCORING, Set.of(GsTaskStatus.CANCELLED),

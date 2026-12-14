@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 任务状态机：枚举全部 9x9 组合，只有撤回与取消两类转移合法
+ * 任务状态机：枚举全部 9x9 组合，只有承接、开放、撤回、取消四类转移合法
  */
 @Tag("dev")
 @Tag("prod")
@@ -35,7 +35,9 @@ class GsTaskStateMachineTest {
         for (String from : ALL) {
             for (String to : ALL) {
                 boolean expected = (GsTaskStatus.CANCELLED.equals(to) && BEFORE_RELEASE.contains(from))
-                    || (GsTaskStatus.UNASSIGNED.equals(to) && WITHDRAWABLE.contains(from));
+                    || (GsTaskStatus.UNASSIGNED.equals(to) && WITHDRAWABLE.contains(from))
+                    || (GsTaskStatus.GATED.equals(to) && GsTaskStatus.UNASSIGNED.equals(from))
+                    || (GsTaskStatus.READY.equals(to) && GsTaskStatus.GATED.equals(from));
                 assertEquals(expected, GsTaskStateMachine.canTransit(from, to), from + " -> " + to);
             }
         }
@@ -48,6 +50,14 @@ class GsTaskStateMachineTest {
         assertThrows(ServiceException.class, () -> GsTaskStateMachine.transit(GsTaskStatus.RELEASED, GsTaskStatus.CANCELLED));
         assertThrows(ServiceException.class, () -> GsTaskStateMachine.transit(GsTaskStatus.UNASSIGNED, GsTaskStatus.UNASSIGNED));
         assertThrows(ServiceException.class, () -> GsTaskStateMachine.transit(GsTaskStatus.SCORING, GsTaskStatus.UNASSIGNED));
+    }
+
+    @Test
+    void assignAndOpenTransitions() {
+        assertEquals(GsTaskStatus.GATED, GsTaskStateMachine.transit(GsTaskStatus.UNASSIGNED, GsTaskStatus.GATED));
+        assertEquals(GsTaskStatus.READY, GsTaskStateMachine.transit(GsTaskStatus.GATED, GsTaskStatus.READY));
+        // 不能跳过待准入直接开放
+        assertThrows(ServiceException.class, () -> GsTaskStateMachine.transit(GsTaskStatus.UNASSIGNED, GsTaskStatus.READY));
     }
 
     @Test

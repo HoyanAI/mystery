@@ -306,3 +306,9 @@ gs:
       template-id: ${GS_VISITOR_SMS_TEMPLATE:}
       # 同一 IP 每小时最多发送次数
       ip-limit-per-hour: ${GS_VISITOR_SMS_IP_LIMIT:20}
+  mail:
+    # 仅开发、测试环境设为 true：mail.enabled 关闭时只写邮件记录；生产保持 false，未配置邮件服务时发信报错
+    mock: false
+  job:
+    # 邀请过期与任务提醒定时任务总开关
+    enabled: ${GS_JOB_ENABLED:true}

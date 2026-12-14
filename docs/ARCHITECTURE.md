@@ -29,7 +29,7 @@ flowchart LR
 | 大文件上传 | 同上，`SimpleOssController` | 接收大文件并转存到对象存储，文件经应用服务器中转，不是前端直传 | `simple-oss.*` 配置 | 默认存储地址是一个公司域名，使用前要改成实际地址。神访的大附件上传方案尚未确定是否沿用它 | |
 | 第三方集成接口 | 同上，`controller/integration` | 供外部系统校验登录令牌、读取用户信息 | 路径 `/api/integration/**` | **当前已开放**：在 `security.excludes` 里且带 `@SaIgnore`，不登录即可调用，只要求查询参数里带一个有效令牌，会返回完整登录信息；令牌放在查询参数里会进访问日志。神访是否需要尚未确认，不需要就删除，需要就改为服务间凭证鉴权 | |
 | 定时任务开关 | 同上，`system/job/SchedulingConfig` | 全局开启 Spring 定时任务 | | 删掉它所有 `@Scheduled` 任务都不会运行 | `2026-12-13_jin_framework_抽取base.md` |
-| 神访业务 | `sparkone-modules/sparkone-gs/`，包 `org.dromara.gs` | 已建立：访问员注册、登录、实名认证与审核、平台黑名单、停用启用（`gs.visitor`）；门店库（`gs.store`）；客户账号与门店授权（`gs.customer`）；项目、问卷、版本与题目表、跳转与计分引擎（`gs.questionnaire`，引擎在 `engine/`，共用测试数据 `gs/questionnaire-vectors.json`）；轮次与名单（`gs.round`）、单店任务与调价（`gs.task`）、执行配置（`gs.config`）、审计日志（`gs.audit`）；租户守卫 `GsTenantGuard`、门店范围 `GsStoreScope`；访问员端查询入口 `gs.common.VisitorScope` | `gs_visitor`、`gs_visitor_blacklist`（平台级，在 `tenant.excludes`）；`gs_store`、`gs_customer_profile`、`gs_customer_store`、`gs_project`、`gs_questionnaire`、`gs_questionnaire_version`、`gs_q_module`、`gs_q_question`、`gs_tenant_config`、`gs_round`、`gs_round_store`、`gs_task`、`gs_price_adjust`、`gs_audit_log`（租户级）；身份证号加密存储，判重用 `id_card_hash`；访问员客户端 `sys_client` 编号 3 | 访问员接口只放 `/gs/m/**`，由 `VisitorAccessInterceptor` 隔离（G1）；已登录无租户直接查租户级表会被 `PlusTenantLineHandler` 拒绝（G2）。访问员短信：`gs.visitor.sms.*`，开发环境固定验证码 123456 | `2026-12-14_jin_gs_问卷设计器.md`、`2026-12-14_jin_gs_轮次与单店任务.md` |
+| 神访业务 | `sparkone-modules/sparkone-gs/`，包 `org.dromara.gs` | 已建立：访问员注册、登录、实名认证与审核、平台黑名单、停用启用（`gs.visitor`）；门店库（`gs.store`）；客户账号与门店授权（`gs.customer`）；项目、问卷、版本与题目表、跳转与计分引擎（`gs.questionnaire`，引擎在 `engine/`，共用测试数据 `gs/questionnaire-vectors.json`）；轮次与名单（`gs.round`）、单店任务与调价（`gs.task`）、执行配置（`gs.config`）、审计日志（`gs.audit`）；邀请与派店、准入（`gs.invitation`、`gs.dispatch`）、邮件（`gs.mail`）、定时任务（`gs.job`）；租户守卫 `GsTenantGuard`、门店范围 `GsStoreScope`；访问员端查询入口 `gs.common.VisitorScope` | `gs_visitor`、`gs_visitor_blacklist`（平台级，在 `tenant.excludes`）；`gs_store`、`gs_customer_profile`、`gs_customer_store`、`gs_project`、`gs_questionnaire`、`gs_questionnaire_version`、`gs_q_module`、`gs_q_question`、`gs_tenant_config`、`gs_round`、`gs_round_store`、`gs_task`、`gs_price_adjust`、`gs_audit_log`、`gs_mail_log`、`gs_task_reminder`（租户级），`gs_invitation`、`gs_admission`（交叉数据）；身份证号加密存储，判重用 `id_card_hash`；访问员客户端 `sys_client` 编号 3 | 访问员接口只放 `/gs/m/**`，由 `VisitorAccessInterceptor` 隔离（G1）；已登录无租户直接查租户级表会被 `PlusTenantLineHandler` 拒绝（G2）。访问员短信：`gs.visitor.sms.*`，开发环境固定验证码 123456 | `2026-12-14_jin_gs_轮次与单店任务.md`、`2026-12-14_jin_gs_邀请派店与提醒.md` |
 
 ### 公共模块（`sparkone-common/`）
 
@@ -79,7 +79,7 @@ flowchart LR
 | 门店 | 门店库、名单导入与匹配 | 租户级 | 21000–21999（已用 21000–21026） |
 | 客户账号与授权 | 客户账号、可见门店与附件权限 | 租户级 | 22000–22999（已用 22000–22025） |
 | 问卷 | 问卷、版本、题目表、发布编译、计分 | 租户级 | 23000–23999（已用 23000–23046、23060） |
-| 轮次与任务 | 轮次、单店任务、邀请、准入记录 | 租户级，邀请和准入记录是交叉数据 | 24000–24999（已用 24000–24062） |
+| 轮次与任务 | 轮次、单店任务、邀请、准入记录 | 租户级，邀请和准入记录是交叉数据 | 24000–24999（已用 24000–24101） |
 | 答卷与评分 | 草稿、提交、附件、分层作答、审核 | 交叉数据 | 25000–25999（已分配，未建立） |
 | 报告与申诉 | 报告版本、上传的报告、申诉工单 | 租户级 | 26000–26999（已用 26000–26001，客户门户） |
 | 结算 | 结算条目、工资表导出 | 交叉数据 | 27000–27999（已分配，未建立） |

@@ -1,3 +1,4 @@
+import { useInvitationStore } from '@/stores/invitation'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import * as authApi from '@/api/auth'
@@ -39,6 +40,7 @@ export const useAuthStore = defineStore('auth', () => {
     token.value = ''
     userInfo.value = null
     localStorage.removeItem('token')
+    useInvitationStore().reset()
     if (current) {
       await authApi.logout(current).catch(() => {})
     }

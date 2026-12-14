@@ -7,21 +7,32 @@
       class="tab"
       :class="{ active: isActive(item.to) }"
     >
-      <van-icon :name="item.icon" class="tab-icon" />
+      <van-badge :content="item.badge" :show-zero="false" :offset="[-2, 2]">
+        <van-icon :name="item.icon" class="tab-icon" />
+      </van-badge>
       <span class="tab-label">{{ item.label }}</span>
     </router-link>
   </nav>
 </template>
 
 <script setup lang="ts">
+import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
+import { useInvitationStore } from '@/stores/invitation'
 
 const route = useRoute()
+const invitationStore = useInvitationStore()
 
-const tabs = [
-  { to: '/', label: '首页', icon: 'wap-home-o' },
-  { to: '/profile', label: '我的', icon: 'user-o' }
-]
+onMounted(() => {
+  // 徽标取数失败不影响导航
+  invitationStore.refresh().catch(() => {})
+})
+
+const tabs = computed(() => [
+  { to: '/', label: '首页', icon: 'wap-home-o', badge: 0 },
+  { to: '/invitations', label: '邀请', icon: 'envelop-o', badge: invitationStore.pendingCount },
+  { to: '/profile', label: '我的', icon: 'user-o', badge: 0 }
+])
 
 function isActive(to: string) {
   if (to === '/') return route.path === '/'
@@ -37,7 +48,7 @@ function isActive(to: string) {
   right: 0;
   height: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   background: var(--surface-container-lowest);
   box-shadow: 0 -2px 12px rgba(10, 14, 24, 0.05);
   padding-bottom: env(safe-area-inset-bottom);

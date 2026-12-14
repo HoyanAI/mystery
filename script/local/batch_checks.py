@@ -12,6 +12,7 @@
 import json
 import os
 import random
+import time
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -276,8 +277,13 @@ def new_visitor():
     _, t = vcall("POST", "/gs/m/auth/sms-code", body={"mobile": mobile, "scene": "register"})
     if ub.body_code(t) != 200:
         sys.exit(f"发送注册验证码失败：{t[:200]}")
-    _, t = vcall("POST", "/gs/m/auth/register", body={"mobile": mobile, "smsCode": MOCK_SMS, "password": QA_PASSWORD,
-                                                     "email": f"qa{mobile}@example.com"})
+    for _ in range(8):
+        _, t = vcall("POST", "/gs/m/auth/register", body={"mobile": mobile, "smsCode": MOCK_SMS, "password": QA_PASSWORD,
+                                                         "email": f"qa{mobile}@example.com"})
+        # 注册按 IP 每 60 秒限 10 次（线上规则，不为测试放宽）；全量回归注册较多，遇到限流就等一会再试
+        if "频繁" not in t:
+            break
+        time.sleep(10)
     if ub.body_code(t) != 200:
         sys.exit(f"注册失败：{t[:200]}")
     token, d = visitor_login("visitor_password", mobile, QA_PASSWORD)
@@ -1006,7 +1012,217 @@ def b7():
           f"{det.get('status')} pending={pending}")
 
 
-BATCHES = {"b1": b1, "b2": b2, "b3": b3, "b4": b4, "b5": b5, "b6": b6, "b7": b7}
+# ---------------------------------------------------------------- B8
+
+import subprocess  # noqa: E402
+import tempfile  # noqa: E402
+
+
+def dev_sql(query):
+    """在开发库 mystery-local 执行一条 SQL（只用于把时间调到过去以触发定时任务），返回输出文本"""
+    props = {}
+    for line in open(os.path.expanduser("~/.mystery/dev.properties"), encoding="utf-8"):
+        if "=" in line and not line.lstrip().startswith("#"):
+            k, v = line.strip().split("=", 1)
+            props[k] = v
+    if "mystery-local" not in props.get("DB_URL", ""):
+        sys.exit("dev.properties 的 DB_URL 不是 mystery-local，拒绝执行")
+    with tempfile.NamedTemporaryFile("w", suffix=".env", delete=False) as f:
+        for k in ("DB_URL", "DB_USERNAME", "DB_PASSWORD"):
+            f.write(f"{k}='{props[k]}'\n")
+        env_path = f.name
+    try:
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        out = subprocess.run([os.path.join(root, "script/local/run-sql.sh"), env_path, "--query", query],
+                             capture_output=True, text=True, timeout=60)
+        return out.stdout + out.stderr
+    finally:
+        os.unlink(env_path)
+
+
+def verified_visitor(admin):
+    mobile, token = new_visitor()
+    submit_auth(token, random_id_card())
+    v = find_visitor(admin, mobile)
+    ub.call("POST", f"/gs/visitor/{v['visitorId']}/approve", admin)
+    return mobile, token, v["visitorId"]
+
+
+def b8():
+    """邀请、派店、准入、开放规则、过期与提醒任务、跨租户。"""
+    admin = ub.admin_token()
+    qa_tid = ub.find_qa_tenant(admin)["tenantId"]
+    in_qa = {"X-Tenant-Dynamic": qa_tid}
+    other_tid = ensure_tenant(admin, "qaiso2", "QA隔离测试租户二")
+    in_other = {"X-Tenant-Dynamic": other_tid}
+    tag = str(random.randint(100000, 999999))
+
+    def make_round(headers, admission):
+        project_id, version_id = published_questionnaire(admin, headers, tag + ("A" if headers is in_qa else "B"))
+        codes = [f"D{tag}{i}{'a' if headers is in_qa else 'b'}" for i in range(3)]
+        for c in codes:
+            ub.call("POST", "/gs/store", admin, {"storeCode": c, "storeName": f"派店门店{c}", "city": "苏州", "address": "派店路 8 号"}, headers=headers)
+        _, t = ub.call("POST", "/gs/round", admin, {"projectId": project_id, "roundName": f"QA派店轮{tag}", "versionId": version_id,
+                                                   "startDate": "2026-12-15", "endDate": "2027-01-15", "admissionRequired": admission}, headers=headers)
+        rid = data(t)
+        upload(f"/gs/round/{rid}/stores/import", admin, "l.xlsx", make_xlsx([["门店编码", "基准价"]] + [[c, "100"] for c in codes]),
+               {"mode": "replace"}, headers)
+        ub.call("POST", f"/gs/round/{rid}/publish", admin, headers=headers)
+        _, t = ub.call("GET", f"/gs/task/list?pageNum=1&pageSize=50&roundId={rid}", admin, headers=headers)
+        return rid, sorted(rows(t), key=lambda x: x["storeCode"])
+
+    rid, tasks = make_round(in_qa, True)
+    mobile_a, token_a, va = verified_visitor(admin)
+    mobile_b, token_b = new_visitor()
+    vb = find_visitor(admin, mobile_b)["visitorId"]
+    mobile_c, token_c, vc = verified_visitor(admin)
+    tk1, tk2 = tasks[0], tasks[1]
+
+    _, t = ub.call("GET", f"/gs/dispatch/candidates?taskId={tk1['taskId']}&pageNum=1&pageSize=200&keyword={mobile_a}", admin, headers=in_qa)
+    cand = [r for r in rows(t) if str(r.get("visitorId")) == str(va)]
+    check("B8-1 候选人列表带统计与重复限制标记", cand and "repeatBlocked" in cand[0] and "*" in (cand[0].get("mobile") or ""), t[:200])
+
+    _, t = ub.call("POST", "/gs/dispatch/invite", admin, {"taskId": tk1["taskId"], "visitorIds": [va, vb, vc]}, headers=in_qa)
+    res = data(t) or []
+    check("B8-2 向三位访问员发出邀请", len(res) == 3 and all(r.get("success") for r in res), t[:200])
+    _, t = ub.call("POST", "/gs/dispatch/invite", admin, {"taskId": tk1["taskId"], "visitorIds": [va]}, headers=in_qa)
+    check("B8-3 同一任务不能重复邀请同一访问员", not all(r.get("success") for r in (data(t) or [{"success": False}])), t[:160])
+    _, t = ub.call("GET", f"/gs/mail/list?pageNum=1&pageSize=50&bizType=invitation", admin, headers=in_qa)
+    check("B8-4 邀请邮件写入邮件记录（开发环境为模拟发送）", any(r.get("status") == "mocked" for r in rows(t)), t[:200])
+
+    def my_invitations(token):
+        _, t = vcall("GET", "/gs/m/invitations", token)
+        return data(t) or []
+    inv_a = [i for i in my_invitations(token_a) if i.get("storeName") == tk1["storeName"]]
+    check("B8-5 访问员看到邀请，含门店地址与单价", inv_a and inv_a[0].get("storeAddress") == "派店路 8 号"
+          and inv_a[0].get("status") == "sent", str(inv_a)[:200])
+    inv_b = [i for i in my_invitations(token_b) if i.get("storeName") == tk1["storeName"]][0]
+    status, t = vcall("POST", f"/gs/m/invitations/{inv_a[0]['invitationId']}/accept", token_c)
+    still = [i for i in my_invitations(token_a) if i["invitationId"] == inv_a[0]["invitationId"]]
+    check("B8-6 不能处理别人的邀请（被拒，且原邀请状态不变）", ub.body_code(t) != 200 and still and still[0]["status"] == "sent",
+          f"{t[:120]} / {str(still)[:80]}")
+    _, t = vcall("POST", f"/gs/m/invitations/{inv_b['invitationId']}/reject", token_b)
+    _, t2 = vcall("POST", f"/gs/m/invitations/{inv_a[0]['invitationId']}/accept", token_a)
+    check("B8-7 访问员拒绝与接受", ub.body_code(t) == 200 and ub.body_code(t2) == 200, f"{t[:80]} / {t2[:80]}")
+
+    _, t = ub.call("GET", f"/gs/dispatch/invitations?taskId={tk1['taskId']}", admin, headers=in_qa)
+    invs = {str(i["visitorId"]): i for i in (data(t) or [])}
+    _, t = ub.call("POST", f"/gs/dispatch/invitations/{invs[str(va)]['invitationId']}/select", admin, headers=in_qa)
+    _, t2 = ub.call("GET", f"/gs/dispatch/invitations?taskId={tk1['taskId']}", admin, headers=in_qa)
+    after = {str(i["visitorId"]): i["status"] for i in (data(t2) or [])}
+    check("B8-8 确认承接人：选中者 selected，其他有效邀请 unselected，拒绝的保持不变",
+          ub.body_code(t) == 200 and after.get(str(va)) == "selected" and after.get(str(vc)) == "unselected"
+          and after.get(str(vb)) == "rejected", f"{t[:80]} / {after}")
+    _, t = ub.call("GET", f"/gs/task/{tk1['taskId']}", admin, headers=in_qa)
+    check("B8-9 要求准入时，已认证的承接人停在待准入", (data(t) or {}).get("status") == "gated", t[:160])
+    ub.call("POST", "/gs/dispatch/admissions", admin, {"roundId": rid, "visitorId": va}, headers=in_qa)
+    _, t = ub.call("GET", f"/gs/task/{tk1['taskId']}", admin, headers=in_qa)
+    d1 = data(t) or {}
+    check("B8-10 标记准入后进入待执行并开始计时", d1.get("status") == "ready" and d1.get("readyTime"), t[:200])
+
+    _, t = ub.call("GET", f"/gs/dispatch/candidates?taskId={tk2['taskId']}&pageNum=1&pageSize=200&keyword={mobile_a}", admin, headers=in_qa)
+    cand = [r for r in rows(t) if str(r.get("visitorId")) == str(va)]
+    _, t2r = ub.call("POST", "/gs/dispatch/invite", admin, {"taskId": tk2["taskId"], "visitorIds": [va]}, headers=in_qa)
+    check("B8-11 已承接本项目的访问员在重复限制期内不能再被邀请", cand and cand[0].get("repeatBlocked") is True
+          and not (data(t2r) or [{}])[0].get("success"), f"{str(cand)[:120]} / {t2r[:120]}")
+
+    # 未认证的承接人：标记准入也停在待准入，审核通过后自动推进
+    ub.call("POST", "/gs/dispatch/invite", admin, {"taskId": tk2["taskId"], "visitorIds": [vb]}, headers=in_qa)
+    inv = [i for i in my_invitations(token_b) if i.get("storeName") == tk2["storeName"]][0]
+    vcall("POST", f"/gs/m/invitations/{inv['invitationId']}/accept", token_b)
+    _, t = ub.call("GET", f"/gs/dispatch/invitations?taskId={tk2['taskId']}", admin, headers=in_qa)
+    ib = [i for i in (data(t) or []) if str(i["visitorId"]) == str(vb)][0]
+    ub.call("POST", f"/gs/dispatch/invitations/{ib['invitationId']}/select", admin, headers=in_qa)
+    ub.call("POST", "/gs/dispatch/admissions", admin, {"roundId": rid, "visitorId": vb}, headers=in_qa)
+    _, t = ub.call("GET", f"/gs/task/{tk2['taskId']}", admin, headers=in_qa)
+    gated = (data(t) or {}).get("status")
+    submit_auth(token_b, random_id_card())
+    ub.call("POST", f"/gs/visitor/{vb}/approve", admin)
+    _, t = ub.call("GET", f"/gs/task/{tk2['taskId']}", admin, headers=in_qa)
+    check("B8-12 未认证的承接人停在待准入，审核通过后自动进入待执行", gated == "gated" and (data(t) or {}).get("status") == "ready",
+          f"{gated} -> {(data(t) or {}).get('status')}")
+
+    # 过期：把一条邀请的过期时间调到过去，手工触发定时任务
+    tk3 = tasks[2]
+    ub.call("POST", "/gs/dispatch/invite", admin, {"taskId": tk3["taskId"], "visitorIds": [vc]}, headers=in_qa)
+    dev_sql(f"update gs_invitation set expire_time = now() - interval '1 minute' where task_id = {tk3['taskId']} and status = 'sent'")
+    _, t = ub.call("POST", "/gs/dispatch/jobs/run", admin, headers=in_qa)
+    _, t2 = ub.call("GET", f"/gs/dispatch/invitations?taskId={tk3['taskId']}", admin, headers=in_qa)
+    check("B8-13 定时任务把过期的邀请转为已过期", any(i["status"] == "expired" for i in (data(t2) or [])), f"{t[:120]} / {t2[:160]}")
+    inv = [i for i in my_invitations(token_c) if i.get("storeName") == tk3["storeName"]][0]
+    _, t = vcall("POST", f"/gs/m/invitations/{inv['invitationId']}/accept", token_c)
+    check("B8-14 已过期的邀请不能接受", ub.body_code(t) != 200, t[:120])
+
+    # 并发：确认承接人与标记准入同时发生，结束后任务必须进入待执行，不能卡在待准入
+    import threading
+    _, _, vd = verified_visitor(admin)
+    ub.call("POST", "/gs/dispatch/invite", admin, {"taskId": tk3["taskId"], "visitorIds": [vd]}, headers=in_qa)
+    _, t = ub.call("GET", f"/gs/dispatch/invitations?taskId={tk3['taskId']}", admin, headers=in_qa)
+    inv_d = [i for i in (data(t) or []) if str(i["visitorId"]) == str(vd)][0]
+    dev_sql(f"update gs_invitation set status = 'accepted', respond_time = now() where invitation_id = {inv_d['invitationId']}")
+    res = {}
+    ths = [threading.Thread(target=lambda: res.__setitem__("s", ub.call("POST", f"/gs/dispatch/invitations/{inv_d['invitationId']}/select", admin, headers=in_qa))),
+           threading.Thread(target=lambda: res.__setitem__("a", ub.call("POST", "/gs/dispatch/admissions", admin, {"roundId": rid, "visitorId": vd}, headers=in_qa)))]
+    for th in ths:
+        th.start()
+    for th in ths:
+        th.join()
+    _, t = ub.call("GET", f"/gs/task/{tk3['taskId']}", admin, headers=in_qa)
+    check("B8-23 确认承接人与标记准入并发后任务进入待执行", (data(t) or {}).get("status") == "ready",
+          f"{(data(t) or {}).get('status')} / {res['s'][1][:80]} / {res['a'][1][:80]}")
+
+    # 提醒：把待执行任务的计时起点调到 73 小时前，触发两次只提醒一次
+    dev_sql(f"update gs_task set ready_time = now() - interval '73 hours' where task_id = {tk1['taskId']}")
+    ub.call("POST", "/gs/dispatch/jobs/run", admin, headers=in_qa)
+    ub.call("POST", "/gs/dispatch/jobs/run", admin, headers=in_qa)
+    _, t = ub.call("GET", f"/gs/mail/list?pageNum=1&pageSize=100&bizType=reminder", admin, headers=in_qa)
+    reminded = [r for r in rows(t) if str(r.get("bizId")) == str(tk1["taskId"])]
+    check("B8-15 待执行超过 72 小时发提醒，同一计时周期只发一次", len(reminded) == 1, f"{len(reminded)} {t[:160]}")
+    ub.call("POST", f"/gs/task/{tk1['taskId']}/withdraw", admin, {"reason": "重新派店"}, headers=in_qa)
+    _, t = ub.call("GET", f"/gs/task/{tk1['taskId']}", admin, headers=in_qa)
+    check("B8-16 撤回后任务回到待分配、承接人清空", (data(t) or {}).get("status") == "unassigned"
+          and not (data(t) or {}).get("visitorId"), t[:160])
+
+    # 取消任务撤销有效邀请
+    ub.call("POST", "/gs/dispatch/invite", admin, {"taskId": tk1["taskId"], "visitorIds": [vc]}, headers=in_qa)
+    ub.call("POST", f"/gs/task/{tk1['taskId']}/cancel", admin, {"reason": "门店装修"}, headers=in_qa)
+    _, t = ub.call("GET", f"/gs/dispatch/invitations?taskId={tk1['taskId']}", admin, headers=in_qa)
+    check("B8-17 取消任务后其有效邀请被撤销", all(i["status"] not in ("sent", "accepted") for i in (data(t) or [])), t[:200])
+
+    # 跨租户：同一访问员在另一租户也收到邀请，两边都能看到，且能在所属租户处理
+    rid2, tasks2 = make_round(in_other, False)
+    ub.call("POST", "/gs/dispatch/invite", admin, {"taskId": tasks2[0]["taskId"], "visitorIds": [vc]}, headers=in_other)
+    mine = my_invitations(token_c)
+    tenants = {i.get("tenantName") for i in mine}
+    other_inv = [i for i in mine if i.get("storeName") == tasks2[0]["storeName"]]
+    check("B8-18 访问员能同时看到两个品牌的邀请", len(tenants) >= 2 and other_inv, str(tenants))
+    _, t = vcall("POST", f"/gs/m/invitations/{other_inv[0]['invitationId']}/accept", token_c)
+    _, t2 = ub.call("GET", f"/gs/dispatch/invitations?taskId={tasks2[0]['taskId']}", admin, headers=in_other)
+    check("B8-19 在所属租户里接受成功", ub.body_code(t) == 200 and any(i["status"] == "accepted" for i in (data(t2) or [])), f"{t[:100]} / {t2[:120]}")
+    # 在 qaiso 租户里查访问员 C 的全部邀请：只应有 qaiso 的，不应混入 qaiso2 那条
+    qa_invs = []
+    for tk in tasks:
+        _, t = ub.call("GET", f"/gs/dispatch/invitations?taskId={tk['taskId']}", admin, headers=in_qa)
+        qa_invs += data(t) or []
+    other_id = str(other_inv[0]["invitationId"])
+    _, t = ub.call("POST", f"/gs/dispatch/invitations/{other_id}/revoke", admin, headers=in_qa)
+    _, t2 = ub.call("GET", f"/gs/dispatch/invitations?taskId={tasks2[0]['taskId']}", admin, headers=in_other)
+    check("B8-20 其他租户看不到、也不能按编号撤销这条邀请",
+          other_id not in {str(i["invitationId"]) for i in qa_invs} and ub.body_code(t) != 200
+          and any(str(i["invitationId"]) == other_id and i["status"] == "accepted" for i in (data(t2) or [])),
+          f"{t[:100]} / {t2[:120]}")
+
+    # 收尾中不能发新邀请
+    ub.call("PUT", f"/gs/round/{rid2}/closing", admin, headers=in_other)
+    _, t = ub.call("POST", "/gs/dispatch/invite", admin, {"taskId": tasks2[1]["taskId"], "visitorIds": [va]}, headers=in_other)
+    res = data(t) or []
+    check("B8-21 收尾中的轮次不能发新邀请", ub.body_code(t) != 200 or not any(r.get("success") for r in res), t[:160])
+
+    status, t = vcall("GET", f"/gs/dispatch/candidates?taskId={tk2['taskId']}&pageNum=1&pageSize=10", token_a)
+    check("B8-22 访问员不能调派店接口", denied(status, t), f"HTTP {status} {t[:100]}")
+
+
+BATCHES = {"b1": b1, "b2": b2, "b3": b3, "b4": b4, "b5": b5, "b6": b6, "b7": b7, "b8": b8}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in list(BATCHES) + ["all"]:

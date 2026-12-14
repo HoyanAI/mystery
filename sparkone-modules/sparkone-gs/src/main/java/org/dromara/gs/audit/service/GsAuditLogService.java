@@ -28,6 +28,8 @@ public class GsAuditLogService {
     public static final String BIZ_TASK = "task";
     public static final String BIZ_PRICE = "price";
     public static final String BIZ_CONFIG = "config";
+    public static final String BIZ_INVITATION = "invitation";
+    public static final String BIZ_ADMISSION = "admission";
 
     private final GsAuditLogMapper auditLogMapper;
 
