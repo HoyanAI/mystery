@@ -58,7 +58,7 @@ import java.util.stream.Collectors;
 public class GsCustomerServiceImpl implements IGsCustomerService {
 
     /** 客户角色的菜单：客户门户目录与按钮 */
-    private static final Long[] CUSTOMER_ROLE_MENU_IDS = {26000L, 26001L};
+    private static final Long[] CUSTOMER_ROLE_MENU_IDS = {26000L, 26001L, 26020L, 26021L, 26022L, 26040L, 26041L};
 
     private final ISysUserService userService;
     private final ISysRoleService roleService;

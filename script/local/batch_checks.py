@@ -1865,7 +1865,229 @@ def b11():
           and ub.body_code(t2) == 200, f"{str(d)[:120]} / {t2[:80]}")
 
 
-BATCHES = {"b1": b1, "b2": b2, "b3": b3, "b4": b4, "b5": b5, "b6": b6, "b7": b7, "b8": b8, "b9": b9, "b10": b10, "b11": b11}
+# ---------------------------------------------------------------- B12
+
+STEPS_ONE = [{"key": "ck", "name": "CK 评分", "passTo": "release", "returnTo": ["visitor"]}]
+
+
+def upload_as(path, token, fields, filename, content, ctype, headers):
+    """后台用户 multipart 上传（可指定文件类型），返回 (状态码, 响应文本)"""
+    boundary = uuid.uuid4().hex
+    parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in fields.items()]
+    parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+                 f'Content-Type: {ctype}\r\n\r\n'.encode() + content + b"\r\n")
+    parts.append(f"--{boundary}--\r\n".encode())
+    h = {"Content-Type": f"multipart/form-data; boundary={boundary}", "clientid": ub.CLIENT_ID, "Authorization": "Bearer " + token}
+    h.update(headers)
+    req = urllib.request.Request(ub.BASE + path, data=b"".join(parts), method="POST", headers=h)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, r.read().decode(errors="replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode(errors="replace")
+
+
+def download(path, token, headers):
+    h = {"clientid": ub.CLIENT_ID, "Authorization": "Bearer " + token, "Content-Type": "application/json"}
+    h.update(headers)
+    req = urllib.request.Request(ub.BASE + path, data=b"{}", method="POST", headers=h)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+
+
+def xlsx_rows(content):
+    """读取 xlsx 第一个工作表的行数"""
+    with zipfile.ZipFile(io.BytesIO(content)) as z:
+        name = sorted(n for n in z.namelist() if n.startswith("xl/worksheets/sheet"))[0]
+        return z.read(name).decode().count("<row ")
+
+
+def report_schema():
+    """review_schema 的变体：q_words 对客户隐藏，加一道录音附件题"""
+    sc = review_schema()
+    sc[0]["children"][1]["gs"]["hiddenFromClient"] = True
+    sc[1]["children"].append({"type": "gsAttachment", "field": "q_audio", "title": "现场录音",
+                              "gs": {"kind": "audio", "score": 0, "weight": 1, "required": False, "scoreSource": "ck",
+                                     "attachmentFormats": ["mp3"]}})
+    return sc
+
+
+def b12():
+    """报告与客户端：已放行报告、客户门店范围、隐藏题、附件与录音权限、汇总指标、导出、上传报告。"""
+    admin = ub.admin_token()
+    qa_tid = ub.find_qa_tenant(admin)["tenantId"]
+    in_qa = {"X-Tenant-Dynamic": qa_tid}
+    tag = str(random.randint(100000, 999999))
+    ub.call("PUT", "/gs/config", admin, {**CONFIG_BASE, "auditSteps": STEPS_ONE, "qcSampleRate": 0, "passLine": 60}, headers=in_qa)
+    ub.call("POST", "/gs/project", admin, {"projectName": f"QA报告{tag}"}, headers=in_qa)
+    _, t = ub.call("GET", f"/gs/project/list?pageNum=1&pageSize=50&projectName=QA报告{tag}", admin, headers=in_qa)
+    pid = rows(t)[0]["projectId"]
+    _, t = ub.call("POST", "/gs/questionnaire", admin, {"projectId": pid, "questionnaireName": f"QA报告问卷{tag}",
+                                                       "scoreMode": "pass_rate", "schema": report_schema()}, headers=in_qa)
+    qid = data(t)
+    ub.call("POST", f"/gs/questionnaire/{qid}/trial", admin,
+            {"answers": {"q_greet": "o1", "q_words": ["a"], "q_rate": 3, "q_photo": 8, "q_ck": {"judged": 5}}}, headers=in_qa)
+    _, t = ub.call("POST", f"/gs/questionnaire/{qid}/publish", admin, headers=in_qa)
+    vid = (data(t) or {}).get("versionId")
+    if not vid:
+        sys.exit(f"报告问卷发布失败：{t[:300]}")
+    specs = [("0", "华东", "杭州一区"), ("1", "华东", "杭州一区"), ("2", "华北", "北京一区"), ("3", "华北", "北京一区")]
+    for i, region, sub in specs:
+        ub.call("POST", "/gs/store", admin, {"storeCode": f"P{tag}{i}", "storeName": f"报告门店{i}", "city": "杭州" if region == "华东" else "北京",
+                                             "region": region, "subRegion": sub}, headers=in_qa)
+    _, t = ub.call("POST", "/gs/round", admin, {"projectId": pid, "roundName": f"QA报告轮{tag}", "versionId": vid,
+                                               "startDate": "2026-12-15", "endDate": "2027-01-15", "admissionRequired": False}, headers=in_qa)
+    rid = data(t)
+    upload(f"/gs/round/{rid}/stores/import", admin, "l.xlsx",
+           make_xlsx([["门店编码", "基准价"]] + [[f"P{tag}{i}", "100"] for i, _, _ in specs]), {"mode": "replace"}, in_qa)
+    ub.call("POST", f"/gs/round/{rid}/publish", admin, headers=in_qa)
+    _, t = ub.call("GET", f"/gs/task/list?pageNum=1&pageSize=50&roundId={rid}", admin, headers=in_qa)
+    t0, t1, t2, t3 = sorted(rows(t), key=lambda x: x["storeCode"])
+    ub.call("POST", f"/gs/task/{t3['taskId']}/cancel", admin, {"reason": "门店关闭"}, headers=in_qa)
+    ub.call("POST", "/gs/review/dev/ai-mode", admin, {"mode": "ok"}, headers=in_qa)
+
+    def release(task, rate):
+        _, token, vid_ = verified_visitor(admin)
+        ub.call("POST", "/gs/dispatch/invite", admin, {"taskId": task["taskId"], "visitorIds": [vid_]}, headers=in_qa)
+        _, t = vcall("GET", "/gs/m/invitations", token)
+        inv = [i for i in (data(t) or []) if str(i.get("taskId")) == str(task["taskId"]) and i["status"] == "sent"][0]
+        vcall("POST", f"/gs/m/invitations/{inv['invitationId']}/accept", token)
+        ub.call("POST", f"/gs/dispatch/invitations/{inv['invitationId']}/select", admin, headers=in_qa)
+        vcall("PUT", f"/gs/m/tasks/{task['taskId']}/answers", token,
+              {"items": [{"questionKey": k, "value": v, "clientTime": int(time.time() * 1000)}
+                         for k, v in {"q_greet": "o1", "q_words": ["a"], "q_rate": rate}.items()]})
+        upload_attachment(token, task["taskId"], "q_photo", "door.png", PNG_HEAD + os.urandom(300))
+        upload_attachment(token, task["taskId"], "q_audio", "voice.mp3", b"ID3" + os.urandom(500), ctype="audio/mpeg")
+        _, t = vcall("POST", f"/gs/m/tasks/{task['taskId']}/submit", token)
+        if ub.body_code(t) != 200:
+            sys.exit(f"提交失败：{t[:200]}")
+        for _ in range(40):
+            _, t = ub.call("GET", f"/gs/review/tasks/{task['taskId']}", admin, headers=in_qa)
+            q = next((x for x in (data(t) or {}).get("questions", []) if x.get("questionKey") == "q_photo"), {})
+            if (q.get("ai") or {}).get("status") == "ok":
+                break
+            time.sleep(0.5)
+        ub.call("PUT", f"/gs/review/tasks/{task['taskId']}/judgements", admin,
+                {"step": "ck", "items": [{"questionKey": "q_ck", "judged": 6}]}, headers=in_qa)
+        _, t = ub.call("POST", f"/gs/review/tasks/{task['taskId']}/pass", admin, {"step": "ck"}, headers=in_qa)
+        if ub.body_code(t) != 200:
+            sys.exit(f"放行失败：{t[:200]}")
+        _, t = ub.call("GET", f"/gs/review/tasks/{task['taskId']}/reports", admin, headers=in_qa)
+        return float((data(t) or [{}])[0].get("total"))
+
+    total0 = release(t0, 5)
+    total2 = release(t2, 1)
+
+    _, t = ub.call("GET", f"/gs/report/tasks?roundId={rid}&pageNum=1&pageSize=50", admin, headers=in_qa)
+    listed = {r["storeCode"]: r for r in rows(t)}
+    check("B12-1 员工看到轮次的全部已放行任务", set(listed) == {t0["storeCode"], t2["storeCode"]}, str(list(listed))[:120])
+    _, t = ub.call("GET", f"/gs/report/tasks/{t0['taskId']}", admin, headers=in_qa)
+    rep = data(t) or {}
+    keys = {q.get("questionKey"): q for m in rep.get("modules", []) for q in m.get("questions", [])}
+    check("B12-2 单店报告总分与审核报告版本一致，员工能看到对客户隐藏的题", float(rep.get("total") or -1) == total0
+          and keys.get("q_words", {}).get("hiddenFromClient") is True and rep.get("versions"), f"{rep.get('total')} vs {total0}")
+    greet = keys.get("q_greet", {})
+    check("B12-3 答案显示为选项文字", greet.get("answerText") == "是", str(greet)[:120])
+
+    cust_name = f"qarep{tag}"
+    ub.call("POST", "/gs/customer", admin, {"userName": cust_name, "nickName": "QA报告客户", "password": QA_PASSWORD,
+                                           "phonenumber": "136" + tag + "00", "email": f"qa-rep{tag}@example.com",
+                                           "accountKind": "sub", "audioAllowed": "0", "attachmentAllowed": "1", "appealAllowed": "1"}, headers=in_qa)
+    _, t = ub.call("GET", f"/gs/customer/list?pageNum=1&pageSize=50&userName={cust_name}", admin, headers=in_qa)
+    cust_id = [r for r in rows(t) if r.get("userName") == cust_name][0]["userId"]
+    _, t = ub.call("GET", f"/gs/store/list?pageNum=1&pageSize=50&storeCode=P{tag}0", admin, headers=in_qa)
+    s0 = [r for r in rows(t) if r["storeCode"] == f"P{tag}0"][0]
+    ub.call("PUT", "/gs/customer/stores", admin, {"userIds": [cust_id], "storeIds": [s0["storeId"]], "mode": "replace"}, headers=in_qa)
+    customer = ub.login(cust_name, QA_PASSWORD, tenant_code=ub.QA_TENANT_CODE)
+    ch = {"X-Tenant-Code": ub.QA_TENANT_CODE}
+
+    _, t = ub.call("GET", f"/gs/report/tasks?roundId={rid}&pageNum=1&pageSize=50", customer, headers=ch)
+    _, t2r = ub.call("GET", f"/gs/report/tasks/{t2['taskId']}", customer, headers=ch)
+    check("B12-4 客户只看到授权门店的已放行报告，未授权门店的详情被拒", [r["storeCode"] for r in rows(t)] == [t0["storeCode"]]
+          and ub.body_code(t2r) != 200 and "报告不存在" in t2r, f"{t[:120]} / {t2r[:80]}")
+    _, t = ub.call("GET", f"/gs/report/tasks/{t0['taskId']}", customer, headers=ch)
+    crep = data(t) or {}
+    ckeys = {q.get("questionKey"): q for m in crep.get("modules", []) for q in m.get("questions", [])}
+    check("B12-5 对客户隐藏的题客户看不到，总分不变", "q_words" not in ckeys and "q_greet" in ckeys and float(crep.get("total") or -1) == total0,
+          str(list(ckeys))[:160])
+    photo = (ckeys.get("q_photo", {}).get("attachments") or [{}])[0]
+    audio = (ckeys.get("q_audio", {}).get("attachments") or [{}])[0]
+    _, tp = ub.call("GET", f"/gs/report/attachments/{photo.get('attachmentId')}/url", customer, headers=ch)
+    _, ta = ub.call("GET", f"/gs/report/attachments/{audio.get('attachmentId')}/url", customer, headers=ch)
+    check("B12-6 有附件权限能取图片地址，没有录音权限取不到录音地址", ub.body_code(tp) == 200 and (data(tp) or {}).get("url")
+          and ub.body_code(ta) != 200 and "录音" in ta and "url" not in str(data(ta) or ""), f"{tp[:100]} / {ta[:100]}")
+    _, t = ub.call("GET", f"/gs/report/attachments/{photo.get('attachmentId')}/url", admin, headers=in_qa)
+    _, ta2 = ub.call("GET", f"/gs/report/attachments/{audio.get('attachmentId')}/url", admin, headers=in_qa)
+    check("B12-6b 员工不受附件与录音开关限制", ub.body_code(t) == 200 and ub.body_code(ta2) == 200, f"{t[:80]} / {ta2[:80]}")
+    _, t = ub.call("GET", f"/gs/customer/{cust_id}", admin, headers=in_qa)
+    prof = data(t) or {}
+    ub.call("PUT", "/gs/customer", admin, {**{k: prof.get(k) for k in ("userId", "nickName", "phonenumber", "email", "accountKind", "attachmentAllowed", "appealAllowed")},
+                                          "audioAllowed": "1"}, headers=in_qa)
+    _, ta3 = ub.call("GET", f"/gs/report/attachments/{audio.get('attachmentId')}/url", customer, headers=ch)
+    check("B12-6c 打开录音开关后客户能取到录音地址", ub.body_code(ta3) == 200 and (data(ta3) or {}).get("url"), ta3[:100])
+    _, t = ub.call("GET", f"/gs/customer/{cust_id}", admin, headers=in_qa)
+    prof = data(t) or {}
+    ub.call("PUT", "/gs/customer", admin, {**{k: prof.get(k) for k in ("userId", "nickName", "phonenumber", "email", "accountKind", "audioAllowed", "appealAllowed")},
+                                          "attachmentAllowed": "0"}, headers=in_qa)
+    _, tp = ub.call("GET", f"/gs/report/attachments/{photo.get('attachmentId')}/url", customer, headers=ch)
+    check("B12-7 关掉附件开关后图片地址也取不到", ub.body_code(tp) != 200 and "附件" in tp, tp[:120])
+
+    _, t = ub.call("GET", f"/gs/report/summary?roundId={rid}&dimension=national", admin, headers=in_qa)
+    nat = ((data(t) or {}).get("rows") or [{}])[0]
+    exp_avg = round((total0 + total2) / 2, 2)
+    exp_pass = sum(1 for x in (total0, total2) if x >= 60)
+    check("B12-8 全国汇总：未取消任务 3、放行 2、完成率 66.67、平均分与合格数与手算一致",
+          nat.get("taskCount") == 3 and nat.get("releasedCount") == 2 and float(nat.get("completionRate") or 0) == 66.67
+          and float(nat.get("avgTotal") or -1) == exp_avg and nat.get("passCount") == exp_pass
+          and float((data(t) or {}).get("passLine") or 0) == 60, f"{nat} 期望均分 {exp_avg} 合格 {exp_pass}")
+    _, t = ub.call("GET", f"/gs/report/summary?roundId={rid}&dimension=region", admin, headers=in_qa)
+    reg = {r.get("label"): r for r in (data(t) or {}).get("rows", [])}
+    check("B12-9 大区汇总：华东 2 店放行 1，华北 1 店（另 1 店已取消）放行 1",
+          reg.get("华东", {}).get("taskCount") == 2 and reg.get("华东", {}).get("releasedCount") == 1
+          and reg.get("华北", {}).get("taskCount") == 1 and float(reg.get("华北", {}).get("avgTotal") or -1) == total2, str(reg)[:240])
+    _, t = ub.call("GET", f"/gs/report/summary?roundId={rid}&dimension=national", customer, headers=ch)
+    cnat = ((data(t) or {}).get("rows") or [{}])[0]
+    check("B12-10 客户的汇总只统计授权门店", cnat.get("taskCount") == 1 and cnat.get("releasedCount") == 1, str(cnat)[:160])
+
+    st, xl = download(f"/gs/report/export-tasks?roundId={rid}", admin, in_qa)
+    st2, xl2 = download(f"/gs/report/export?roundId={rid}&dimension=region", admin, in_qa)
+    ok = st == 200 and xl[:2] == b"PK" and st2 == 200 and xl2[:2] == b"PK"
+    n1 = xlsx_rows(xl) if ok else -1
+    n2 = xlsx_rows(xl2) if ok else -1
+    check("B12-11 导出明细与汇总，行数与页面一致（含表头一行）", ok and n1 == len(listed) + 1 and n2 == len(reg) + 1, f"{st} {n1} / {st2} {n2}")
+
+    pdf = b"%PDF-1.4\n" + os.urandom(200)
+    _, t = upload_as("/gs/report/files", admin, {"taskId": t1["taskId"], "title": "定制报告"}, "r.pdf", pdf, "application/pdf", in_qa)
+    fid_unrel = data(t) if not isinstance(data(t), dict) else (data(t) or {}).get("fileId")
+    _, t = ub.call("POST", f"/gs/report/files/{fid_unrel}/publish", admin, headers=in_qa)
+    check("B12-12 任务未放行时可以上传草稿，但不能发布", bool(fid_unrel) and ub.body_code(t) != 200 and "放行" in t, t[:120])
+    _, t = upload_as("/gs/report/files", admin, {"taskId": t0["taskId"], "title": "定制报告"}, "v1.pdf", pdf, "application/pdf", in_qa)
+    fid = data(t) if not isinstance(data(t), dict) else (data(t) or {}).get("fileId")
+    upload_as("/gs/report/files", admin, {"taskId": t0["taskId"], "title": "定制报告", "fileId": fid}, "v2.pdf", pdf, "application/pdf", in_qa)
+    _, t = ub.call("POST", f"/gs/report/files/{fid}/publish", admin, headers=in_qa)
+    _, tc = ub.call("GET", f"/gs/report/tasks/{t0['taskId']}", customer, headers=ch)
+    files = (data(tc) or {}).get("files") or []
+    check("B12-13 传第 2 版后发布，客户看到最新版本", ub.body_code(t) == 200 and files and files[0].get("versionNo") == 2, f"{t[:80]} / {files}")
+    _, tu_old = ub.call("GET", f"/gs/report/files/{fid}/url?versionNo=1", customer, headers=ch)
+    check("B12-13b 客户只能取上传报告的当前版本", ub.body_code(tu_old) != 200, tu_old[:100])
+    ub.call("POST", f"/gs/report/files/{fid}/withdraw", admin, headers=in_qa)
+    _, tc = ub.call("GET", f"/gs/report/tasks/{t0['taskId']}", customer, headers=ch)
+    _, tu = ub.call("GET", f"/gs/report/files/{fid}/url", customer, headers=ch)
+    check("B12-14 撤下后客户看不到，也取不到文件地址", not (data(tc) or {}).get("files") and ub.body_code(tu) != 200, f"{tc[:80]} / {tu[:80]}")
+    _, t = upload_as("/gs/report/files", customer, {"taskId": t0["taskId"], "title": "客户上传"}, "c.pdf", pdf, "application/pdf", ch)
+    check("B12-15 客户不能上传报告", ub.body_code(t) != 200, t[:100])
+    _, t = upload_as("/gs/report/files", admin, {"taskId": t0["taskId"], "title": "伪装"}, "x.pdf", b"MZ" + os.urandom(100), "application/pdf", in_qa)
+    check("B12-16 文件头与扩展名不符的报告被拒", ub.body_code(t) != 200, t[:100])
+
+    _, vtoken, _ = verified_visitor(admin)
+    status, t = vcall("GET", f"/gs/report/tasks?roundId={rid}&pageNum=1&pageSize=10", vtoken)
+    check("B12-17 访问员不能调报告接口", denied(status, t), f"HTTP {status} {t[:80]}")
+
+
+BATCHES = {"b1": b1, "b2": b2, "b3": b3, "b4": b4, "b5": b5, "b6": b6, "b7": b7, "b8": b8, "b9": b9, "b10": b10, "b11": b11, "b12": b12}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in list(BATCHES) + ["all"]:

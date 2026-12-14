@@ -1,0 +1,131 @@
+<template>
+  <div class="app-container p-2">
+    <PageHeader title="门店报告" subtitle="已放行的单店报告：得分、模块分、答案与附件" />
+    <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_REPORT" type="warning" show-icon :closable="false" class="mb-2" />
+    <template v-else>
+      <SurfaceCard tier="lowest" class="filter-card">
+        <el-form ref="queryFormRef" :model="queryParams" :inline="true">
+          <el-form-item label="轮次" prop="roundId">
+            <el-select v-model="queryParams.roundId" placeholder="请选择轮次" filterable style="width: 260px" @change="handleQuery">
+              <el-option v-for="r in rounds" :key="r.roundId" :label="roundLabel(r)" :value="r.roundId" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="大区" prop="region"><el-input v-model="queryParams.region" clearable style="width: 120px" @keyup.enter="handleQuery" /></el-form-item>
+          <el-form-item label="小区" prop="subRegion"><el-input v-model="queryParams.subRegion" clearable style="width: 120px" @keyup.enter="handleQuery" /></el-form-item>
+          <el-form-item label="城市" prop="city"><el-input v-model="queryParams.city" clearable style="width: 120px" @keyup.enter="handleQuery" /></el-form-item>
+          <el-form-item label="门店编码" prop="storeCode"><el-input v-model="queryParams.storeCode" clearable style="width: 150px" @keyup.enter="handleQuery" /></el-form-item>
+          <el-form-item>
+            <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
+            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+            <el-button v-hasPermi="['gs:report:export']" plain icon="Download" :disabled="!queryParams.roundId" @click="handleExport">导出明细</el-button>
+          </el-form-item>
+        </el-form>
+      </SurfaceCard>
+
+      <SurfaceCard tier="lowest" no-pad class="table-card">
+        <el-table v-loading="loading" border :data="list" @row-click="openDetail">
+          <el-table-column label="门店编码" align="center" prop="storeCode" width="130" />
+          <el-table-column label="门店名称" prop="storeName" show-overflow-tooltip />
+          <el-table-column label="大区" align="center" prop="region" width="100" />
+          <el-table-column label="小区" align="center" prop="subRegion" width="100" />
+          <el-table-column label="城市" align="center" prop="city" width="100" />
+          <el-table-column label="总分" align="right" width="90">
+            <template #default="scope">{{ scoreText(scope.row.total) }}</template>
+          </el-table-column>
+          <el-table-column label="合格" align="center" width="90">
+            <template #default="scope"><el-tag :type="passMeta(scope.row.passed).type">{{ passMeta(scope.row.passed).label }}</el-tag></template>
+          </el-table-column>
+          <el-table-column label="上传报告" align="center" width="90">
+            <template #default="scope">{{ scope.row.publishedFileCount ?? 0 }}</template>
+          </el-table-column>
+          <el-table-column label="放行时间" align="center" width="170">
+            <template #default="scope">{{ proxy?.parseTime(scope.row.releasedTime) }}</template>
+          </el-table-column>
+          <el-table-column label="操作" width="90" align="center" fixed="right">
+            <template #default="scope">
+              <el-button v-hasPermi="['gs:report:query']" link type="primary" @click.stop="openDetail(scope.row)">查看</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <div class="table-pagination">
+          <pagination v-show="total > 0" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" :total="total" @pagination="getList" />
+        </div>
+      </SurfaceCard>
+    </template>
+
+    <el-drawer v-model="drawer.visible" :title="drawer.title" size="90%" append-to-body destroy-on-close>
+      <ReportDetail v-if="drawer.taskId" :task-id="drawer.taskId" @loaded="onLoaded" />
+    </el-drawer>
+  </div>
+</template>
+
+<script setup name="GsReport" lang="ts">
+import PageHeader from '@/components/common/PageHeader.vue';
+import SurfaceCard from '@/components/common/SurfaceCard.vue';
+import ReportDetail from './components/ReportDetail.vue';
+import { REPORT_EXPORT_TASKS, listReportRounds, listReportTasks } from '@/api/gs/report';
+import type { ReportDetail as ReportDetailData, ReportRound, ReportTaskQuery, ReportTaskRow } from '@/api/gs/report/types';
+import { BRAND_TENANT_TIP_REPORT, isDefaultTenant } from '../common/tenant';
+import { passMeta, roundLabel, scoreText } from './report';
+
+const { proxy } = getCurrentInstance() as ComponentInternalInstance;
+const defaultTenant = computed(() => isDefaultTenant());
+
+const list = ref<ReportTaskRow[]>([]);
+const loading = ref(false);
+const total = ref(0);
+const rounds = ref<ReportRound[]>([]);
+const queryFormRef = ref<ElFormInstance>();
+const queryParams = ref<ReportTaskQuery>({ pageNum: 1, pageSize: 10, roundId: undefined, region: '', subRegion: '', city: '', storeCode: '' });
+const drawer = reactive<{ visible: boolean; taskId?: number | string; title: string }>({ visible: false, title: '门店报告' });
+
+const getList = async () => {
+  if (defaultTenant.value || !queryParams.value.roundId) {
+    list.value = [];
+    total.value = 0;
+    return;
+  }
+  loading.value = true;
+  try {
+    const res = await listReportTasks(queryParams.value);
+    list.value = res.rows;
+    total.value = res.total;
+  } finally {
+    loading.value = false;
+  }
+};
+
+const handleQuery = () => {
+  queryParams.value.pageNum = 1;
+  getList();
+};
+const resetQuery = () => {
+  const roundId = queryParams.value.roundId;
+  queryFormRef.value?.resetFields();
+  queryParams.value.roundId = roundId;
+  handleQuery();
+};
+
+const handleExport = () => {
+  proxy?.download(REPORT_EXPORT_TASKS, { roundId: queryParams.value.roundId }, `report_tasks_${new Date().getTime()}.xlsx`);
+};
+
+const openDetail = (row: ReportTaskRow) => {
+  drawer.title = `门店报告：${row.storeCode} ${row.storeName}`;
+  drawer.taskId = row.taskId;
+  drawer.visible = true;
+};
+const onLoaded = (d: ReportDetailData) => {
+  drawer.title = `门店报告：${d.storeCode} ${d.storeName}`;
+};
+
+onMounted(async () => {
+  if (defaultTenant.value) return;
+  const res = await listReportRounds();
+  rounds.value = res.data ?? [];
+  if (rounds.value.length) {
+    queryParams.value.roundId = rounds.value[0].roundId;
+    getList();
+  }
+});
+</script>

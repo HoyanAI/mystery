@@ -3,6 +3,7 @@ package org.dromara.gs.config.domain.bo;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotEmpty;
@@ -74,4 +75,10 @@ public class GsConfigBo {
     @Min(value = 1, message = "邀请有效小时数范围 1 到 720")
     @Max(value = 720, message = "邀请有效小时数范围 1 到 720")
     private Integer invitationExpireHours;
+
+    /** 合格线（0 到 100），不传则保持原值（新建时默认 80） */
+    @DecimalMin(value = "0", message = "合格线范围 0 到 100")
+    @DecimalMax(value = "100", message = "合格线范围 0 到 100")
+    @Digits(integer = 3, fraction = 2, message = "合格线最多 2 位小数")
+    private BigDecimal passLine;
 }

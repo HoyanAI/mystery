@@ -51,4 +51,7 @@ public class GsTenantConfig extends TenantEntity {
 
     /** 邀请有效小时数 */
     private Integer invitationExpireHours;
+
+    /** 合格线（0 到 100） */
+    private BigDecimal passLine;
 }

@@ -68,6 +68,9 @@
           <el-form-item label="申诉窗口">
             <el-input-number v-model="config.appealWindowDays" :min="0" :max="365" /><span class="unit">天</span>
           </el-form-item>
+          <el-form-item label="合格线（分）">
+            <el-input-number v-model="config.passLine" :min="0" :max="100" :precision="2" :controls="true" /><span class="unit">分（0–100；留空表示不修改；新租户默认 80 分）</span>
+          </el-form-item>
           <el-form-item>
             <el-button v-hasPermi="['gs:config:edit']" type="primary" :loading="saving" @click="handleSave">保 存</el-button>
             <el-button @click="load">重 置</el-button>

@@ -17,4 +17,6 @@ export interface TenantConfig {
   priceApprovalRatio: number;
   repeatLimitMonths: number;
   appealWindowDays: number;
+  /** 合格线（0–100），空表示默认 80 */
+  passLine?: number | null;
 }

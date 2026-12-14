@@ -60,6 +60,7 @@ public class GsConfigServiceImpl implements IGsConfigService {
         vo.setRepeatLimitMonths(6);
         vo.setAppealWindowDays(7);
         vo.setInvitationExpireHours(48);
+        vo.setPassLine(new BigDecimal("80"));
         return vo;
     }
 
@@ -89,7 +90,8 @@ public class GsConfigServiceImpl implements IGsConfigService {
                 .set(GsTenantConfig::getPriceApprovalRatio, c.getPriceApprovalRatio())
                 .set(GsTenantConfig::getRepeatLimitMonths, c.getRepeatLimitMonths())
                 .set(GsTenantConfig::getAppealWindowDays, c.getAppealWindowDays())
-                .set(c.getInvitationExpireHours() != null, GsTenantConfig::getInvitationExpireHours, c.getInvitationExpireHours()));
+                .set(c.getInvitationExpireHours() != null, GsTenantConfig::getInvitationExpireHours, c.getInvitationExpireHours())
+                .set(c.getPassLine() != null, GsTenantConfig::getPassLine, c.getPassLine()));
         }
         auditLogService.record(GsAuditLogService.BIZ_CONFIG, 0L, "save", before, get(), null);
     }
@@ -105,6 +107,7 @@ public class GsConfigServiceImpl implements IGsConfigService {
         c.setRepeatLimitMonths(bo.getRepeatLimitMonths());
         c.setAppealWindowDays(bo.getAppealWindowDays());
         c.setInvitationExpireHours(bo.getInvitationExpireHours());
+        c.setPassLine(bo.getPassLine());
         return c;
     }
 
@@ -122,6 +125,9 @@ public class GsConfigServiceImpl implements IGsConfigService {
         vo.setAppealWindowDays(c.getAppealWindowDays());
         if (c.getInvitationExpireHours() != null) {
             vo.setInvitationExpireHours(c.getInvitationExpireHours());
+        }
+        if (c.getPassLine() != null) {
+            vo.setPassLine(c.getPassLine());
         }
         return vo;
     }
