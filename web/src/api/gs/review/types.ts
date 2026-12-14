@@ -62,6 +62,16 @@ export interface ReviewAttachment {
   previewUrl: string;
 }
 
+export interface ReviewDictation {
+  dictationId: number | string;
+  status?: 'transcribing' | 'done' | 'failed' | string;
+  transcript?: string | null;
+  organized?: string | null;
+  durationSec?: number | null;
+  createTime?: string;
+  audioUrl?: string | null;
+}
+
 export interface CkLayer {
   judged?: string | number | null;
   value?: unknown;
@@ -89,6 +99,7 @@ export interface ReviewQuestion {
   needsJudge: boolean;
   changedByVisitor: boolean;
   attachments?: ReviewAttachment[] | null;
+  dictations?: ReviewDictation[] | null;
 }
 
 export interface ReviewDetail {

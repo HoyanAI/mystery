@@ -73,6 +73,38 @@
                 </template>
                 <span v-else class="muted">{{ a.fileName }}（加载中）</span>
               </div>
+              <el-collapse v-if="hasDictations(q)" class="dict">
+                <el-collapse-item :name="q.questionKey">
+                  <template #title><span class="muted">口述 {{ q.dictations?.length }} 条</span></template>
+                  <div v-for="d in q.dictations" :key="String(d.dictationId)" class="dict-item">
+                    <div class="muted">
+                      <el-tag size="small" :type="dictationStatus(d.status).type" class="mr-1">{{ dictationStatus(d.status).label }}</el-tag>
+                      {{ d.createTime ? proxy?.parseTime(d.createTime) : '' }} · {{ formatDuration(d.durationSec) }}
+                    </div>
+                    <template v-if="dictationDone(d.status)">
+                      <div class="dict-label">转写原文</div>
+                      <div class="dict-text" :class="{ clamp: !dictOpen[String(d.dictationId)] }">{{ d.transcript || '—' }}</div>
+                      <div class="dict-label">整理结果</div>
+                      <div class="dict-text" :class="{ clamp: !dictOpen[String(d.dictationId)] }">{{ d.organized || '—' }}</div>
+                      <el-button
+                        v-if="longText(d)"
+                        link
+                        type="primary"
+                        size="small"
+                        @click="dictOpen[String(d.dictationId)] = !dictOpen[String(d.dictationId)]"
+                      >
+                        {{ dictOpen[String(d.dictationId)] ? '收起' : '展开全文' }}
+                      </el-button>
+                      <div v-if="d.audioUrl">
+                        <audio v-if="dictUrls[String(d.dictationId)]" :src="dictUrls[String(d.dictationId)]" controls autoplay preload="none" @error="onDictError(d)" />
+                        <el-button v-else link type="primary" size="small" :loading="dictLoading[String(d.dictationId)]" @click="playDict(d)">播放录音</el-button>
+                      </div>
+                    </template>
+                    <div v-else-if="d.status === 'transcribing'" class="muted">转写中</div>
+                    <div v-else class="muted">转写失败，访问员已改为手工填写或重试</div>
+                  </div>
+                </el-collapse-item>
+              </el-collapse>
             </div>
 
             <div>
@@ -197,7 +229,7 @@
 
 <script setup lang="ts">
 import { fetchAttachmentBlob, getReviewTask, passReview, releaseReview, returnReview, saveJudgements } from '@/api/gs/review';
-import type { ReviewDetail, ReviewQuestion } from '@/api/gs/review/types';
+import type { ReviewDetail, ReviewDictation, ReviewQuestion } from '@/api/gs/review/types';
 import { ask } from '../../common/confirm';
 import { reasonRule } from '../../visitor/status';
 import { TASK_STATUS, statusMeta } from '../../task/status';
@@ -207,7 +239,11 @@ import {
   changedItems,
   editable,
   firstEditError,
+  dictationDone,
+  dictationStatus,
+  formatDuration,
   groupByModule,
+  hasDictations,
   initEdit,
   isDirty,
   mediaKind,
@@ -238,6 +274,10 @@ const edits = reactive<Record<string, QuestionEdit>>({});
 const valueEditing = reactive<Record<string, boolean>>({});
 const openModules = ref<string[]>([]);
 const urls = reactive<Record<string, string>>({});
+const dictUrls = reactive<Record<string, string>>({});
+const dictLoading = reactive<Record<string, boolean>>({});
+const dictOpen = reactive<Record<string, boolean>>({});
+let dictBlobs: string[] = [];
 let blobUrls: string[] = [];
 let loadSeq = 0;
 
@@ -265,7 +305,58 @@ const judgedError = (q: ReviewQuestion) => validateJudged(edits[q.questionKey]?.
 const imageList = (q: ReviewQuestion) =>
   (q.attachments ?? []).filter((a) => mediaKind(a.contentType) === 'image').map((a) => urls[String(a.attachmentId)]).filter(Boolean);
 
+const longText = (d: ReviewDictation) => (d.transcript?.length ?? 0) > 80 || (d.organized?.length ?? 0) > 80;
+
+const revokeDict = () => {
+  dictBlobs.forEach((u) => URL.revokeObjectURL(u));
+  dictBlobs = [];
+  for (const m of [dictUrls, dictLoading, dictOpen]) Object.keys(m).forEach((k) => delete (m as Record<string, unknown>)[k]);
+};
+
+// 点击播放时才取音频：本地地址带令牌取 blob，绝对地址直接用
+const playDict = async (d: ReviewDictation, url = d.audioUrl) => {
+  if (!url) return;
+  const id = String(d.dictationId);
+  if (!needsAuthFetch(url)) {
+    dictUrls[id] = url;
+    return;
+  }
+  const seq = loadSeq;
+  dictLoading[id] = true;
+  try {
+    const blob = await fetchAttachmentBlob(url);
+    const u = URL.createObjectURL(blob);
+    if (seq !== loadSeq) {
+      URL.revokeObjectURL(u);
+      return;
+    }
+    dictBlobs.push(u);
+    dictUrls[id] = u;
+  } catch {
+    /* 静默 */
+  } finally {
+    if (seq === loadSeq) dictLoading[id] = false;
+  }
+};
+
+// 录音地址加载失败：重新拉详情刷新地址，只重试一次
+let dictRetried = false;
+const onDictError = async (d: ReviewDictation) => {
+  if (dictRetried) return;
+  dictRetried = true;
+  const seq = loadSeq;
+  try {
+    const res = await getReviewTask(props.taskId);
+    if (seq !== loadSeq) return;
+    const fresh = res.data.questions.flatMap((q) => q.dictations ?? []).find((x) => String(x.dictationId) === String(d.dictationId));
+    if (fresh?.audioUrl && !needsAuthFetch(fresh.audioUrl)) dictUrls[String(d.dictationId)] = fresh.audioUrl;
+  } catch {
+    /* 静默 */
+  }
+};
+
 const revokeAll = () => {
+  revokeDict();
   blobUrls.forEach((u) => URL.revokeObjectURL(u));
   blobUrls = [];
   Object.keys(urls).forEach((k) => delete urls[k]);
@@ -326,6 +417,7 @@ const applyDetail = (d: ReviewDetail, reloadAttachments: boolean) => {
 const load = async () => {
   const seq = ++loadSeq;
   retried = false;
+  dictRetried = false;
   loading.value = true;
   detail.value = undefined;
   revokeAll();
@@ -433,6 +525,11 @@ onBeforeUnmount(() => {
 .qrow.skipped { opacity: 0.5; }
 .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .att { margin-top: 6px; }
+.dict { margin-top: 6px; }
+.dict-item { padding: 6px 0; border-bottom: 1px dashed var(--el-border-color-lighter); }
+.dict-label { margin-top: 4px; font-size: 12px; color: var(--el-text-color-secondary); }
+.dict-text { white-space: pre-wrap; word-break: break-all; }
+.dict-text.clamp { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .thumb { width: 96px; height: 72px; border-radius: 4px; }
 .video { max-width: 220px; max-height: 160px; }
 .footer {

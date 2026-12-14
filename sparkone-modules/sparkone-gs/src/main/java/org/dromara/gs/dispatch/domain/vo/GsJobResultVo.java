@@ -27,4 +27,7 @@ public class GsJobResultVo implements Serializable {
 
     /** 重试的 AI 判定项数 */
     private Integer aiRetried;
+
+    /** 重试的口述转写记录数 */
+    private Integer dictationRetried;
 }

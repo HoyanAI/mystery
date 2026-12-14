@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { ReviewQuestion } from '@/api/gs/review/types';
-import { answerText, changedItems, firstEditError, groupByModule, initEdit, mediaKind, needsAuthFetch, nextStepName, stepStates, validateJudged } from '../review';
+import { answerText, changedItems, firstEditError, dictationDone, dictationStatus, formatDuration, groupByModule, hasDictations, initEdit, mediaKind, needsAuthFetch, nextStepName, stepStates, validateJudged } from '../review';
 
 const q = (over: Partial<ReviewQuestion>): ReviewQuestion => ({
   questionKey: 'q1',
@@ -111,5 +111,36 @@ describe('其他', () => {
     expect(needsAuthFetch('/gs/review/attachments/1/content')).toBe(true);
     expect(needsAuthFetch('https://x/y')).toBe(false);
     expect(needsAuthFetch('//x/y')).toBe(false);
+  });
+});
+
+describe('dictation helpers', () => {
+  it('formatDuration', () => {
+    expect(formatDuration(0)).toBe('00:00');
+    expect(formatDuration(65)).toBe('01:05');
+    expect(formatDuration(600)).toBe('10:00');
+    expect(formatDuration(59.6)).toBe('01:00');
+    expect(formatDuration(null)).toBe('—');
+    expect(formatDuration(undefined)).toBe('—');
+    expect(formatDuration(-1)).toBe('—');
+    expect(formatDuration(NaN)).toBe('—');
+  });
+  it('hasDictations', () => {
+    expect(hasDictations({})).toBe(false);
+    expect(hasDictations({ dictations: null })).toBe(false);
+    expect(hasDictations({ dictations: [] })).toBe(false);
+    expect(hasDictations({ dictations: [{ dictationId: 1 }] })).toBe(true);
+  });
+});
+
+describe('dictation status', () => {
+  it('status label and done', () => {
+    expect(dictationStatus('transcribing').label).toBe('转写中');
+    expect(dictationStatus('failed').type).toBe('danger');
+    expect(dictationStatus(undefined).label).toBe('已完成');
+    expect(dictationDone('done')).toBe(true);
+    expect(dictationDone(undefined)).toBe(true);
+    expect(dictationDone('failed')).toBe(false);
+    expect(dictationDone('transcribing')).toBe(false);
   });
 });

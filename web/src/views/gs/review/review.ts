@@ -1,4 +1,4 @@
-import type { JudgementItem, ModuleScore, QuestionOption, ReviewQuestion, StepOption } from '@/api/gs/review/types';
+import type { JudgementItem, ReviewDictation, ModuleScore, QuestionOption, ReviewQuestion, StepOption } from '@/api/gs/review/types';
 
 /** 单题的编辑状态 */
 export interface QuestionEdit {
@@ -142,3 +142,25 @@ export const needsAuthFetch = (url: string): boolean => url.startsWith('/') && !
 
 /** 抽样标记的显示文字 */
 export const qcLabel = (sampled: boolean): string => (sampled ? '抽中，需逐个审核' : '未抽中');
+
+/** 录音时长显示 mm:ss；空值或非法值为“—” */
+export const formatDuration = (sec: number | null | undefined): string => {
+  if (sec === null || sec === undefined || !Number.isFinite(sec) || sec < 0) return '—';
+  const total = Math.round(sec);
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+};
+
+/** 是否有口述记录 */
+export const hasDictations = (q: { dictations?: ReviewDictation[] | null }): boolean => (q.dictations?.length ?? 0) > 0;
+
+const DICT_STATUS: Record<string, { label: string; type: 'info' | 'success' | 'danger' }> = {
+  transcribing: { label: '转写中', type: 'info' },
+  done: { label: '已完成', type: 'success' },
+  failed: { label: '转写失败', type: 'danger' }
+};
+
+/** 口述状态标签；缺失状态按已完成处理（兼容旧数据） */
+export const dictationStatus = (status: string | null | undefined) => DICT_STATUS[status || 'done'] ?? { label: String(status), type: 'info' as const };
+
+/** 口述是否已完成（只有已完成才有文本与录音） */
+export const dictationDone = (status: string | null | undefined): boolean => !status || status === 'done';

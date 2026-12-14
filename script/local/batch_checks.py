@@ -1709,7 +1709,163 @@ def b10():
           f"{[v[:60] for v in res.values()]} / {out[-80:]}")
 
 
-BATCHES = {"b1": b1, "b2": b2, "b3": b3, "b4": b4, "b5": b5, "b6": b6, "b7": b7, "b8": b8, "b9": b9, "b10": b10}
+# ---------------------------------------------------------------- B11
+
+def wav_bytes(n=2000):
+    return b"RIFF" + (n + 36).to_bytes(4, "little") + b"WAVEfmt " + os.urandom(n)
+
+
+def vupload(path, token, fields, filename, content, ctype):
+    """访问员 multipart 上传，返回 (状态码, 响应文本)"""
+    boundary = uuid.uuid4().hex
+    parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in fields.items()]
+    parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+                 f'Content-Type: {ctype}\r\n\r\n'.encode() + content + b"\r\n")
+    parts.append(f"--{boundary}--\r\n".encode())
+    h = {"Content-Type": f"multipart/form-data; boundary={boundary}", "clientid": VISITOR_CLIENT, "Authorization": "Bearer " + token}
+    req = urllib.request.Request(ub.BASE + path, data=b"".join(parts), method="POST", headers=h)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, r.read().decode()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode(errors="replace")
+
+
+def dictation_schema():
+    """review_schema 加两道文本题：q_story 开了转写，q_note 没开"""
+    sc = review_schema()
+    sc[0]["children"].append({"type": "input", "field": "q_story", "title": "描述迎宾过程", "props": {"type": "textarea"},
+                              "gs": {"kind": "textarea", "score": 5, "weight": 1, "required": True, "scoreSource": "ck", "transcribe": True}})
+    sc[0]["children"].append({"type": "input", "field": "q_note", "title": "其他备注",
+                              "gs": {"kind": "text", "score": 0, "weight": 1, "required": False, "scoreSource": "ck"}})
+    return sc
+
+
+def b11():
+    """口述转写：录音上传、模拟转写与整理、资格与格式拦截、越权、提交后不可口述、服务失败时手工填写。"""
+    admin = ub.admin_token()
+    qa_tid = ub.find_qa_tenant(admin)["tenantId"]
+    in_qa = {"X-Tenant-Dynamic": qa_tid}
+    tag = str(random.randint(100000, 999999))
+    ub.call("PUT", "/gs/config", admin, {**CONFIG_BASE, "auditSteps": STEPS_TWO, "qcSampleRate": 20}, headers=in_qa)
+    ub.call("POST", "/gs/project", admin, {"projectName": f"QA口述{tag}"}, headers=in_qa)
+    _, t = ub.call("GET", f"/gs/project/list?pageNum=1&pageSize=50&projectName=QA口述{tag}", admin, headers=in_qa)
+    pid = rows(t)[0]["projectId"]
+    _, t = ub.call("POST", "/gs/questionnaire", admin, {"projectId": pid, "questionnaireName": f"QA口述问卷{tag}",
+                                                       "scoreMode": "pass_rate", "schema": dictation_schema()}, headers=in_qa)
+    qid = data(t)
+    ub.call("POST", f"/gs/questionnaire/{qid}/trial", admin,
+            {"answers": {"q_greet": "o1", "q_words": ["a"], "q_rate": 3, "q_photo": 8, "q_ck": {"judged": 5},
+                         "q_story": {"judged": 4}}}, headers=in_qa)
+    _, t = ub.call("POST", f"/gs/questionnaire/{qid}/publish", admin, headers=in_qa)
+    vid = (data(t) or {}).get("versionId")
+    if not vid:
+        sys.exit(f"口述问卷发布失败：{t[:300]}")
+    codes = [f"K{tag}{i}" for i in range(2)]
+    for c in codes:
+        ub.call("POST", "/gs/store", admin, {"storeCode": c, "storeName": f"口述门店{c}", "city": "成都"}, headers=in_qa)
+    _, t = ub.call("POST", "/gs/round", admin, {"projectId": pid, "roundName": f"QA口述轮{tag}", "versionId": vid,
+                                               "startDate": "2026-12-15", "endDate": "2027-01-15", "admissionRequired": False}, headers=in_qa)
+    rid = data(t)
+    upload(f"/gs/round/{rid}/stores/import", admin, "l.xlsx", make_xlsx([["门店编码", "基准价"]] + [[c, "90"] for c in codes]),
+           {"mode": "replace"}, in_qa)
+    ub.call("POST", f"/gs/round/{rid}/publish", admin, headers=in_qa)
+    _, t = ub.call("GET", f"/gs/task/list?pageNum=1&pageSize=50&roundId={rid}", admin, headers=in_qa)
+    ta, tb = sorted(rows(t), key=lambda x: x["storeCode"])
+
+    def assign(task, vid_, token):
+        ub.call("POST", "/gs/dispatch/invite", admin, {"taskId": task["taskId"], "visitorIds": [vid_]}, headers=in_qa)
+        _, t = vcall("GET", "/gs/m/invitations", token)
+        inv = [i for i in (data(t) or []) if str(i.get("taskId")) == str(task["taskId"]) and i["status"] == "sent"][0]
+        vcall("POST", f"/gs/m/invitations/{inv['invitationId']}/accept", token)
+        ub.call("POST", f"/gs/dispatch/invitations/{inv['invitationId']}/select", admin, headers=in_qa)
+
+    def dictate(token, task, key, name="a.wav", content=None, ctype="audio/wav", dur=12):
+        # 上传按访问员每分钟限 5 次（线上规则）；被限流时等待重试，保证断言看到的是业务规则的结果
+        for _ in range(10):
+            t = vupload("/gs/m/dictations", token, {"taskId": task["taskId"], "questionKey": key, "durationSec": dur},
+                        name, content if content is not None else wav_bytes(), ctype)[1]
+            if "频繁" not in t:
+                return t
+            time.sleep(8)
+        return t
+
+    def wait_done(token, did):
+        for _ in range(40):
+            _, t = vcall("GET", f"/gs/m/dictations/{did}", token)
+            d = data(t) or {}
+            if d.get("status") in ("done", "failed"):
+                return d
+            time.sleep(0.5)
+        return d
+
+    def save(token, task, items):
+        return vcall("PUT", f"/gs/m/tasks/{task['taskId']}/answers", token,
+                     {"items": [{"questionKey": k, "value": v, "clientTime": int(time.time() * 1000)} for k, v in items.items()]})[1]
+
+    _, token_a, va = verified_visitor(admin)
+    _, token_b, vb = verified_visitor(admin)
+    assign(ta, va, token_a)
+    assign(tb, vb, token_b)
+    ub.call("POST", "/gs/review/dev/speech-mode", admin, {"mode": "ok"}, headers=in_qa)
+
+    _, t = vcall("GET", f"/gs/m/tasks/{ta['taskId']}/questionnaire", token_a)
+    story = [q for q in (data(t) or {}).get("questions", []) if q.get("questionKey") == "q_story"]
+    check("B11-1 下发的问卷标出开了转写的题", story and story[0].get("transcribe") is True, str(story)[:160])
+    t = dictate(token_a, ta, "q_story")
+    did = (data(t) or {}).get("dictationId")
+    d = wait_done(token_a, did) if did else {}
+    check("B11-2 上传录音后模拟转写完成，原文与整理结果非空", d.get("status") == "done" and d.get("transcript") and d.get("organized"),
+          f"{t[:120]} / {str(d)[:160]}")
+    _, t = vcall("POST", f"/gs/m/dictations/{did}/organize", token_a, {"transcript": "嗯，店员主动问好，然后那个介绍了新品"})
+    org = (data(t) or {}).get("organized") or ""
+    check("B11-3 改原文后重新整理", ub.body_code(t) == 200 and "店员主动问好" in org, t[:160])
+    _, t = vcall("GET", f"/gs/m/dictations?taskId={ta['taskId']}&questionKey=q_story", token_a)
+    check("B11-4 能查看本题的口述记录", len(data(t) or []) >= 1, t[:120])
+
+    bad = [dictate(token_a, ta, k) for k in ("q_note", "q_photo", "q_ck")]
+    # 被拒原因必须是题目资格（隐藏题对访问员等同不存在），不能是鉴权或参数问题
+    check("B11-5 没开转写的题、附件题、对访问员隐藏的题不能口述", all(ub.body_code(x) != 200 and "频繁" not in x and "401" not in x
+          and any(w in x for w in ("转写", "口述", "不存在", "不可作答", "文本")) for x in bad), " / ".join(x[:60] for x in bad))
+    t1 = dictate(token_a, ta, "q_story", name="a.exe", content=b"MZ" + os.urandom(100), ctype="application/octet-stream")
+    t2 = dictate(token_a, ta, "q_story", name="fake.wav", content=b"not audio" * 20)
+    t3 = dictate(token_a, ta, "q_story", dur=601)
+    check("B11-6 格式、文件头、时长不符的录音被拒", all(ub.body_code(x) != 200 for x in (t1, t2, t3))
+          and any(w in t1 for w in ("格式", "扩展名", "类型")) and any(w in t2 for w in ("格式", "内容", "文件头"))
+          and "时长" in t3, f"{t1[:60]} / {t2[:60]} / {t3[:60]}")
+
+    _, t = vcall("GET", f"/gs/m/dictations/{did}", token_b)
+    _, t2 = vcall("GET", f"/gs/m/dictations?taskId={ta['taskId']}&questionKey=q_story", token_b)
+    t3 = dictate(token_b, ta, "q_story")
+    _, t4 = vcall("POST", f"/gs/m/dictations/{did}/organize", token_b, {"transcript": "越权整理"})
+    check("B11-7 其他访问员读不到、不能整理、也不能往别人的任务口述", ub.body_code(t) != 200 and ub.body_code(t4) != 200
+          and (ub.body_code(t2) != 200 or data(t2) == [])
+          and ub.body_code(t3) != 200, f"{t[:60]} / {t2[:60]} / {t3[:60]}")
+
+    save(token_a, ta, {"q_greet": "o1", "q_words": ["a"], "q_rate": 4, "q_story": org})
+    upload_attachment(token_a, ta["taskId"], "q_photo", "door.png", PNG_HEAD + os.urandom(300))
+    _, t = vcall("POST", f"/gs/m/tasks/{ta['taskId']}/submit", token_a)
+    t2 = dictate(token_a, ta, "q_story")
+    _, t3 = vcall("POST", f"/gs/m/dictations/{did}/organize", token_a, {})
+    check("B11-8 整理结果填入答案后可以提交；提交后不能再口述、不能重新整理", ub.body_code(t) == 200 and ub.body_code(t2) != 200
+          and ub.body_code(t3) != 200 and "频繁" not in t2 + t3, f"{t[:80]} / {t2[:80]} / {t3[:80]}")
+    _, t = ub.call("GET", f"/gs/review/tasks/{ta['taskId']}", admin, headers=in_qa)
+    q = next((x for x in (data(t) or {}).get("questions", []) if x.get("questionKey") == "q_story"), {})
+    check("B11-9 审核详情能看到口述记录", len(q.get("dictations") or []) >= 1 and (q.get("visitor") or {}).get("value") == org,
+          str(q)[:200])
+
+    ub.call("POST", "/gs/review/dev/speech-mode", admin, {"mode": "fail"}, headers=in_qa)
+    t = dictate(token_b, tb, "q_story")
+    d = wait_done(token_b, (data(t) or {}).get("dictationId")) if (data(t) or {}).get("dictationId") else {}
+    ub.call("POST", "/gs/review/dev/speech-mode", admin, {"mode": "ok"}, headers=in_qa)
+    save(token_b, tb, {"q_greet": "o2", "q_rate": 3, "q_story": "手工填写的迎宾过程"})
+    upload_attachment(token_b, tb["taskId"], "q_photo", "door.png", PNG_HEAD + os.urandom(300))
+    _, t2 = vcall("POST", f"/gs/m/tasks/{tb['taskId']}/submit", token_b)
+    check("B11-10 服务失败时记录为失败并带提示，访问员仍可手工填写并提交", d.get("status") == "failed" and d.get("error")
+          and ub.body_code(t2) == 200, f"{str(d)[:120]} / {t2[:80]}")
+
+
+BATCHES = {"b1": b1, "b2": b2, "b3": b3, "b4": b4, "b5": b5, "b6": b6, "b7": b7, "b8": b8, "b9": b9, "b10": b10, "b11": b11}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in list(BATCHES) + ["all"]:

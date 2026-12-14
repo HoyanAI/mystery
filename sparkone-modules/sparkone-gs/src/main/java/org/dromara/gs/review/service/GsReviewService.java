@@ -25,6 +25,8 @@ import org.dromara.gs.attachment.store.GsObjectStore;
 import org.dromara.gs.audit.service.GsAuditLogService;
 import org.dromara.gs.common.GsTenantGuard;
 import org.dromara.gs.config.domain.vo.GsAuditStep;
+import org.dromara.gs.dictation.domain.GsDictation;
+import org.dromara.gs.dictation.mapper.GsDictationMapper;
 import org.dromara.gs.mail.service.GsNotifyService;
 import org.dromara.gs.questionnaire.engine.AnswerValueValidator;
 import org.dromara.gs.questionnaire.engine.QuestionnaireJson;
@@ -86,6 +88,7 @@ public class GsReviewService {
     private final GsAnswerItemMapper itemMapper;
     private final GsAnswerSheetMapper sheetMapper;
     private final GsAttachmentMapper attachmentMapper;
+    private final GsDictationMapper dictationMapper;
     private final GsObjectStore store;
     private final GsTaskTransitionService transitionService;
     private final GsAuditLogService auditLogService;
@@ -233,6 +236,7 @@ public class GsReviewService {
             byKey.computeIfAbsent(it.getQuestionKey(), k -> new HashMap<>()).put(it.getLayer(), it);
         }
         Map<String, List<GsReviewDetailVo.AttachmentRow>> attachments = attachmentsOf(c.sheet());
+        Map<String, List<GsReviewDetailVo.DictationRow>> dictations = dictationsOf(c.sheet());
         Map<Long, String> operatorNames = new HashMap<>();
         for (QuestionnaireSchema.Module m : c.version().schema().modules()) {
             GsReviewDetailVo.ModuleRow mr = new GsReviewDetailVo.ModuleRow();
@@ -242,8 +246,10 @@ public class GsReviewService {
             mr.setSkipped(c.composed().score().skippedModules().contains(m.key));
             vo.getModules().add(mr);
             for (QuestionnaireSchema.Question q : m.questions) {
-                vo.getQuestions().add(questionRow(q, byKey.getOrDefault(q.key, Map.of()), c.composed().questions().get(q.key),
-                    attachments.getOrDefault(q.key, List.of()), operatorNames));
+                GsReviewDetailVo.QuestionRow qr = questionRow(q, byKey.getOrDefault(q.key, Map.of()), c.composed().questions().get(q.key),
+                    attachments.getOrDefault(q.key, List.of()), operatorNames);
+                qr.setDictations(new ArrayList<>(dictations.getOrDefault(q.key, List.of())));
+                vo.getQuestions().add(qr);
             }
         }
         return vo;
@@ -338,6 +344,34 @@ public class GsReviewService {
             r.computeIfAbsent(a.getQuestionKey(), k -> new ArrayList<>()).add(row);
         }
         return r;
+    }
+
+    /** 当前承接人那份答卷的口述记录，按题分组，每题按时间倒序 */
+    private Map<String, List<GsReviewDetailVo.DictationRow>> dictationsOf(GsAnswerSheet sheet) {
+        Map<String, List<GsReviewDetailVo.DictationRow>> r = new LinkedHashMap<>();
+        for (GsDictation d : dictationMapper.selectList(new LambdaQueryWrapper<GsDictation>()
+            .eq(GsDictation::getSheetId, sheet.getSheetId())
+            .orderByDesc(GsDictation::getCreateTime).orderByDesc(GsDictation::getDictationId))) {
+            GsReviewDetailVo.DictationRow row = new GsReviewDetailVo.DictationRow();
+            row.setDictationId(d.getDictationId());
+            row.setStatus(d.getStatus());
+            row.setTranscript(d.getTranscript());
+            row.setOrganized(d.getOrganized());
+            row.setDurationSec(d.getDurationSec());
+            row.setCreateTime(d.getCreateTime());
+            row.setAudioUrl(audioUrl(d));
+            r.computeIfAbsent(d.getQuestionKey(), k -> new ArrayList<>()).add(row);
+        }
+        return r;
+    }
+
+    /** S3 为预签名地址（1 小时）；本地模式为员工端内容接口；存储模式与记录不一致时为空 */
+    private String audioUrl(GsDictation d) {
+        if (!"done".equals(d.getStatus()) || !store.mode().equals(d.getStore())) {
+            return null;
+        }
+        String url = store.presignDownload(d.getObjectKey(), PREVIEW_TTL);
+        return url != null ? url : "/gs/review/dictations/" + d.getDictationId() + "/content";
     }
 
     /** S3 为预签名地址（1 小时）；本地模式为员工端内容接口 */

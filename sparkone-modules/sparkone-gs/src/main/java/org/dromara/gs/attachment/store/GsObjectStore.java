@@ -1,5 +1,6 @@
 package org.dromara.gs.attachment.store;
 
+import java.io.InputStream;
 import java.time.Duration;
 import java.util.List;
 
@@ -68,6 +69,12 @@ public interface GsObjectStore {
      * 异常是否表示“分片上传不存在”（已合并或已放弃）。本地存储没有这类异常，恒为 false
      */
     boolean isUploadGone(RuntimeException e);
+
+    /**
+     * 单次上传整个对象（小文件，如口述录音）。调用方保证 size 与流长度一致且已做过大小校验；
+     * 对象已存在时覆盖
+     */
+    void put(String key, InputStream in, long size, String contentType);
 
     /**
      * 删除对象（不存在时不报错）

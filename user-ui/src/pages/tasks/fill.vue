@@ -65,6 +65,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import formCreate from '@form-create/vant'
 import GsAttachment from '@/components/gs/GsAttachment.vue'
+import GsDictation from '@/components/gs/GsDictation.vue'
 import {
   getQuestionnaire,
   getSheet,
@@ -92,6 +93,7 @@ import {
 // 渲染器只在填写页用到：运行时注册到应用，不进首屏主包
 getCurrentInstance()!.appContext.app.use(formCreate)
 formCreate.component('gsAttachment', GsAttachment as any)
+formCreate.component('gsDictation', GsDictation as any)
 
 const DEBOUNCE_MS = 500
 
@@ -166,8 +168,46 @@ function buildRules(moduleKey: string): PageRule[] {
     if (key && answers[key] !== undefined) r.value = answers[key].value
     if (readonly.value) r.props = { ...(r.props || {}), disabled: true }
   }
-  // 被服务端拒绝的题，在题下方显示原因
-  return list.flatMap(r => (r.field && rejected[r.field as string] ? [r, rejectRule(r.field as string)] : [r]))
+  // 口述入口紧跟在题目后；被服务端拒绝的题，在题下方显示原因
+  return list.flatMap(r => {
+    const key = r.field as string
+    const out: PageRule[] = [r]
+    if (key && canDictate(key, r)) out.push(dictationRule(key))
+    if (key && rejected[key]) out.push(rejectRule(key))
+    return out
+  })
+}
+
+/** 口述入口：开放题（text、textarea）且题目开启转写，非只读 */
+function canDictate(key: string, r: PageRule): boolean {
+  const meta = questionMap.value.get(key)
+  if (readonly.value || !meta?.transcribe) return false
+  return (meta.kind === 'text' || meta.kind === 'textarea') && r.type !== 'gsAttachment'
+}
+
+function dictationRule(key: string): PageRule {
+  return {
+    type: 'gsDictation',
+    name: 'dict_' + key,
+    hidden: jump.value.skipped.has(key),
+    props: {
+      taskId,
+      questionKey: key,
+      getValue: () => answers[key]?.value,
+      onFill: (text: string) => fillAnswer(key, text)
+    }
+  }
+}
+
+/** 口述填入：写入题目控件，并与手动输入走同一条保存路径 */
+function fillAnswer(key: string, text: string) {
+  if (readonly.value) return
+  try {
+    fApi.value?.setValue(key, text)
+  } catch {
+    // 控件不在当前页时仍记录答案，翻页回来按 answers 回填
+  }
+  recordAnswer(key, text)
 }
 
 function rejectRule(key: string): PageRule {
@@ -220,11 +260,21 @@ function applyHidden() {
     } catch {
       // 字段尚未就绪时忽略，下一次变化会再算
     }
+    try {
+      const d = api.getRule('dict_' + key)
+      if (d) d.hidden = jump.value.skipped.has(key)
+    } catch {
+      // 没有口述入口或不在当前页
+    }
   }
 }
 
 function onChange(field: string, value: unknown, _rule: unknown, _api: unknown, setFlag: boolean) {
   if (setFlag || readonly.value) return
+  recordAnswer(field, value)
+}
+
+function recordAnswer(field: string, value: unknown) {
   const meta = questionMap.value.get(field)
   if (!meta || meta.attachment) return
   const item: AnswerItem = { questionKey: field, value: value === undefined ? null : value, clientTime: Date.now() }

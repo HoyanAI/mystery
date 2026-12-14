@@ -101,6 +101,21 @@ public class GsReviewDetailVo {
     }
 
     @Data
+    public static class DictationRow {
+        private Long dictationId;
+        /** transcribing、done、failed */
+        private String status;
+        /** 转写原文 */
+        private String transcript;
+        /** 整理后的书面答案 */
+        private String organized;
+        private Integer durationSec;
+        private Date createTime;
+        /** 录音地址：S3 为预签名地址（1 小时），本地模式为员工端内容接口 */
+        private String audioUrl;
+    }
+
+    @Data
     public static class QuestionRow {
         private String questionKey;
         private String moduleKey;
@@ -123,5 +138,7 @@ public class GsReviewDetailVo {
         private Boolean needsJudge;
         private Boolean changedByVisitor;
         private List<AttachmentRow> attachments = new ArrayList<>();
+        /** 口述记录（当前承接人那份答卷），按时间倒序 */
+        private List<DictationRow> dictations = new ArrayList<>();
     }
 }

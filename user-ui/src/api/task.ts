@@ -36,6 +36,8 @@ export interface QuestionMeta {
   options?: { label: string; value: string | number }[]
   maxRating?: number
   attachment?: AttachmentSetting | null
+  /** 开放题可口述转写 */
+  transcribe?: boolean
 }
 
 export interface ModuleMeta {

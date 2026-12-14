@@ -187,6 +187,30 @@ public class GsLocalObjectStore implements GsObjectStore {
     }
 
     @Override
+    public void put(String key, InputStream in, long size, String contentType) {
+        Path target = objectPath(key);
+        Path tmp = target.resolveSibling(target.getFileName() + ".tmp");
+        try {
+            Files.createDirectories(target.getParent());
+            try (OutputStream out = Files.newOutputStream(tmp)) {
+                long total = in.transferTo(out);
+                if (total != size) {
+                    throw new ServiceException("文件上传不完整，请重试");
+                }
+            }
+            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } finally {
+            try {
+                Files.deleteIfExists(tmp);
+            } catch (IOException ignored) {
+                // 临时文件清理失败不影响结果
+            }
+        }
+    }
+
+    @Override
     public void delete(String key) {
         try {
             Files.deleteIfExists(objectPath(key));

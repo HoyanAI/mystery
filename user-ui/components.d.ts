@@ -10,6 +10,7 @@ declare module 'vue' {
     AppCard: typeof import('./src/components/common/AppCard.vue')['default']
     AppShell: typeof import('./src/components/layout/AppShell.vue')['default']
     GsAttachment: typeof import('./src/components/gs/GsAttachment.vue')['default']
+    GsDictation: typeof import('./src/components/gs/GsDictation.vue')['default']
     MobileLayout: typeof import('./src/components/layout/MobileLayout.vue')['default']
     MobileTabBar: typeof import('./src/components/layout/MobileTabBar.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']

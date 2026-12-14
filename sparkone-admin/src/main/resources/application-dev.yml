@@ -285,3 +285,6 @@ gs:
   ai:
     # 开发环境用模拟 AI 判定
     mode: mock
+  speech:
+    # 开发环境用模拟口述转写与整理
+    mode: mock

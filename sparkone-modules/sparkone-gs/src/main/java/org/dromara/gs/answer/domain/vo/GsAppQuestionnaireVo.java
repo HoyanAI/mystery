@@ -40,6 +40,8 @@ public class GsAppQuestionnaireVo {
         private List<OptionRow> options;
         /** 仅评分题有值 */
         private Integer maxRating;
+        /** 是否开启口述转写（B11，仅文本题有意义） */
+        private Boolean transcribe;
         /** 仅附件题有值 */
         private AttachmentRule attachment;
     }

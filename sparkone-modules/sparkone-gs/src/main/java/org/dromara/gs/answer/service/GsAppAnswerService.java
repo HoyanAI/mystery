@@ -226,6 +226,7 @@ public class GsAppAnswerService {
                 if ("rating".equals(q.kind)) {
                     qr.setMaxRating(q.maxRating);
                 }
+                qr.setTranscribe(q.transcribe && ("text".equals(q.kind) || "textarea".equals(q.kind)));
                 if (AnswerValueValidator.isAttachmentKind(q.kind)) {
                     GsAppQuestionnaireVo.AttachmentRule rule = new GsAppQuestionnaireVo.AttachmentRule();
                     rule.setKind(q.kind);

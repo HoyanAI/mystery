@@ -5,6 +5,7 @@ import org.dromara.common.oss.factory.OssFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import java.io.InputStream;
 import java.time.Duration;
 import java.util.List;
 
@@ -68,6 +69,11 @@ public class GsS3ObjectStore implements GsObjectStore {
     @Override
     public boolean isUploadGone(RuntimeException e) {
         return OssClient.isNoSuchUpload(e);
+    }
+
+    @Override
+    public void put(String key, InputStream in, long size, String contentType) {
+        client().upload(in, key, size, contentType);
     }
 
     @Override
