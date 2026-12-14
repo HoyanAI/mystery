@@ -309,6 +309,11 @@ gs:
   mail:
     # 仅开发、测试环境设为 true：mail.enabled 关闭时只写邮件记录；生产保持 false，未配置邮件服务时发信报错
     mock: false
+  storage:
+    # 附件存储：s3 走公共对象存储模块（生产），local 存本机磁盘（仅开发测试）
+    mode: ${GS_STORAGE_MODE:s3}
+    # local 模式的存放目录
+    local-dir: ${GS_STORAGE_LOCAL_DIR:${user.home}/.mystery/oss-local}
   job:
     # 邀请过期与任务提醒定时任务总开关
     enabled: ${GS_JOB_ENABLED:true}

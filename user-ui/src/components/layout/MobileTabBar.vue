@@ -19,18 +19,22 @@
 import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useInvitationStore } from '@/stores/invitation'
+import { useTaskStore } from '@/stores/task'
 
 const route = useRoute()
 const invitationStore = useInvitationStore()
+const taskStore = useTaskStore()
 
 onMounted(() => {
   // 徽标取数失败不影响导航
   invitationStore.refresh().catch(() => {})
+  taskStore.refresh().catch(() => {})
 })
 
 const tabs = computed(() => [
   { to: '/', label: '首页', icon: 'wap-home-o', badge: 0 },
   { to: '/invitations', label: '邀请', icon: 'envelop-o', badge: invitationStore.pendingCount },
+  { to: '/tasks', label: '任务', icon: 'orders-o', badge: taskStore.returnedCount },
   { to: '/profile', label: '我的', icon: 'user-o', badge: 0 }
 ])
 
@@ -48,7 +52,7 @@ function isActive(to: string) {
   right: 0;
   height: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   background: var(--surface-container-lowest);
   box-shadow: 0 -2px 12px rgba(10, 14, 24, 0.05);
   padding-bottom: env(safe-area-inset-bottom);

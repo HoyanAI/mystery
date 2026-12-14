@@ -1222,7 +1222,268 @@ def b8():
     check("B8-22 访问员不能调派店接口", denied(status, t), f"HTTP {status} {t[:100]}")
 
 
-BATCHES = {"b1": b1, "b2": b2, "b3": b3, "b4": b4, "b5": b5, "b6": b6, "b7": b7, "b8": b8}
+# ---------------------------------------------------------------- B9
+
+PNG_HEAD = b"\x89PNG\r\n\x1a\n"
+
+
+def fill_schema():
+    """迎宾（单选必填带跳转、多选必填会被跳过）、陈列（评分必填、图片附件必传、对访问员隐藏的 CK 题）"""
+    return [
+        {"type": "gsModule", "field": "m_welcome", "title": "迎宾", "children": [
+            {"type": "radio", "field": "q_greet", "title": "是否主动问候",
+             "options": [{"label": "是", "value": "o1", "score": 10}, {"label": "否", "value": "o2", "score": 0}],
+             "gs": {"kind": "single", "score": 10, "weight": 1, "required": True, "scoreSource": "visitor",
+                    "jumps": {"o2": "q_rate"}}},
+            {"type": "checkbox", "field": "q_words", "title": "使用了哪些礼貌用语",
+             "options": [{"label": "您好", "value": "a", "score": 6}, {"label": "欢迎", "value": "b", "score": 6}],
+             "gs": {"kind": "multi", "score": 10, "weight": 1, "required": True, "scoreSource": "visitor"}},
+        ]},
+        {"type": "gsModule", "field": "m_display", "title": "陈列", "children": [
+            {"type": "rate", "field": "q_rate", "title": "整体整洁度",
+             "gs": {"kind": "rating", "maxRating": 5, "score": 10, "weight": 2, "required": True, "scoreSource": "visitor"}},
+            {"type": "gsAttachment", "field": "q_photo", "title": "门头照片",
+             "gs": {"kind": "image", "score": 10, "weight": 1, "required": True, "scoreSource": "ck",
+                    "attachmentFormats": ["jpg", "png"]}},
+            {"type": "input", "field": "q_ck", "title": "内部核对项（CK 判定）",
+             "gs": {"kind": "text", "score": 10, "weight": 1, "required": False, "scoreSource": "ck",
+                    "hiddenFromVisitor": True}},
+        ]},
+    ]
+
+
+def put_part(url, token, content):
+    """按分片地址上传原始字节：相对地址（开发环境本地存储）带令牌，返回 (状态码, etag, 响应文本)"""
+    h = {"Content-Type": "application/octet-stream"}
+    if url.startswith("/"):
+        h.update({"Authorization": "Bearer " + token, "clientid": VISITOR_CLIENT})
+        url = ub.BASE + url
+    req = urllib.request.Request(url, data=content, method="PUT", headers=h)
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            text = r.read().decode()
+            etag = r.headers.get("ETag") or ((json.loads(text or "{}").get("data") or {}).get("etag") if text else None)
+            return r.status, etag, text
+    except urllib.error.HTTPError as e:
+        return e.code, None, e.read().decode(errors="replace")
+
+
+def upload_attachment(token, task_id, question_key, name, content, ctype="image/png", stop_after=None):
+    """完整走一遍分片上传；stop_after=N 时只传前 N 片就返回（用于续传）。返回 (attachmentId, complete 响应文本)"""
+    _, t = vcall("POST", "/gs/m/attachments/init", token, {"taskId": task_id, "questionKey": question_key,
+                                                            "fileName": name, "fileSize": len(content), "contentType": ctype})
+    d = data(t) or {}
+    if not d.get("attachmentId"):
+        return None, t
+    aid, size, count = d["attachmentId"], int(d["partSize"]), int(d["partCount"])
+    _, t = vcall("GET", f"/gs/m/attachments/{aid}", token)
+    done = set((data(t) or {}).get("uploadedParts") or [])
+    todo = [n for n in range(1, count + 1) if n not in done]
+    if stop_after is not None:
+        todo = todo[:stop_after]
+    _, t = vcall("POST", f"/gs/m/attachments/{aid}/part-urls", token, {"partNumbers": todo})
+    for item in data(t) or []:
+        n = int(item["partNumber"])
+        put_part(item["url"], token, content[(n - 1) * size: n * size])
+    if stop_after is not None:
+        return aid, ""
+    _, t = vcall("GET", f"/gs/m/attachments/{aid}", token)
+    # 合并用服务端列出的已传分片（含 etag 时用；否则重新上传取得 etag）
+    parts = []
+    _, urls = vcall("POST", f"/gs/m/attachments/{aid}/part-urls", token, {"partNumbers": list(range(1, count + 1))})
+    for item in data(urls) or []:
+        n = int(item["partNumber"])
+        _, etag, _ = put_part(item["url"], token, content[(n - 1) * size: n * size])
+        parts.append({"partNumber": n, "etag": etag})
+    _, t = vcall("POST", f"/gs/m/attachments/{aid}/complete", token, {"parts": parts})
+    return aid, t
+
+
+def b9():
+    """访问员填写：问卷下发与过滤、即时保存、附件分片与续传、提交初检、收尾与补正、越权与撤回。"""
+    admin = ub.admin_token()
+    qa_tid = ub.find_qa_tenant(admin)["tenantId"]
+    in_qa = {"X-Tenant-Dynamic": qa_tid}
+    tag = str(random.randint(100000, 999999))
+
+    ub.call("POST", "/gs/project", admin, {"projectName": f"QA填写{tag}"}, headers=in_qa)
+    _, t = ub.call("GET", f"/gs/project/list?pageNum=1&pageSize=50&projectName=QA填写{tag}", admin, headers=in_qa)
+    project_id = rows(t)[0]["projectId"]
+    _, t = ub.call("POST", "/gs/questionnaire", admin, {"projectId": project_id, "questionnaireName": f"QA填写问卷{tag}",
+                                                       "scoreMode": "pass_rate", "schema": fill_schema()}, headers=in_qa)
+    qid = data(t)
+    ub.call("POST", f"/gs/questionnaire/{qid}/trial", admin, {"answers": {"q_greet": "o1", "q_words": ["a"], "q_rate": 3, "q_photo": 8}}, headers=in_qa)
+    _, t = ub.call("POST", f"/gs/questionnaire/{qid}/publish", admin, headers=in_qa)
+    version_id = (data(t) or {}).get("versionId")
+    if not version_id:
+        sys.exit(f"带附件题的问卷发布失败：{t[:300]}")
+    codes = [f"F{tag}{i}" for i in range(4)]
+    for c in codes:
+        ub.call("POST", "/gs/store", admin, {"storeCode": c, "storeName": f"填写门店{c}", "city": "南京", "address": "填写路 1 号"}, headers=in_qa)
+    _, t = ub.call("POST", "/gs/round", admin, {"projectId": project_id, "roundName": f"QA填写轮{tag}", "versionId": version_id,
+                                               "startDate": "2026-12-15", "endDate": "2027-01-15", "admissionRequired": True}, headers=in_qa)
+    rid = data(t)
+    upload(f"/gs/round/{rid}/stores/import", admin, "l.xlsx", make_xlsx([["门店编码", "基准价"]] + [[c, "100"] for c in codes]),
+           {"mode": "replace"}, in_qa)
+    ub.call("POST", f"/gs/round/{rid}/publish", admin, headers=in_qa)
+    _, t = ub.call("GET", f"/gs/task/list?pageNum=1&pageSize=50&roundId={rid}", admin, headers=in_qa)
+    tasks = sorted(rows(t), key=lambda x: x["storeCode"])
+
+    def assign(task, vid, token, admit=True):
+        ub.call("POST", "/gs/dispatch/invite", admin, {"taskId": task["taskId"], "visitorIds": [vid]}, headers=in_qa)
+        _, t = vcall("GET", "/gs/m/invitations", token)
+        inv = [i for i in (data(t) or []) if str(i.get("taskId")) == str(task["taskId"]) and i["status"] == "sent"][0]
+        vcall("POST", f"/gs/m/invitations/{inv['invitationId']}/accept", token)
+        ub.call("POST", f"/gs/dispatch/invitations/{inv['invitationId']}/select", admin, headers=in_qa)
+        if admit:
+            ub.call("POST", "/gs/dispatch/admissions", admin, {"roundId": rid, "visitorId": vid}, headers=in_qa)
+
+    def task_status(task):
+        _, t = ub.call("GET", f"/gs/task/{task['taskId']}", admin, headers=in_qa)
+        return (data(t) or {}).get("status")
+
+    def save(token, task, items, ts=None):
+        ts = ts or int(time.time() * 1000)
+        return vcall("PUT", f"/gs/m/tasks/{task['taskId']}/answers", token,
+                     {"items": [{"questionKey": k, "value": v, "clientTime": ts} for k, v in items.items()], "currentModule": "m_welcome"})[1]
+
+    def sheet(token, task):
+        _, t = vcall("GET", f"/gs/m/tasks/{task['taskId']}/sheet", token)
+        return data(t) or {}, t
+
+    def submit(token, task):
+        _, t = vcall("POST", f"/gs/m/tasks/{task['taskId']}/submit", token)
+        return t, [m.get("questionKey") for m in ((parse(t).get("data") or {}).get("missing") or [])]
+
+    _, token_a, va = verified_visitor(admin)
+    _, token_b, vb = verified_visitor(admin)
+    ta, tb, tc, td = tasks
+    assign(ta, va, token_a, admit=False)
+    _, t = vcall("GET", f"/gs/m/tasks/{ta['taskId']}/questionnaire", token_a)
+    check("B9-1 待准入时不下发问卷结构", ub.body_code(t) != 200 and "q_greet" not in t, t[:120])
+    ub.call("POST", "/gs/dispatch/admissions", admin, {"roundId": rid, "visitorId": va}, headers=in_qa)
+    _, t = vcall("GET", f"/gs/m/tasks/{ta['taskId']}/questionnaire", token_a)
+    q = data(t) or {}
+    keys = [x.get("questionKey") for x in q.get("questions", [])]
+    leaked = [w for w in ('"score"', "scoreSource", '"weight"', "hiddenFromClient", "q_ck") if w in t]
+    check("B9-2 下发的问卷删掉了隐藏题，不含分值、权重、评分来源", ub.body_code(t) == 200 and "q_photo" in keys
+          and "q_ck" not in keys and not leaked, f"keys={keys} leaked={leaked}")
+    photo = [x for x in q.get("questions", []) if x.get("questionKey") == "q_photo"]
+    check("B9-3 附件题带格式设置（题型白名单与题目设置的交集）", photo and {"jpg", "png"} <= set(photo[0].get("attachment", {}).get("accept") or []) <= {"jpg", "jpeg", "png"},
+          str(photo)[:160])
+    _, t = vcall("GET", "/gs/m/tasks", token_a)
+    mine = [x for x in (data(t) or []) if str(x["taskId"]) == str(ta["taskId"])]
+    check("B9-4 访问员任务列表带门店与状态", mine and mine[0].get("visitorStatus") == "ready" and mine[0].get("address") == "填写路 1 号",
+          str(mine)[:200])
+
+    t = save(token_a, ta, {"q_greet": "o1"})
+    check("B9-5 第一次保存后任务转为执行中", ub.body_code(t) == 200 and task_status(ta) == "doing", t[:120])
+    t = save(token_a, ta, {"q_greet": "zz", "q_rate": 9, "q_ck": "越权写隐藏题", "q_words": ["a"]})
+    res = data(t) or {}
+    rejected = {r.get("questionKey") for r in res.get("rejected") or []}
+    sh, _ = sheet(token_a, ta)
+    check("B9-6 作答逐项校验：不合法与隐藏题被拒并列出，合法项照常保存",
+          ub.body_code(t) == 200 and {"q_greet", "q_rate", "q_ck"} <= rejected and "q_words" in (res.get("saved") or [])
+          and (sh.get("answers", {}).get("q_greet") or {}).get("value") == "o1", f"{t[:200]}")
+    now = int(time.time() * 1000)
+    save(token_a, ta, {"q_rate": 4}, now)
+    t = save(token_a, ta, {"q_rate": 2}, now - 1000)
+    skipped = (data(t) or {}).get("skipped") or []
+    sh, _ = sheet(token_a, ta)
+    check("B9-7 离线补传时旧的修改不覆盖新的，并返回服务端当前值", (sh.get("answers", {}).get("q_rate") or {}).get("value") in (4, "4")
+          and skipped and str(skipped[0].get("serverValue")) == "4", f"{t[:160]}")
+    save(token_a, ta, {"q_words": None})
+
+    t, missing = submit(token_a, ta)
+    check("B9-8 缺必填与必传附件时提交被拒并列出缺项", ub.body_code(t) != 200 and "q_words" in missing and "q_photo" in missing
+          and "q_greet" not in missing, f"{missing} {t[:120]}")
+    save(token_a, ta, {"q_greet": "o2"})
+    t, missing = submit(token_a, ta)
+    check("B9-9 跳转跳过的必填题不算缺项", "q_words" not in missing and "q_photo" in missing, f"{missing}")
+
+    aid, t = upload_attachment(token_a, ta["taskId"], "q_photo", "a.exe", b"MZ" + b"0" * 100, "application/octet-stream")
+    _, t2 = vcall("POST", "/gs/m/attachments/init", token_a, {"taskId": ta["taskId"], "questionKey": "q_photo", "fileName": "big.png",
+                                                               "fileSize": 2 * 1024 ** 3 + 1, "contentType": "image/png"})
+    check("B9-10 格式与大小不符的附件在初始化时被拒", aid is None and ub.body_code(t2) != 200, f"{t[:80]} / {t2[:80]}")
+    aid, t = upload_attachment(token_a, ta["taskId"], "q_photo", "fake.png", b"hello, not a png" * 10)
+    check("B9-11 文件头与扩展名不符时合并被拒", aid and ub.body_code(t) != 200, t[:120])
+
+    big = PNG_HEAD + os.urandom(9 * 1024 * 1024)
+    aid, _ = upload_attachment(token_a, ta["taskId"], "q_photo", "door.png", big, stop_after=1)
+    _, t = vcall("GET", f"/gs/m/attachments/{aid}", token_a)
+    first = (data(t) or {}).get("uploadedParts") or []
+    aid2, t = upload_attachment(token_a, ta["taskId"], "q_photo", "door2.png", big)
+    sh, _ = sheet(token_a, ta)
+    saved = [x for x in (sh.get("attachments", {}).get("q_photo") or []) if x.get("status") == "saved"]
+    check("B9-12 分片上传：传一半能查到已传分片，完整上传后保存", [int(x) for x in first] == [1] and ub.body_code(t) == 200 and saved,
+          f"first={first} {t[:100]} saved={len(saved)}")
+
+    # 访问员 B 对 A 的未完成附件传分片、读 A 的已保存附件内容
+    pend, _ = upload_attachment(token_a, ta["taskId"], "q_photo", "pending.png", PNG_HEAD + b"p" * 300, stop_after=0)
+    st5, _, t5 = put_part(f"/gs/m/attachments/{pend}/parts/1", token_b, PNG_HEAD + b"evil")
+    _, t6 = vcall("GET", f"/gs/m/attachments/{aid2}/content", token_b)
+    vcall("DELETE", f"/gs/m/attachments/{pend}", token_a)
+    check("B9-13b 不能往别人的附件传分片、不能读别人的附件内容", ub.body_code(t5) != 200 and ub.body_code(t6) != 200
+          and not t6.startswith("\x89PNG"), f"{st5} {t5[:60]} / {t6[:60]}")
+    _, t = vcall("GET", f"/gs/m/tasks/{ta['taskId']}/sheet", token_b)
+    t2 = save(token_b, ta, {"q_rate": 1})
+    _, t3 = vcall("GET", f"/gs/m/attachments/{aid2}", token_b)
+    _, t4 = vcall("DELETE", f"/gs/m/attachments/{aid2}", token_b)
+    check("B9-13 访问员不能读写别人的答卷和附件", all(ub.body_code(x) != 200 or not data(x) for x in (t, t2, t3, t4))
+          and all(ub.body_code(x) != 200 for x in (t2, t4)), f"{t[:60]} / {t2[:60]} / {t3[:60]} / {t4[:60]}")
+
+    t, missing = submit(token_a, ta)
+    check("B9-14 必填齐全后提交成功，任务转为评分中", ub.body_code(t) == 200 and task_status(ta) == "scoring", f"{t[:120]} {missing}")
+    t = save(token_a, ta, {"q_rate": 1})
+    _, t2 = vcall("DELETE", f"/gs/m/attachments/{aid2}", token_a)
+    check("B9-15 提交后不能再改作答和附件", ub.body_code(t) != 200 and ub.body_code(t2) != 200, f"{t[:80]} / {t2[:80]}")
+    _, t = vcall("GET", f"/gs/m/tasks/{ta['taskId']}/questionnaire", token_a)
+    check("B9-15b 已提交的任务可以只读查看问卷", ub.body_code(t) == 200 and (data(t) or {}).get("readonly") is True, t[:120])
+
+    # 撤回后：原访问员不能再访问，新承接人另起一份、看不到旧答卷（收尾前做，收尾后不能发邀请）
+    _, token_c, vc = verified_visitor(admin)
+    _, token_d, vd = verified_visitor(admin)
+    assign(tc, vc, token_c)
+    save(token_c, tc, {"q_greet": "o1", "q_words": ["b"]})
+    ub.call("POST", f"/gs/task/{tc['taskId']}/withdraw", admin, {"reason": "换人"}, headers=in_qa)
+    _, t = vcall("GET", f"/gs/m/tasks/{tc['taskId']}/sheet", token_c)
+    t2 = save(token_c, tc, {"q_rate": 1})
+    check("B9-19 撤回后原访问员不能读写该任务", ub.body_code(t) != 200 and ub.body_code(t2) != 200, f"{t[:80]} / {t2[:80]}")
+    assign(tc, vd, token_d)
+    sh, t = sheet(token_d, tc)
+    check("B9-19b 新承接人另起一份答卷，看不到旧作答", ub.body_code(t) == 200 and not sh.get("answers"), t[:160])
+
+    # 收尾中：首次提交被拒，补正重提可以
+    assign(tb, vb, token_b)
+    save(token_b, tb, {"q_greet": "o2", "q_rate": 3})
+    upload_attachment(token_b, tb["taskId"], "q_photo", "b.png", PNG_HEAD + b"x" * 500)
+    ub.call("PUT", f"/gs/round/{rid}/closing", admin, headers=in_qa)
+    t, missing = submit(token_b, tb)
+    check("B9-16 轮次收尾中不接受首次提交（必填已齐，被拒只因收尾）", ub.body_code(t) != 200 and not missing and "收尾" in t, t[:120])
+    # 退回补正由 B10 实现，这里用开发库语句模拟
+    dev_sql(f"update gs_task set status = 'returned' where task_id = {ta['taskId']}")
+    dev_sql(f"update gs_answer_sheet set status = 'returned', return_reason = '照片不清晰' where task_id = {ta['taskId']}")
+    sh, _ = sheet(token_a, ta)
+    t = save(token_a, ta, {"q_rate": 5})
+    t2, _ = submit(token_a, ta)
+    check("B9-17 补正：看到退回原因、已存内容保留、收尾中可以重提", sh.get("returnReason") == "照片不清晰"
+          and (sh.get("answers", {}).get("q_greet") or {}).get("value") == "o2" and ub.body_code(t) == 200 and ub.body_code(t2) == 200
+          and task_status(ta) == "scoring", f"{str(sh)[:120]} / {t[:60]} / {t2[:60]}")
+
+    status, t = vcall("GET", f"/gs/m/tasks/{tb['taskId']}/questionnaire", token_a)
+    check("B9-18 不能拿别人任务的问卷", ub.body_code(t) != 200, t[:100])
+
+    stale, _ = upload_attachment(token_d, tc["taskId"], "q_photo", "stale.png", PNG_HEAD + b"s" * 300, stop_after=0)
+    _, t = ub.call("POST", "/gs/dispatch/jobs/run?uploadHours=0", admin, headers=in_qa)
+    _, t2 = vcall("GET", f"/gs/m/attachments/{stale}", token_d)
+    check("B9-21 定时任务清理长期未完成的上传", (data(t) or {}).get("uploadsCleared", 0) >= 1
+          and (data(t2) or {}).get("status") in (None, "cleared"), f"{t[:120]} / {t2[:120]}")
+
+    status, t = ub.call("GET", f"/gs/m/tasks", admin)
+    check("B9-20 后台用户不能调访问员端接口", denied(status, t), f"HTTP {status} {t[:80]}")
+
+
+BATCHES = {"b1": b1, "b2": b2, "b3": b3, "b4": b4, "b5": b5, "b6": b6, "b7": b7, "b8": b8, "b9": b9}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in list(BATCHES) + ["all"]:

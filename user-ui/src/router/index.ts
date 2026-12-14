@@ -45,6 +45,24 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '邀请详情', hideTabBar: true }
   },
   {
+    path: '/tasks',
+    name: 'Tasks',
+    component: () => import('@/pages/tasks/index.vue'),
+    meta: { title: '我的任务' }
+  },
+  {
+    path: '/tasks/:id',
+    name: 'TaskDetail',
+    component: () => import('@/pages/tasks/detail.vue'),
+    meta: { title: '任务详情', hideTabBar: true }
+  },
+  {
+    path: '/tasks/:id/fill',
+    name: 'TaskFill',
+    component: () => import('@/pages/tasks/fill.vue'),
+    meta: { title: '填写', hideTabBar: true }
+  },
+  {
     path: '/:pathMatch(.*)*',
     redirect: '/'
   }

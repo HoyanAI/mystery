@@ -7,9 +7,11 @@
     "dev": "vite",
     "build": "vue-tsc && vite build",
     "preview": "vite preview",
-    "check:ui": "node scripts/check-ui-tokens.mjs"
+    "check:ui": "node scripts/check-ui-tokens.mjs",
+    "test": "node --experimental-strip-types --test \"src/utils/__tests__/*.test.ts\""
   },
   "dependencies": {
+    "@form-create/vant": "3.3.6",
     "axios": "^1.16.1",
     "crypto-js": "^4.2.0",
     "jsencrypt": "^3.3.2",

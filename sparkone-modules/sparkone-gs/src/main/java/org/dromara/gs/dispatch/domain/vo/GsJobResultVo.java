@@ -21,4 +21,7 @@ public class GsJobResultVo implements Serializable {
 
     /** 发出的提醒数 */
     private Integer reminded;
+
+    /** 清理的超时未完成上传数 */
+    private Integer uploadsCleared;
 }

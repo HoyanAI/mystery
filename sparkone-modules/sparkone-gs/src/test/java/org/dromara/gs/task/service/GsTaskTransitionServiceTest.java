@@ -50,9 +50,11 @@ class GsTaskTransitionServiceTest {
     private final GsInvitationService invitationService = mock(GsInvitationService.class);
     private final GsNotifyService notifyService = mock(GsNotifyService.class);
     private final GsVisitorMapper visitorMapper = mock(GsVisitorMapper.class);
+    private final org.dromara.gs.attachment.service.GsUploadCleanupService uploadCleanup =
+        mock(org.dromara.gs.attachment.service.GsUploadCleanupService.class);
 
     private GsTaskTransitionService service() {
-        return new GsTaskTransitionService(taskMapper, priceAdjustMapper, audit, invitationService, notifyService, visitorMapper);
+        return new GsTaskTransitionService(taskMapper, priceAdjustMapper, audit, invitationService, notifyService, visitorMapper, uploadCleanup);
     }
 
     private static GsTask task(String status) {
@@ -71,6 +73,7 @@ class GsTaskTransitionServiceTest {
         GsTask t = task(GsTaskStatus.READY);
         service().withdraw(t, "原因");
         verify(invitationService).revokeActiveOfTask(eq(1L), eq(7L), anyString());
+        verify(uploadCleanup).clearUploadingOf(1L, 7L);
         verify(visitorMapper).update(isNull(), any(Wrapper.class));
         verify(notifyService).taskWithdrawn(v, t, "原因");
     }

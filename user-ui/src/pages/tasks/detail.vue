@@ -1,0 +1,128 @@
+<template>
+  <div class="detail-page">
+    <van-loading v-if="loading && !item" class="loading" vertical>加载中</van-loading>
+    <van-empty v-else-if="!item" description="任务不存在或已撤回">
+      <van-button round size="small" @click="router.replace('/tasks')">返回我的任务</van-button>
+    </van-empty>
+
+    <template v-else>
+      <div v-if="item.visitorStatus === 'returned'" class="return-box">
+        <div class="return-title">任务被退回，请补正后重新提交</div>
+        <div class="return-text">{{ item.returnReason || '未填写原因' }}</div>
+      </div>
+      <div v-else-if="item.visitorStatus === 'submitted'" class="done-box">已提交，等待评分，答卷不可修改</div>
+
+      <SurfaceCard tier="lowest">
+        <SectionHeader :title="item.storeName" :subtitle="item.tenantName">
+          <template #actions>
+            <van-tag :type="visitorStatusTag(item.visitorStatus)" plain round>
+              {{ visitorStatusText[item.visitorStatus] }}
+            </van-tag>
+          </template>
+        </SectionHeader>
+        <van-cell-group :border="false">
+          <van-cell title="门店编号" :value="item.storeCode || '—'" />
+          <van-cell title="城市" :value="item.city || '—'" />
+          <van-cell title="门店地址" :value="item.address || '—'" is-link @click="copyAddress" />
+          <van-cell title="单价" :value="`¥${item.finalPrice}`" />
+          <van-cell title="轮次" :value="item.roundName" />
+          <van-cell title="执行时间" :value="`${item.startDate} 至 ${item.endDate}`" />
+          <van-cell title="提交次数" :value="String(item.submitCount ?? 0)" />
+        </van-cell-group>
+        <p class="hint">点击门店地址可复制</p>
+      </SurfaceCard>
+
+      <div class="actions">
+        <van-button round block type="primary" @click="goFill">{{ fillButtonText(item.visitorStatus) }}</van-button>
+      </div>
+    </template>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { showToast } from 'vant'
+import { getTask, type TaskVo } from '@/api/task'
+import SurfaceCard from '@/components/common/SurfaceCard.vue'
+import SectionHeader from '@/components/common/SectionHeader.vue'
+import { fillButtonText, visitorStatusTag, visitorStatusText } from '@/utils/task'
+
+const route = useRoute()
+const router = useRouter()
+const taskId = String(route.params.id)
+const item = ref<TaskVo | null>(null)
+const loading = ref(false)
+
+onMounted(async () => {
+  loading.value = true
+  try {
+    const res = await getTask(taskId)
+    item.value = (res.data as TaskVo) || null
+  } catch {
+    item.value = null
+  } finally {
+    loading.value = false
+  }
+})
+
+function goFill() {
+  if (!item.value) return
+  const readonly = item.value.visitorStatus === 'submitted'
+  router.push({ path: `/tasks/${taskId}/fill`, query: readonly ? { readonly: '1' } : {} })
+}
+
+async function copyAddress() {
+  const text = item.value?.address
+  if (!text) return
+  try {
+    await navigator.clipboard.writeText(text)
+    showToast('地址已复制')
+  } catch {
+    // 微信等环境可能不允许剪贴板接口，退回到选中复制
+    const ta = document.createElement('textarea')
+    ta.value = text
+    document.body.appendChild(ta)
+    ta.select()
+    try {
+      document.execCommand('copy')
+      showToast('地址已复制')
+    } catch {
+      showToast('复制失败，请长按地址手动复制')
+    } finally {
+      document.body.removeChild(ta)
+    }
+  }
+}
+</script>
+
+<style scoped>
+.detail-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+.loading { padding: var(--space-8) 0; }
+.return-box {
+  background: var(--color-danger-soft);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  color: var(--color-danger);
+}
+.return-title { font-weight: 700; font-size: var(--fs-body); }
+.return-text { margin-top: var(--space-2); font-size: var(--fs-small); white-space: pre-wrap; word-break: break-all; }
+.done-box {
+  background: var(--color-success-soft);
+  color: var(--color-success);
+  border-radius: var(--radius-lg);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+.hint { margin: var(--space-2) 0 0; font-size: var(--fs-caption); color: var(--text-muted); }
+.actions { padding: var(--space-2) 0; }
+@media (min-width: 768px) {
+  .detail-page { max-width: 720px; margin: 0 auto; padding: var(--space-5); }
+}
+</style>

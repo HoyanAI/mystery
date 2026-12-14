@@ -61,9 +61,13 @@ request.interceptors.response.use(
         authStore.logout()
         router.push('/login')
       } else {
-        showToast(res.msg || '请求失败')
+        if (!(response.config as any).silent) showToast(res.msg || '请求失败')
       }
-      return Promise.reject(new Error(res.msg || '请求失败'))
+      const err: any = new Error(res.msg || '请求失败')
+      // 业务失败时保留返回体，调用方需要读 data（如提交缺项）
+      err.code = res.code
+      err.data = res.data
+      return Promise.reject(err)
     }
     return res
   },
@@ -73,7 +77,7 @@ request.interceptors.response.use(
       authStore.logout()
       router.push('/login')
     }
-    showToast(error.message || '网络异常')
+    if (!(error.config as any)?.silent) showToast(error.message || '网络异常')
     return Promise.reject(error)
   }
 )

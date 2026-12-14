@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import lombok.RequiredArgsConstructor;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.satoken.utils.LoginHelper;
+import org.dromara.gs.attachment.service.GsUploadCleanupService;
 import org.dromara.gs.audit.service.GsAuditLogService;
 import org.dromara.gs.invitation.GsInvitationStatus;
 import org.dromara.gs.invitation.domain.GsInvitation;
@@ -43,6 +44,7 @@ public class GsTaskTransitionService {
     private final GsInvitationService invitationService;
     private final GsNotifyService notifyService;
     private final GsVisitorMapper visitorMapper;
+    private final GsUploadCleanupService uploadCleanupService;
 
     /**
      * 撤回：gated、ready、doing 回到待分配，承接人清空（原访问员的草稿留存）。
@@ -69,12 +71,36 @@ public class GsTaskTransitionService {
             Map.of("status", GsTaskStatus.UNASSIGNED), reason);
         if (task.getVisitorId() != null) {
             invitationService.revokeActiveOfTask(task.getTaskId(), task.getVisitorId(), "任务撤回");
+            // 原访问员没传完的附件放弃分片并标已清除；已保存的留存备查
+            uploadCleanupService.clearUploadingOf(task.getTaskId(), task.getVisitorId());
             // gs_visitor 是平台级表，直接带条件原子加一
             visitorMapper.update(null, new LambdaUpdateWrapper<GsVisitor>()
                 .eq(GsVisitor::getVisitorId, task.getVisitorId())
                 .setSql("withdrawn_count = withdrawn_count + 1"));
             notifyService.taskWithdrawn(visitorMapper.selectById(task.getVisitorId()), task, reason);
         }
+    }
+
+    /**
+     * 访问员侧状态推进（开始填写 ready 到 doing，提交 doing 或 returned 到 scoring）：
+     * 状态机检查，带当前状态的条件更新，写审计。调用方须已锁任务行并在任务所属租户上下文中
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void advance(GsTask task, String target, String action) {
+        GsTaskStateMachine.transit(task.getStatus(), target);
+        int rows = taskMapper.update(null, new LambdaUpdateWrapper<GsTask>()
+            .eq(GsTask::getTaskId, task.getTaskId())
+            .eq(GsTask::getStatus, task.getStatus())
+            .set(GsTask::getStatus, target));
+        if (rows == 0) {
+            throw new ServiceException(STALE);
+        }
+        Map<String, Object> before = new LinkedHashMap<>();
+        before.put("status", task.getStatus());
+        before.put("visitorId", task.getVisitorId());
+        auditLogService.record(GsAuditLogService.BIZ_TASK, task.getTaskId(), action, before,
+            Map.of("status", target), null);
+        task.setStatus(target);
     }
 
     /**

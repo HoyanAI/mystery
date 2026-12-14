@@ -276,6 +276,9 @@ gs:
     sms:
       mock-code: 123456
       ip-limit-per-hour: 1000
+  storage:
+    # 开发环境附件存本机磁盘，不依赖对象存储
+    mode: local
   mail:
     # 开发环境不真实发信，只写邮件记录（状态 mocked）
     mock: true

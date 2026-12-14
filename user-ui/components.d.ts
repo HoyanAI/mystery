@@ -9,6 +9,7 @@ declare module 'vue' {
   export interface GlobalComponents {
     AppCard: typeof import('./src/components/common/AppCard.vue')['default']
     AppShell: typeof import('./src/components/layout/AppShell.vue')['default']
+    GsAttachment: typeof import('./src/components/gs/GsAttachment.vue')['default']
     MobileLayout: typeof import('./src/components/layout/MobileLayout.vue')['default']
     MobileTabBar: typeof import('./src/components/layout/MobileTabBar.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
@@ -29,6 +30,8 @@ declare module 'vue' {
     VanIcon: typeof import('vant/es')['Icon']
     VanLoading: typeof import('vant/es')['Loading']
     VanNoticeBar: typeof import('vant/es')['NoticeBar']
+    VanPopup: typeof import('vant/es')['Popup']
+    VanProgress: typeof import('vant/es')['Progress']
     VanTab: typeof import('vant/es')['Tab']
     VanTabs: typeof import('vant/es')['Tabs']
     VanTag: typeof import('vant/es')['Tag']

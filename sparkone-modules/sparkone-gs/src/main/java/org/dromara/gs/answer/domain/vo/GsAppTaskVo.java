@@ -1,0 +1,31 @@
+package org.dromara.gs.answer.domain.vo;
+
+import lombok.Data;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+/**
+ * 访问员端：任务列表与详情
+ *
+ * @author jin
+ */
+@Data
+public class GsAppTaskVo {
+    private Long taskId;
+    private String tenantName;
+    private String roundName;
+    private String storeName;
+    private String storeCode;
+    private String city;
+    private String address;
+    private BigDecimal finalPrice;
+    private LocalDate startDate;
+    private LocalDate endDate;
+    /** 任务状态原值 */
+    private String status;
+    /** ready、doing、returned、submitted（评分中、待 QC、已放行合并）；详情另可能为 gated、cancelled */
+    private String visitorStatus;
+    private String returnReason;
+    private Integer submitCount;
+}

@@ -8,10 +8,12 @@ import java.util.Set;
 
 /**
  * 单店任务状态机。所有修改 gs_task.status 的地方都必须先经过 {@link #transit}。
- * 已实现的转移（执行、评分、QC、退回在 B9-B10 接入）：
+ * 已实现的转移（QC、退回补正在 B10 接入）：
  * <pre>
  * unassigned -> gated     确认承接人（B8）
  * gated -> ready          开放问卷（B8）
+ * ready -> doing         访问员第一次保存作答或初始化附件（B9）
+ * doing | returned -> scoring  访问员提交（B9）
  * gated | ready | doing -> unassigned  撤回（承接人清空）
  * 放行前任一状态          -> cancelled   取消
  * </pre>
@@ -24,11 +26,11 @@ public final class GsTaskStateMachine {
     private static final Map<String, Set<String>> TRANSITIONS = Map.of(
         GsTaskStatus.UNASSIGNED, Set.of(GsTaskStatus.GATED, GsTaskStatus.CANCELLED),
         GsTaskStatus.GATED, Set.of(GsTaskStatus.READY, GsTaskStatus.UNASSIGNED, GsTaskStatus.CANCELLED),
-        GsTaskStatus.READY, Set.of(GsTaskStatus.UNASSIGNED, GsTaskStatus.CANCELLED),
-        GsTaskStatus.DOING, Set.of(GsTaskStatus.UNASSIGNED, GsTaskStatus.CANCELLED),
+        GsTaskStatus.READY, Set.of(GsTaskStatus.DOING, GsTaskStatus.UNASSIGNED, GsTaskStatus.CANCELLED),
+        GsTaskStatus.DOING, Set.of(GsTaskStatus.SCORING, GsTaskStatus.UNASSIGNED, GsTaskStatus.CANCELLED),
         GsTaskStatus.SCORING, Set.of(GsTaskStatus.CANCELLED),
         GsTaskStatus.QC, Set.of(GsTaskStatus.CANCELLED),
-        GsTaskStatus.RETURNED, Set.of(GsTaskStatus.CANCELLED),
+        GsTaskStatus.RETURNED, Set.of(GsTaskStatus.SCORING, GsTaskStatus.CANCELLED),
         GsTaskStatus.RELEASED, Set.of(),
         GsTaskStatus.CANCELLED, Set.of()
     );
