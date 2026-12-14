@@ -40,4 +40,6 @@ public class GsReportVersion extends TenantEntity {
     /** 计分模式 */
     private String scoreMode;
     private Long createdBy;
+    /** 申诉改分产生的版本对应的申诉编号，放行版本为空 */
+    private Long appealId;
 }

@@ -2087,7 +2087,271 @@ def b12():
     check("B12-17 访问员不能调报告接口", denied(status, t), f"HTTP {status} {t[:80]}")
 
 
-BATCHES = {"b1": b1, "b2": b2, "b3": b3, "b4": b4, "b5": b5, "b6": b6, "b7": b7, "b8": b8, "b9": b9, "b10": b10, "b11": b11, "b12": b12}
+# ---------------------------------------------------------------- 公共：建轮次并把任务走到放行（B13 起使用）
+
+def setup_release_round(admin, in_qa, tag, name, store_specs, price="100", steps=None, extra_config=None):
+    """单步审核配置（CK 一步即放行）下建项目、问卷（report_schema）、门店、轮次并发布，返回 (roundId, 按门店编码排序的任务)"""
+    ub.call("PUT", "/gs/config", admin, {**CONFIG_BASE, "auditSteps": steps or STEPS_ONE, "qcSampleRate": 0, "passLine": 60,
+                                         **(extra_config or {})}, headers=in_qa)
+    ub.call("POST", "/gs/project", admin, {"projectName": f"QA{name}{tag}"}, headers=in_qa)
+    _, t = ub.call("GET", f"/gs/project/list?pageNum=1&pageSize=50&projectName=QA{name}{tag}", admin, headers=in_qa)
+    pid = rows(t)[0]["projectId"]
+    _, t = ub.call("POST", "/gs/questionnaire", admin, {"projectId": pid, "questionnaireName": f"QA{name}问卷{tag}",
+                                                       "scoreMode": "pass_rate", "schema": report_schema()}, headers=in_qa)
+    qid = data(t)
+    ub.call("POST", f"/gs/questionnaire/{qid}/trial", admin,
+            {"answers": {"q_greet": "o1", "q_words": ["a"], "q_rate": 3, "q_photo": 8, "q_ck": {"judged": 5}}}, headers=in_qa)
+    _, t = ub.call("POST", f"/gs/questionnaire/{qid}/publish", admin, headers=in_qa)
+    vid = (data(t) or {}).get("versionId")
+    if not vid:
+        sys.exit(f"问卷发布失败：{t[:300]}")
+    for code, region in store_specs:
+        ub.call("POST", "/gs/store", admin, {"storeCode": code, "storeName": f"{name}门店{code}", "city": "南京", "region": region}, headers=in_qa)
+    _, t = ub.call("POST", "/gs/round", admin, {"projectId": pid, "roundName": f"QA{name}轮{tag}", "versionId": vid,
+                                               "startDate": "2026-12-15", "endDate": "2027-01-15", "admissionRequired": False}, headers=in_qa)
+    rid = data(t)
+    upload(f"/gs/round/{rid}/stores/import", admin, "l.xlsx", make_xlsx([["门店编码", "基准价"]] + [[c, price] for c, _ in store_specs]),
+           {"mode": "replace"}, in_qa)
+    _, t = ub.call("POST", f"/gs/round/{rid}/publish", admin, headers=in_qa)
+    if ub.body_code(t) != 200:
+        sys.exit(f"发布轮次失败：{t[:200]}")
+    _, t = ub.call("GET", f"/gs/task/list?pageNum=1&pageSize=50&roundId={rid}", admin, headers=in_qa)
+    return qid, rid, sorted(rows(t), key=lambda x: x["storeCode"])
+
+
+def release_task(admin, in_qa, task, rate=4, visitor=None):
+    """派给一个新的已认证访问员（或指定访问员），填写、提交、AI 判定、CK 判定后放行；返回 (总分, 访问员编号)"""
+    ub.call("POST", "/gs/review/dev/ai-mode", admin, {"mode": "ok"}, headers=in_qa)
+    if visitor:
+        token, vid_ = visitor
+    else:
+        _, token, vid_ = verified_visitor(admin)
+    ub.call("POST", "/gs/dispatch/invite", admin, {"taskId": task["taskId"], "visitorIds": [vid_]}, headers=in_qa)
+    _, t = vcall("GET", "/gs/m/invitations", token)
+    inv = [i for i in (data(t) or []) if str(i.get("taskId")) == str(task["taskId"]) and i["status"] == "sent"][0]
+    vcall("POST", f"/gs/m/invitations/{inv['invitationId']}/accept", token)
+    ub.call("POST", f"/gs/dispatch/invitations/{inv['invitationId']}/select", admin, headers=in_qa)
+    vcall("PUT", f"/gs/m/tasks/{task['taskId']}/answers", token,
+          {"items": [{"questionKey": k, "value": v, "clientTime": int(time.time() * 1000)}
+                     for k, v in {"q_greet": "o1", "q_words": ["a"], "q_rate": rate}.items()]})
+    upload_attachment(token, task["taskId"], "q_photo", "door.png", PNG_HEAD + os.urandom(300))
+    _, t = vcall("POST", f"/gs/m/tasks/{task['taskId']}/submit", token)
+    if ub.body_code(t) != 200:
+        sys.exit(f"提交失败：{t[:200]}")
+    for _ in range(40):
+        _, t = ub.call("GET", f"/gs/review/tasks/{task['taskId']}", admin, headers=in_qa)
+        q = next((x for x in (data(t) or {}).get("questions", []) if x.get("questionKey") == "q_photo"), {})
+        if (q.get("ai") or {}).get("status") == "ok":
+            break
+        time.sleep(0.5)
+    ub.call("PUT", f"/gs/review/tasks/{task['taskId']}/judgements", admin,
+            {"step": "ck", "items": [{"questionKey": "q_ck", "judged": 6}]}, headers=in_qa)
+    _, t = ub.call("POST", f"/gs/review/tasks/{task['taskId']}/pass", admin, {"step": "ck"}, headers=in_qa)
+    if ub.body_code(t) != 200:
+        sys.exit(f"放行失败：{t[:200]}")
+    _, t = ub.call("GET", f"/gs/review/tasks/{task['taskId']}/reports", admin, headers=in_qa)
+    return float((data(t) or [{}])[0].get("total")), vid_
+
+
+def new_customer(admin, in_qa, tag, store_ids, appeal="1"):
+    name = f"qacu{tag}{random.randint(10, 99)}"
+    ub.call("POST", "/gs/customer", admin, {"userName": name, "nickName": "QA客户", "password": QA_PASSWORD,
+                                           "phonenumber": "137" + str(random.randint(10000000, 99999999)),
+                                           "email": f"{name}@example.com", "accountKind": "sub", "audioAllowed": "0",
+                                           "attachmentAllowed": "1", "appealAllowed": appeal}, headers=in_qa)
+    _, t = ub.call("GET", f"/gs/customer/list?pageNum=1&pageSize=50&userName={name}", admin, headers=in_qa)
+    cid = [r for r in rows(t) if r.get("userName") == name][0]["userId"]
+    ub.call("PUT", "/gs/customer/stores", admin, {"userIds": [cid], "storeIds": store_ids, "mode": "replace"}, headers=in_qa)
+    return ub.login(name, QA_PASSWORD, tenant_code=ub.QA_TENANT_CODE), cid
+
+
+def store_ids_of(admin, in_qa, codes):
+    out = []
+    for c in codes:
+        _, t = ub.call("GET", f"/gs/store/list?pageNum=1&pageSize=50&storeCode={c}", admin, headers=in_qa)
+        out += [r["storeId"] for r in rows(t) if r["storeCode"] == c]
+    return out
+
+
+# ---------------------------------------------------------------- B13
+
+def b13():
+    """申诉：状态机全部路径、同一报告只能一个未关闭申诉、窗口期、权限、改分生成新版本且任务与结算不变。"""
+    admin = ub.admin_token()
+    qa_tid = ub.find_qa_tenant(admin)["tenantId"]
+    in_qa = {"X-Tenant-Dynamic": qa_tid}
+    tag = str(random.randint(100000, 999999))
+    codes = [f"A{tag}{i}" for i in range(5)]
+    qid, rid, tasks = setup_release_round(admin, in_qa, tag, "申诉", [(c, "华东") for c in codes])
+    t0, t1, t2, t3, t4 = tasks
+    total0, v0 = release_task(admin, in_qa, t0, rate=4)
+    stats_before = dev_sql(f"select completed_count from gs_visitor where visitor_id = {v0}").strip()
+    release_task(admin, in_qa, t1, rate=3)
+    release_task(admin, in_qa, t2, rate=3)
+    release_task(admin, in_qa, t4, rate=3)
+    # t3 不放行（停在待分配）
+    cust, cid = new_customer(admin, in_qa, tag, store_ids_of(admin, in_qa, codes[:4]))
+    cust_noappeal, _ = new_customer(admin, in_qa, tag, store_ids_of(admin, in_qa, codes[:1]), appeal="0")
+    ch = {"X-Tenant-Code": ub.QA_TENANT_CODE}
+
+    def submit(token, task, content="第 3 题评分与录音不符"):
+        _, t = ub.call("POST", "/gs/appeal", token, {"taskId": task["taskId"], "content": content}, headers=ch)
+        return t
+
+    def aid_of(t):
+        d = data(t)
+        return d.get("appealId") if isinstance(d, dict) else d
+
+    def staff(op, aid, body=None):
+        _, t = ub.call("POST", f"/gs/appeal/{aid}/{op}", admin, body or {}, headers=in_qa)
+        return t
+
+    def cust_op(op, aid):
+        _, t = ub.call("POST", f"/gs/appeal/{aid}/{op}", cust, {}, headers=ch)
+        return t
+
+    def status_of(aid):
+        _, t = ub.call("GET", f"/gs/appeal/{aid}", admin, headers=in_qa)
+        return (data(t) or {}).get("status"), data(t) or {}
+
+    _, t = ub.call("GET", f"/gs/report/tasks/{t0['taskId']}", cust, headers=ch)
+    ap = (data(t) or {}).get("appeal") or {}
+    check("B13-1 报告详情显示可以申诉与申诉期截止时间", ap.get("canAppeal") is True and ap.get("windowEnd"), str(ap)[:160])
+
+    # 路径一：提交 → 受理 → 核查 → 改分 → 确认结案
+    t = submit(cust, t0)
+    aid = aid_of(t)
+    t_dup = submit(cust, t0)
+    check("B13-2 客户发起申诉；同一份报告同时只能有一个未关闭的申诉", ub.body_code(t) == 200 and aid and ub.body_code(t_dup) != 200,
+          f"{t[:80]} / {t_dup[:80]}")
+    bad_early = staff("adjust", aid, {"note": "x", "items": [{"questionKey": "q_ck", "judged": 9}]})
+    t_c = cust_op("accept", aid)
+    check("B13-3 非法转移被拒：未核查不能改分；客户不能调员工操作", ub.body_code(bad_early) != 200 and ub.body_code(t_c) != 200,
+          f"{bad_early[:80]} / {t_c[:80]}")
+    staff("accept", aid)
+    s1, _ = status_of(aid)
+    staff("check", aid, {"note": "已核对录音，第 3 题确有偏差"})
+    s2, d2 = status_of(aid)
+    check("B13-4 受理后营运核查中，核查完成后待 AM 裁定", s1 == "ops_checking" and s2 == "pending_am" and d2.get("opsNote"), f"{s1} {s2}")
+    _, tcv = ub.call("GET", f"/gs/appeal/{aid}", cust, headers=ch)
+    cv = data(tcv) or {}
+    check("B13-4b 客户看不到内部核查备注、处理人与可调整题目", not cv.get("opsNote") and not cv.get("opsByName")
+          and not cv.get("adjustable") and cv.get("status") == "pending_am", str({k: cv.get(k) for k in ("opsNote", "opsByName", "adjustable")}))
+    items = [{"questionKey": "q_ck", "judged": 10, "comment": "申诉成立"}, {"questionKey": "q_rate", "value": 5}]
+    _, pv = ub.call("POST", f"/gs/appeal/{aid}/preview", admin, {"note": "预览", "items": items}, headers=in_qa)
+    _, tr = ub.call("POST", f"/gs/questionnaire/{qid}/trial", admin,
+                    {"answers": {"q_greet": "o1", "q_words": ["a"], "q_rate": 5, "q_photo": {"judged": 8}, "q_ck": {"judged": 10}}}, headers=in_qa)
+    expect = float((data(tr) or {}).get("total"))
+    _, rp = ub.call("GET", f"/gs/review/tasks/{t0['taskId']}/reports", admin, headers=in_qa)
+    check("B13-5 改分预览给出新总分且不保存", float((data(pv) or {}).get("total") or -1) == expect and len(data(rp) or []) == 1,
+          f"{pv[:120]} 期望 {expect}")
+    t = staff("adjust", aid, {"note": "申诉成立，调整两题", "items": items})
+    s3, d3 = status_of(aid)
+    _, rp = ub.call("GET", f"/gs/review/tasks/{t0['taskId']}/reports", admin, headers=in_qa)
+    vers = sorted(data(rp) or [], key=lambda r: r.get("versionNo"))
+    check("B13-6 改分生成报告版本 2：来源为申诉、总分与引擎一致，版本 1 保留",
+          ub.body_code(t) == 200 and s3 == "adjusted" and d3.get("newVersionNo") == 2 and len(vers) == 2
+          and vers[1].get("source") == "appeal" and float(vers[1].get("total")) == expect and float(vers[0].get("total")) == total0,
+          f"{t[:80]} / {vers}")
+    _, tk = ub.call("GET", f"/gs/task/{t0['taskId']}", admin, headers=in_qa)
+    out = dev_sql(f"select count(*) from gs_settlement_item where task_id = {t0['taskId']} and amount = 100")
+    stats_after = dev_sql(f"select completed_count from gs_visitor where visitor_id = {v0}").strip()
+    check("B13-7 改分后任务仍为已放行，结算条目与访问员完成数不变", (data(tk) or {}).get("status") == "released" and out.strip() == "1"
+          and stats_after == stats_before, f"{out.strip()} 完成数 {stats_before} -> {stats_after}")
+    _, t = ub.call("GET", f"/gs/report/tasks/{t0['taskId']}", cust, headers=ch)
+    check("B13-8 客户的报告默认显示新版本", (data(t) or {}).get("versionNo") == 2 and float((data(t) or {}).get("total") or -1) == expect,
+          f"{(data(t) or {}).get('versionNo')} {(data(t) or {}).get('total')}")
+    t_new = submit(cust, t0)
+    t = cust_op("confirm", aid)
+    s4, _ = status_of(aid)
+    check("B13-9 裁定后客户确认结案；结案前不能再次申诉", ub.body_code(t_new) != 200 and ub.body_code(t) == 200 and s4 == "closed",
+          f"{t_new[:60]} / {s4}")
+    t = submit(cust, t0, "补充申诉")
+    aid_again = aid_of(t)
+    check("B13-10 关闭后在窗口内可以再次申诉", ub.body_code(t) == 200 and aid_again, t[:100])
+    staff("close", aid_again, {"reason": "与上次申诉重复"})
+    s5, d5 = status_of(aid_again)
+    check("B13-11 员工可以直接关闭申诉", s5 == "closed" and d5.get("closeReason") == "与上次申诉重复", f"{s5}")
+
+    # 路径二：驳回
+    t = submit(cust, t1)
+    aid1 = aid_of(t)
+    staff("accept", aid1)
+    staff("check", aid1, {"note": "核查无误"})
+    t = staff("reject", aid1, {"note": "评分符合标准"})
+    s6, _ = status_of(aid1)
+    t2c = cust_op("confirm", aid1)
+    s7, _ = status_of(aid1)
+    _, rp = ub.call("GET", f"/gs/review/tasks/{t1['taskId']}/reports", admin, headers=in_qa)
+    check("B13-12 驳回路径：驳回不生成新版本，客户确认后结案", ub.body_code(t) == 200 and s6 == "rejected" and s7 == "closed"
+          and len(data(rp) or []) == 1, f"{s6} {s7}")
+
+    # 路径三：客户撤回；营运核查中也可以撤回，待裁定时不能撤回
+    t = submit(cust, t2)
+    aid2 = aid_of(t)
+    staff("accept", aid2)
+    t = cust_op("withdraw", aid2)
+    s8, d8 = status_of(aid2)
+    check("B13-13 营运核查中客户可以撤回", ub.body_code(t) == 200 and s8 == "closed" and "撤回" in (d8.get("closeReason") or ""), f"{s8}")
+    t = submit(cust, t2)
+    aid3 = aid_of(t)
+    staff("accept", aid3)
+    staff("check", aid3, {"note": "待裁定"})
+    t = cust_op("withdraw", aid3)
+    check("B13-14 待 AM 裁定时客户不能撤回", ub.body_code(t) != 200, t[:100])
+    staff("close", aid3, {"reason": "清理"})
+
+    # 别的客户：同门店但不是发起人不能撤回；未授权门店的工单看不到
+    cust_other, _ = new_customer(admin, in_qa, tag, store_ids_of(admin, in_qa, codes[2:3]))
+    t = submit(cust, t2, "同门店他人撤回测试")
+    aid_o = aid_of(t)
+    _, tw = ub.call("POST", f"/gs/appeal/{aid_o}/withdraw", cust_other, {}, headers=ch)
+    cust_far, _ = new_customer(admin, in_qa, tag, store_ids_of(admin, in_qa, codes[4:5]))
+    _, tg = ub.call("GET", f"/gs/appeal/{aid_o}", cust_far, headers=ch)
+    check("B13-14b 非发起人不能撤回；未授权门店的客户按编号也看不到工单", ub.body_code(tw) != 200 and "发起人" in tw
+          and ub.body_code(tg) != 200, f"{tw[:80]} / {tg[:80]}")
+    staff("close", aid_o, {"reason": "清理"})
+
+    # 自动结案：裁定后超过天数未确认
+    t = submit(cust, t2, "自动结案测试")
+    aid_auto = aid_of(t)
+    staff("accept", aid_auto)
+    staff("check", aid_auto, {"note": "核查"})
+    staff("reject", aid_auto, {"note": "驳回"})
+    _, tj = ub.call("POST", "/gs/dispatch/jobs/run?appealDays=0", admin, headers=in_qa)
+    sa, da = status_of(aid_auto)
+    check("B13-14c 裁定后超期未确认的工单由定时任务自动结案", sa == "closed" and "自动" in (da.get("closeReason") or ""), f"{sa} {tj[:120]}")
+
+    # 拦截
+    t_a = submit(cust_noappeal, t0)
+    t_b = submit(cust, t3)
+    t_c = submit(cust, t4)
+    t_d = ub.call("POST", "/gs/appeal", admin, {"taskId": t1["taskId"], "content": "员工发起"}, headers=in_qa)[1]
+    check("B13-15 没有申诉权限、任务未放行、门店未授权、员工发起都被拒（原因各自正确）",
+          "权限" in t_a and "报告不存在" in t_b and "报告不存在" in t_c and "客户" in t_d,
+          " / ".join(x[:50] for x in (t_a, t_b, t_c, t_d)))
+    dev_sql(f"update gs_task set released_time = now() - interval '8 days' where task_id = {t1['taskId']}")
+    t = submit(cust, t1)
+    _, tr = ub.call("GET", f"/gs/report/tasks/{t1['taskId']}", cust, headers=ch)
+    check("B13-16 超过申诉期（放行后 7 天）不能提交，报告详情显示原因", ub.body_code(t) != 200
+          and ((data(tr) or {}).get("appeal") or {}).get("canAppeal") is False, f"{t[:80]} / {str((data(tr) or {}).get('appeal'))[:100]}")
+
+    # 并发提交
+    import threading
+    res = []
+    ths = [threading.Thread(target=lambda: res.append(submit(cust, t2, "并发申诉"))) for _ in range(2)]
+    for th in ths:
+        th.start()
+    for th in ths:
+        th.join()
+    check("B13-17 并发提交同一份报告只成功一次", sum(1 for x in res if ub.body_code(x) == 200) == 1, " / ".join(x[:60] for x in res))
+
+    _, vtoken, _ = verified_visitor(admin)
+    status, t = vcall("GET", "/gs/appeal/list?pageNum=1&pageSize=10", vtoken)
+    check("B13-18 访问员不能调申诉接口", denied(status, t), f"HTTP {status} {t[:80]}")
+
+
+BATCHES = {"b1": b1, "b2": b2, "b3": b3, "b4": b4, "b5": b5, "b6": b6, "b7": b7, "b8": b8, "b9": b9, "b10": b10, "b11": b11, "b12": b12, "b13": b13}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in list(BATCHES) + ["all"]:

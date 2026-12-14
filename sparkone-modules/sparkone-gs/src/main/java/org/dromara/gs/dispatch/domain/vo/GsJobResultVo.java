@@ -30,4 +30,7 @@ public class GsJobResultVo implements Serializable {
 
     /** 重试的口述转写记录数 */
     private Integer dictationRetried;
+
+    /** 自动结案的申诉数 */
+    private Integer appealsClosed;
 }

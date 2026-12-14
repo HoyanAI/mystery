@@ -4,20 +4,15 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.core.exception.ServiceException;
-import org.dromara.common.satoken.utils.LoginHelper;
-import org.dromara.gs.answer.domain.GsAnswerItem;
 import org.dromara.gs.answer.domain.GsAnswerSheet;
 import org.dromara.gs.common.GsTenantGuard;
 import org.dromara.gs.config.domain.vo.GsAuditStep;
-import org.dromara.gs.questionnaire.engine.QuestionnaireJson;
 import org.dromara.gs.review.FinalAnswerComposer;
 import org.dromara.gs.review.GsAuditFlow;
-import org.dromara.gs.review.domain.GsReportVersion;
 import org.dromara.gs.review.domain.GsSettlementItem;
 import org.dromara.gs.review.domain.bo.GsStepBo;
 import org.dromara.gs.review.domain.vo.GsBatchReleaseVo;
 import org.dromara.gs.review.domain.vo.GsReviewResultVo;
-import org.dromara.gs.review.mapper.GsReportVersionMapper;
 import org.dromara.gs.review.mapper.GsSettlementItemMapper;
 import org.dromara.gs.round.domain.GsRound;
 import org.dromara.gs.task.GsTaskStatus;
@@ -35,9 +30,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Date;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * 放行。放行在一个事务里完成：锁任务行、确认状态与步骤、再次确认所有题有最终值、按最终值计分、
@@ -56,18 +49,18 @@ public class GsReleaseService {
     private final GsReviewData data;
     private final GsTaskMapper taskMapper;
     private final GsTaskTransitionService transitionService;
-    private final GsReportVersionMapper reportMapper;
+    private final GsReportVersionWriter versionWriter;
     private final GsSettlementItemMapper settlementMapper;
     private final GsVisitorMapper visitorMapper;
     private final TransactionTemplate tx;
 
     public GsReleaseService(GsReviewData data, GsTaskMapper taskMapper, GsTaskTransitionService transitionService,
-                            GsReportVersionMapper reportMapper, GsSettlementItemMapper settlementMapper,
+                            GsReportVersionWriter versionWriter, GsSettlementItemMapper settlementMapper,
                             GsVisitorMapper visitorMapper, PlatformTransactionManager transactionManager) {
         this.data = data;
         this.taskMapper = taskMapper;
         this.transitionService = transitionService;
-        this.reportMapper = reportMapper;
+        this.versionWriter = versionWriter;
         this.settlementMapper = settlementMapper;
         this.visitorMapper = visitorMapper;
         this.tx = new TransactionTemplate(transactionManager);
@@ -144,13 +137,10 @@ public class GsReleaseService {
         if (!GsAuditFlow.isQcStep(steps, task.getCurrentStep())) {
             throw new ServiceException("当前步骤不是 QC 步骤，不能放行");
         }
-        GsAnswerSheet sheet = data.sheetOf(task);
-        if (sheet == null) {
-            throw new ServiceException("任务尚未提交作答");
-        }
-        GsReviewData.VersionInfo version = data.version(task.getVersionId());
-        List<GsAnswerItem> items = data.itemsBySheet(List.of(sheet.getSheetId())).getOrDefault(sheet.getSheetId(), List.of());
-        FinalAnswerComposer.Result c = FinalAnswerComposer.compose(version.schema(), GsReviewData.layers(items), version.scoreMode());
+        GsReportVersionWriter.Source source = versionWriter.load(task);
+        GsAnswerSheet sheet = source.sheet();
+        GsReviewData.VersionInfo version = source.version();
+        FinalAnswerComposer.Result c = versionWriter.compose(source);
         if (!c.complete()) {
             throw new ServiceException(GsReviewService.missingMessage(version.schema(), c.missing()));
         }
@@ -158,20 +148,7 @@ public class GsReleaseService {
         // 先做带状态条件的转移：并发的第二次放行在这里失败，不会走到下面的插入
         transitionService.moveReview(task, GsTaskStatus.RELEASED, null, null, now, batch ? "release_batch" : "release", null);
 
-        GsReportVersion report = new GsReportVersion();
-        report.setTenantId(task.getTenantId());
-        report.setTaskId(task.getTaskId());
-        report.setVersionNo(nextVersionNo(task.getTaskId()));
-        report.setSource(SOURCE_RELEASE);
-        report.setVersionId(version.versionId());
-        report.setAnswers(QuestionnaireJson.write(answersSnapshot(c)));
-        report.setQuestionScores(QuestionnaireJson.write(c.score().questionScores()));
-        report.setModuleScores(QuestionnaireJson.write(c.moduleScores()));
-        report.setSkipped(QuestionnaireJson.write(c.skipped()));
-        report.setTotal(c.total() == null ? null : BigDecimal.valueOf(c.total()));
-        report.setScoreMode(version.scoreMode());
-        report.setCreatedBy(currentUserId());
-        reportMapper.insert(report);
+        versionWriter.insert(task, version, c, SOURCE_RELEASE, null);
 
         GsSettlementItem item = new GsSettlementItem();
         item.setTenantId(task.getTenantId());
@@ -189,34 +166,5 @@ public class GsReleaseService {
             .eq(GsVisitor::getVisitorId, task.getVisitorId())
             .setSql("completed_count = completed_count + 1, last_executed_date = GREATEST(COALESCE(last_executed_date, DATE '"
                 + executed + "'), DATE '" + executed + "')"));
-    }
-
-    private int nextVersionNo(Long taskId) {
-        List<GsReportVersion> last = reportMapper.selectList(new LambdaQueryWrapper<GsReportVersion>()
-            .select(GsReportVersion::getVersionNo).eq(GsReportVersion::getTaskId, taskId)
-            .orderByDesc(GsReportVersion::getVersionNo).last("limit 1"));
-        return last.isEmpty() ? 1 : last.get(0).getVersionNo() + 1;
-    }
-
-    /** 每题最终值与来源层 */
-    static Map<String, Object> answersSnapshot(FinalAnswerComposer.Result c) {
-        Map<String, Object> r = new LinkedHashMap<>();
-        c.questions().forEach((k, f) -> {
-            Map<String, Object> one = new LinkedHashMap<>();
-            one.put("value", f.answer());
-            one.put("judged", f.judged());
-            one.put("layer", f.layer());
-            one.put("skipped", f.skipped());
-            r.put(k, one);
-        });
-        return r;
-    }
-
-    private static Long currentUserId() {
-        try {
-            return LoginHelper.getUserId();
-        } catch (Exception e) {
-            return null;
-        }
     }
 }

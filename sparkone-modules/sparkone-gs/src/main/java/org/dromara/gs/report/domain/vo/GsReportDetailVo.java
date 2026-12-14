@@ -38,6 +38,8 @@ public class GsReportDetailVo {
     private Boolean attachmentAllowed;
     private List<ModuleRow> modules = new ArrayList<>();
     private List<VersionRow> versions = new ArrayList<>();
+    /** 申诉入口信息 */
+    private AppealInfo appeal;
     /** 已发布的上传报告（当前版本） */
     private List<PublishedFileRow> files = new ArrayList<>();
 
@@ -100,5 +102,17 @@ public class GsReportDetailVo {
         private Date publishedTime;
         /** PDF 可内嵌预览，其他格式下载 */
         private Boolean previewable;
+    }
+
+    /** 申诉入口信息：能否发起、不能的原因、未关闭申诉与申诉截止时间 */
+    @Data
+    public static class AppealInfo {
+        private Boolean canAppeal;
+        /** 不能申诉的原因，可以申诉时为空 */
+        private String reason;
+        private Long openAppealId;
+        private String openStatus;
+        /** 申诉截止时间（放行时间加申诉窗口天数） */
+        private Date windowEnd;
     }
 }

@@ -451,7 +451,7 @@ public class GsReviewService {
         return buildDetail(context(task));
     }
 
-    static void checkJudged(QuestionnaireSchema.Question q, BigDecimal judged) {
+    public static void checkJudged(QuestionnaireSchema.Question q, BigDecimal judged) {
         if (!FinalAnswerComposer.judgeSource(q)) {
             throw new ServiceException("「" + q.title + "」不需要判定得分");
         }
@@ -633,7 +633,7 @@ public class GsReviewService {
         return missingMessage(c.version().schema(), c.composed().missing());
     }
 
-    static String missingMessage(QuestionnaireSchema schema, List<String> missing) {
+    public static String missingMessage(QuestionnaireSchema schema, List<String> missing) {
         Map<String, String> titles = new HashMap<>();
         schema.questions().forEach(q -> titles.put(q.key, q.title));
         List<String> names = missing.stream().limit(MAX_LISTED_MISSING).map(k -> "「" + titles.getOrDefault(k, k) + "」").toList();

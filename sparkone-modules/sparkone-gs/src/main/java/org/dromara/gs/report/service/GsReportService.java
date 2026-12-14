@@ -12,6 +12,7 @@ import org.dromara.gs.answer.domain.GsAnswerSheet;
 import org.dromara.gs.attachment.GsAttachmentStatus;
 import org.dromara.gs.attachment.domain.GsAttachment;
 import org.dromara.gs.attachment.mapper.GsAttachmentMapper;
+import org.dromara.gs.appeal.service.GsAppealService;
 import org.dromara.gs.attachment.store.GsObjectStore;
 import org.dromara.gs.common.GsTenantGuard;
 import org.dromara.gs.questionnaire.engine.QuestionnaireSchema;
@@ -82,6 +83,7 @@ public class GsReportService {
     private final GsReportStatMapper statMapper;
     private final GsAttachmentMapper attachmentMapper;
     private final GsObjectStore store;
+    private final GsAppealService appealService;
 
     // ---------------------------------------------------------------- 轮次与任务列表
 
@@ -282,6 +284,7 @@ public class GsReportService {
 
         vo.getModules().addAll(buildModules(schema, answers, questionScores, moduleScores, skipped, attachments, scope));
         vo.getFiles().addAll(publishedFiles(taskId));
+        vo.setAppeal(appealService.reportInfo(task, round, scope));
         return vo;
     }
 

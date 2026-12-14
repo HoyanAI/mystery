@@ -1,6 +1,20 @@
 <template>
   <div v-loading="loading" class="report-detail">
     <template v-if="detail">
+      <el-alert v-if="showAppeal" :type="appealAlertType" :closable="false" show-icon class="appeal-bar">
+        <template #title>
+          <span v-if="detail.appeal.openAppealId">
+            该报告有未关闭的申诉：
+            <el-tag :type="statusMeta(detail.appeal.openStatus).type" size="small">{{ statusMeta(detail.appeal.openStatus).label }}</el-tag>
+            <el-button v-hasPermi="['gs:appeal:query']" link type="primary" @click="goAppeal">查看申诉</el-button>
+          </span>
+          <span v-else-if="detail.appeal.canAppeal">
+            可发起申诉，申诉期截止 {{ proxy?.parseTime(detail.appeal.windowEnd) }}
+            <el-button v-hasPermi="['gs:appeal:submit']" type="primary" size="small" class="ml-2" @click="openAppeal">发起申诉</el-button>
+          </span>
+          <span v-else>不能申诉：{{ detail.appeal.reason || '—' }}</span>
+        </template>
+      </el-alert>
       <el-descriptions :column="4" border size="small">
         <el-descriptions-item label="轮次">{{ detail.roundName }}</el-descriptions-item>
         <el-descriptions-item label="门店">{{ detail.storeCode }} {{ detail.storeName }}</el-descriptions-item>
@@ -104,6 +118,14 @@
       </el-tabs>
     </template>
 
+    <el-dialog v-model="appealDlg.visible" title="发起申诉" width="520px" append-to-body destroy-on-close>
+      <el-input v-model="appealDlg.content" type="textarea" :rows="6" :maxlength="APPEAL_MAX_LEN" show-word-limit placeholder="请说明申诉理由（必填）" />
+      <template #footer>
+        <el-button @click="appealDlg.visible = false">取消</el-button>
+        <el-button type="primary" :loading="appealDlg.loading" @click="submitAppealForm">提交</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="preview.visible" :title="preview.title" width="80%" top="4vh" append-to-body destroy-on-close>
       <iframe v-if="preview.url" :src="preview.url" class="pdf" />
     </el-dialog>
@@ -114,6 +136,8 @@
 import { fetchReportBlob, getReportAttachmentUrl, getReportDetail, getReportFileUrl } from '@/api/gs/report';
 import type { ReportAttachment, ReportDetail, ReportVersion } from '@/api/gs/report/types';
 import { checkPermi } from '@/utils/permission';
+import { submitAppeal } from '@/api/gs/appeal';
+import { APPEAL_MAX_LEN, statusMeta, validateContent } from '../../appeal/appeal';
 import ReportFiles from './ReportFiles.vue';
 import { fileKind, mediaKindOf, moduleBarPercent, needsAuthFetch, passMeta, questionScoreText, scoreText } from '../report';
 
@@ -122,7 +146,9 @@ const emit = defineEmits<{ (e: 'loaded', d: ReportDetail): void }>();
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 
+const router = useRouter();
 const loading = ref(false);
+const appealDlg = reactive({ visible: false, content: '', loading: false });
 const detail = ref<ReportDetail>();
 const versionNo = ref<number>();
 const tab = ref('content');
@@ -156,6 +182,32 @@ const load = async (v?: number) => {
   } finally {
     if (my === seq) loading.value = false;
   }
+};
+
+// 员工没有发起权限：只在有未关闭申诉时显示
+const showAppeal = computed(() => !!detail.value?.appeal && (!!detail.value.appeal.openAppealId || checkPermi(['gs:appeal:submit'])));
+const appealAlertType = computed(() => (detail.value?.appeal?.canAppeal ? 'success' : detail.value?.appeal?.openAppealId ? 'warning' : 'info'));
+
+const openAppeal = () => {
+  appealDlg.content = '';
+  appealDlg.visible = true;
+};
+const submitAppealForm = async () => {
+  const err = validateContent(appealDlg.content);
+  if (err) return proxy?.$modal.msgWarning(err);
+  appealDlg.loading = true;
+  try {
+    await submitAppeal({ taskId: props.taskId, content: appealDlg.content.trim() });
+    proxy?.$modal.msgSuccess('申诉已提交');
+    appealDlg.visible = false;
+    await load(versionNo.value);
+  } finally {
+    appealDlg.loading = false;
+  }
+};
+const goAppeal = () => {
+  const id = detail.value?.appeal?.openAppealId;
+  if (id) router.push({ path: '/gs-portal/appeal', query: { appealId: String(id) } });
 };
 
 const onVersionChange = (v: number) => load(v);
@@ -234,6 +286,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .total { font-size: 20px; }
+.appeal-bar { margin-bottom: 12px; }
 .muted { color: var(--el-text-color-secondary); font-size: 12px; }
 .ml-2 { margin-left: 8px; }
 .modules { margin: 12px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 6px 24px; }

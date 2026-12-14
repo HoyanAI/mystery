@@ -103,6 +103,15 @@ export interface ReportDetail {
   modules: ReportModule[];
   versions: ReportVersion[];
   files: ReportPublishedFile[];
+  appeal?: ReportAppealInfo | null;
+}
+
+export interface ReportAppealInfo {
+  canAppeal: boolean;
+  reason?: string | null;
+  openAppealId?: number | string | null;
+  openStatus?: string | null;
+  windowEnd?: string | null;
 }
 
 export type SummaryDimension = 'national' | 'region' | 'subRegion' | 'store';

@@ -12,6 +12,7 @@ import org.dromara.system.mapper.SysTenantMapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.util.Date;
 
 /**
@@ -27,6 +28,7 @@ public class GsNotifyService {
     public static final String BIZ_INVITATION = "invitation";
     public static final String BIZ_TASK = "task";
     public static final String BIZ_REMINDER = "reminder";
+    public static final String BIZ_APPEAL = "appeal";
 
     private final GsMailService mailService;
     private final SysTenantMapper tenantMapper;
@@ -69,6 +71,22 @@ public class GsNotifyService {
         GsMailTemplates.Info info = info(task, round);
         deliver(visitor, GsMailTemplates.reminderSubject(info), GsMailTemplates.reminderBody(info, kind, amount),
             BIZ_REMINDER, task.getTaskId());
+    }
+
+    /**
+     * 申诉裁定结果通知发起人（驳回或改分）。收件地址由调用方从账号取，为空时只记一条失败记录
+     */
+    public void appealDecided(String email, GsTask task, Long appealId, boolean adjusted, String note,
+                              BigDecimal newTotal, Integer newVersionNo) {
+        GsMailTemplates.Info info = info(task, null);
+        String subject = adjusted ? GsMailTemplates.appealAdjustedSubject(info) : GsMailTemplates.appealRejectedSubject(info);
+        String body = adjusted ? GsMailTemplates.appealAdjustedBody(info, note, newTotal, newVersionNo)
+            : GsMailTemplates.appealRejectedBody(info, note);
+        if (StringUtils.isBlank(email)) {
+            mailService.recordMissingAddress(subject, body, BIZ_APPEAL, appealId, "发起人未填写邮箱");
+            return;
+        }
+        mailService.sendAfterCommit(email, subject, body, BIZ_APPEAL, appealId);
     }
 
     private void deliver(GsVisitor visitor, String subject, String body, String bizType, Long bizId) {

@@ -80,7 +80,7 @@ class GsReleaseServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new GsReleaseService(data, taskMapper, transition, reportMapper, settlementMapper, visitorMapper,
+        service = new GsReleaseService(data, taskMapper, transition, new GsReportVersionWriter(data, reportMapper), settlementMapper, visitorMapper,
             mock(PlatformTransactionManager.class));
         GsRound round = new GsRound();
         round.setRoundId(5L);

@@ -9,7 +9,9 @@ import org.dromara.gs.attachment.service.GsUploadCleanupService;
 import org.dromara.gs.invitation.service.GsInvitationExpireService;
 import org.dromara.gs.invitation.service.GsReminderService;
 import org.dromara.gs.dictation.service.GsDictationService;
+import org.dromara.gs.appeal.service.GsAppealAutoCloseService;
 import org.dromara.gs.job.GsAiRetryJob;
+import org.dromara.gs.job.GsAppealAutoCloseJob;
 import org.dromara.gs.job.GsDictationRetryJob;
 import org.dromara.gs.review.ai.GsAiDispatchService;
 import org.springframework.context.annotation.Profile;
@@ -35,6 +37,7 @@ public class GsDispatchJobController extends BaseController {
     private final GsUploadCleanupService uploadCleanupService;
     private final GsAiDispatchService aiDispatchService;
     private final GsDictationService dictationService;
+    private final GsAppealAutoCloseService appealAutoCloseService;
 
     /**
      * 立即执行一次邀请过期与任务提醒
@@ -43,7 +46,8 @@ public class GsDispatchJobController extends BaseController {
     @PostMapping("/run")
     public R<GsJobResultVo> run(@RequestParam(required = false) Integer uploadHours,
                                 @RequestParam(required = false) Integer aiMinutes,
-                                @RequestParam(required = false) Integer dictationMinutes) {
+                                @RequestParam(required = false) Integer dictationMinutes,
+                                @RequestParam(required = false) Integer appealDays) {
         GsJobResultVo vo = new GsJobResultVo();
         vo.setExpired(expireService.expireDue());
         vo.setReminded(reminderService.remindDue());
@@ -56,6 +60,9 @@ public class GsDispatchJobController extends BaseController {
         // dictationMinutes 仅开发环境用于测试重试：transcribing 超过多少分钟算长时间未处理，默认 10
         vo.setDictationRetried(dictationService.retryStale(dictationMinutes == null
             ? GsDictationRetryJob.STALE_AFTER : java.time.Duration.ofMinutes(Math.max(0, dictationMinutes))));
+        // appealDays 仅开发环境用于测试自动结案：裁定超过多少天仍未确认算超时，默认 7
+        vo.setAppealsClosed(appealAutoCloseService.closeStale(appealDays == null
+            ? GsAppealAutoCloseJob.STALE_DAYS : Math.max(0, appealDays)));
         return R.ok(vo);
     }
 }

@@ -75,6 +75,11 @@ public class GsReviewData {
         return task.getRoundId() == null ? null : roundMapper.selectById(task.getRoundId());
     }
 
+    /** 按编号取轮次，没有返回 null */
+    public GsRound roundOfId(Long roundId) {
+        return roundId == null ? null : roundMapper.selectById(roundId);
+    }
+
     /** 版本的完整结构与计分模式（取版本快照里的 score_mode） */
     public VersionInfo version(Long versionId) {
         GsQuestionnaireVersion v = versionMapper.selectById(versionId);

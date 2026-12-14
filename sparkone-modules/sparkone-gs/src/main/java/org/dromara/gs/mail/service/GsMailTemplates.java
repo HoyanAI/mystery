@@ -56,6 +56,26 @@ public final class GsMailTemplates {
         return "您好，您承接的任务“" + s(i.storeName()) + "”已被撤回，任务回到待分配。\n原因：" + s(reason) + "\n\n" + taskLines(i);
     }
 
+    public static String appealRejectedSubject(Info i) {
+        return "【" + s(i.brand()) + "】申诉处理结果：" + s(i.storeName());
+    }
+
+    public static String appealRejectedBody(Info i, String note) {
+        return "您好，您对“" + s(i.storeName()) + "”报告提出的申诉已处理，结果：驳回，报告分数维持不变。\n说明：" + s(note)
+            + "\n\n请登录系统查看详情，并在确认后结案。";
+    }
+
+    public static String appealAdjustedSubject(Info i) {
+        return "【" + s(i.brand()) + "】申诉处理结果：" + s(i.storeName());
+    }
+
+    public static String appealAdjustedBody(Info i, String note, BigDecimal newTotal, Integer newVersionNo) {
+        return "您好，您对“" + s(i.storeName()) + "”报告提出的申诉已处理，结果：已改分，系统已生成新的报告版本"
+            + (newVersionNo == null ? "" : "（第 " + newVersionNo + " 版）") + "。\n"
+            + (newTotal == null ? "" : "调整后总分：" + newTotal.stripTrailingZeros().toPlainString() + "\n")
+            + "说明：" + s(note) + "\n\n请登录系统查看新报告，并在确认后结案。";
+    }
+
     public static String returnSubject(Info i) {
         return "【" + s(i.brand()) + "】任务需要补正：" + s(i.storeName());
     }
