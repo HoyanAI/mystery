@@ -6,6 +6,7 @@ import org.dromara.common.core.utils.ObjectUtils;
 import org.dromara.common.web.handler.GlobalExceptionHandler;
 import org.dromara.common.web.interceptor.PlusWebInvokeTimeInterceptor;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.format.FormatterRegistry;
 import org.springframework.web.cors.CorsConfiguration;
@@ -51,11 +52,16 @@ public class ResourcesConfig implements WebMvcConfigurer {
      * 跨域配置
      */
     @Bean
-    public CorsFilter corsFilter() {
+    public CorsFilter corsFilter(@Value("${security.cors.allowed-origins:*}") String allowedOrigins) {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowCredentials(true);
-        // 设置访问源地址
-        config.addAllowedOriginPattern("*");
+        // 设置访问源地址：逗号分隔的来源模式（如 https://*.example.com）。为空表示不允许任何跨域请求；
+        // 生产经反向代理与前端同源部署，默认为空（application-prod.yml），开发环境默认 *
+        for (String origin : allowedOrigins.split(",")) {
+            if (!origin.isBlank()) {
+                config.addAllowedOriginPattern(origin.trim());
+            }
+        }
         // 设置访问源请求头
         config.addAllowedHeader("*");
         // 设置访问源请求方法
