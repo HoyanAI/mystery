@@ -22,7 +22,7 @@ script/ci/ci.sh --skip-net all            # 断网时用：跳过 scan 和两个
 script/ci/ci.sh backend                   # 打包，再用 dev、prod 两个 profile 各跑一遍单测
 script/ci/ci.sh scan                      # 依赖漏洞扫描：发现高危及以上就失败，已接受的风险见 script/security/osv-allowlist.txt
 script/ci/ci.sh web                       # 安装、测试、构建、audit（高危及以上失败）
-script/ci/ci.sh user-ui                   # 安装、构建、audit（高危及以上失败）
+script/ci/ci.sh user-ui                   # 安装、测试（npm test，有就跑）、构建、audit（高危及以上失败）
 script/ci/ci.sh migration-guard [基准]    # 禁止改动已有的 V*.sql；新增脚本须符合命名，版本号须大于基准分支上的最大值
 script/ci/ci.sh flyway-it <env文件>       # Flyway 空库集成测试
 script/ci/ci.sh all --with-it <env文件>   # 全部检查，加上 flyway-it

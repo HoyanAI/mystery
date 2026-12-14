@@ -105,6 +105,8 @@ cmd_user_ui() {
   cd "$ROOT/user-ui"
   log "user-ui: 安装（npm ci）"
   npm ci
+  log "user-ui: 测试（Node 自带测试运行器，没有 test 脚本时跳过）"
+  npm test --if-present
   log "user-ui: 构建"
   npm run build
   if [ "$SKIP_NET" = 1 ]; then log "user-ui: --skip-net，跳过 audit"; return 0; fi

@@ -14,13 +14,18 @@ import org.dromara.common.oss.properties.OssProperties;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.core.checksums.RequestChecksumCalculation;
+import software.amazon.awssdk.core.checksums.ResponseChecksumValidation;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.async.BlockingInputStreamAsyncRequestBody;
 import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Configuration;
+import software.amazon.awssdk.services.s3.model.CompletedMultipartUpload;
+import software.amazon.awssdk.services.s3.model.CompletedPart;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.Part;
 import software.amazon.awssdk.services.s3.model.ObjectCannedACL;
 import software.amazon.awssdk.services.s3.model.Type;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
@@ -43,6 +48,11 @@ import java.util.function.Consumer;
  * @author AprilWind
  */
 public class OssClient {
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(OssClient.class);
+
+    /** 分片相关方法对外的固定错误提示，详情只写日志 */
+    private static final String STORE_FAILED = "对象存储操作失败";
 
     /**
      * 服务商
@@ -92,6 +102,9 @@ public class OssClient {
                 .endpointOverride(URI.create(getEndpoint()))
                 .region(of())
                 .forcePathStyle(isStyle)
+                // 只在服务端要求时才计算、校验校验和，避免兼容 S3 的存储与浏览器直传被默认校验和拒绝
+                .requestChecksumCalculation(RequestChecksumCalculation.WHEN_REQUIRED)
+                .responseChecksumValidation(ResponseChecksumValidation.WHEN_REQUIRED)
                 .httpClient(NettyNioAsyncHttpClient.builder()
                     .connectionTimeout(Duration.ofSeconds(60))
                     .readTimeout(Duration.ofMinutes(15))
@@ -104,6 +117,7 @@ public class OssClient {
 
             // 创建 S3 配置对象
             S3Configuration config = S3Configuration.builder().chunkedEncodingEnabled(false)
+                .checksumValidationEnabled(false)
                 .pathStyleAccessEnabled(isStyle).build();
 
             // 创建 预签名 URL 的生成器 实例，用于生成 S3 预签名 URL
@@ -319,6 +333,173 @@ public class OssClient {
         } catch (Exception e) {
             throw new OssException("删除文件失败，请检查配置信息:[" + e.getMessage() + "]");
         }
+    }
+
+    /**
+     * 已上传的分片信息
+     *
+     * @param partNumber 分片号，从 1 开始
+     * @param eTag       分片的 ETag
+     * @param size       分片大小（字节）
+     */
+    public record PartInfo(int partNumber, String eTag, long size) {
+    }
+
+    /**
+     * 初始化分片上传
+     *
+     * @param key         对象键
+     * @param contentType 文件内容类型，可空
+     * @return 分片上传编号（uploadId）
+     * @throws OssException 初始化失败
+     */
+    public String createMultipartUpload(String key, String contentType) {
+        try {
+            return client.createMultipartUpload(x -> x.bucket(properties.getBucketName())
+                .key(key).contentType(contentType)).join().uploadId();
+        } catch (Exception e) {
+            log.warn("对象存储操作失败（createMultipartUpload）", e);
+            throw new OssException(STORE_FAILED);
+        }
+    }
+
+    /**
+     * 生成某个分片的预签名上传地址（客户端用 PUT 直传该分片，响应头 ETag 用于合并）
+     *
+     * @param key        对象键
+     * @param uploadId   分片上传编号
+     * @param partNumber 分片号，1 到 10000
+     * @param expiredTime 地址有效期
+     * @return 预签名 URL
+     */
+    public String presignUploadPart(String key, String uploadId, int partNumber, Duration expiredTime) {
+        return presigner.presignUploadPart(x -> x.signatureDuration(expiredTime)
+            .uploadPartRequest(y -> y.bucket(properties.getBucketName()).key(key)
+                .uploadId(uploadId).partNumber(partNumber))).url().toString();
+    }
+
+    /**
+     * 列出已上传的分片（用于断点续传，自动翻页）
+     *
+     * @param key      对象键
+     * @param uploadId 分片上传编号
+     * @return 已上传分片，按分片号升序
+     * @throws OssException 查询失败
+     */
+    public java.util.List<PartInfo> listParts(String key, String uploadId) {
+        try {
+            java.util.List<PartInfo> result = new java.util.ArrayList<>();
+            Integer marker = null;
+            while (true) {
+                Integer current = marker;
+                var resp = client.listParts(x -> x.bucket(properties.getBucketName()).key(key)
+                    .uploadId(uploadId).partNumberMarker(current)).join();
+                for (Part p : resp.parts()) {
+                    result.add(new PartInfo(p.partNumber(), p.eTag(), p.size() == null ? 0L : p.size()));
+                }
+                if (!Boolean.TRUE.equals(resp.isTruncated()) || resp.nextPartNumberMarker() == null) {
+                    break;
+                }
+                marker = resp.nextPartNumberMarker();
+            }
+            return result;
+        } catch (Exception e) {
+            log.warn("对象存储操作失败（listParts）", e);
+            // 保留原因，调用方可用 isNoSuchUpload 判断分片上传是否已不存在（已合并或已放弃）
+            OssException failure = new OssException(STORE_FAILED);
+            failure.initCause(e);
+            throw failure;
+        }
+    }
+
+    /**
+     * 合并分片，完成上传
+     *
+     * @param key      对象键
+     * @param uploadId 分片上传编号
+     * @param parts    全部分片（分片号与 ETag），按分片号升序
+     * @throws OssException 合并失败
+     */
+    public void completeMultipartUpload(String key, String uploadId, java.util.List<PartInfo> parts) {
+        try {
+            java.util.List<CompletedPart> completed = parts.stream()
+                .sorted(java.util.Comparator.comparingInt(PartInfo::partNumber))
+                .map(p -> CompletedPart.builder().partNumber(p.partNumber()).eTag(p.eTag()).build())
+                .toList();
+            client.completeMultipartUpload(x -> x.bucket(properties.getBucketName()).key(key).uploadId(uploadId)
+                .multipartUpload(CompletedMultipartUpload.builder().parts(completed).build())).join();
+        } catch (Exception e) {
+            log.warn("对象存储操作失败（completeMultipartUpload）", e);
+            throw new OssException(STORE_FAILED);
+        }
+    }
+
+    /**
+     * 放弃分片上传，释放已上传的分片
+     *
+     * @param key      对象键
+     * @param uploadId 分片上传编号
+     * @throws OssException 放弃失败
+     */
+    public void abortMultipartUpload(String key, String uploadId) {
+        try {
+            client.abortMultipartUpload(x -> x.bucket(properties.getBucketName()).key(key).uploadId(uploadId)).join();
+        } catch (Exception e) {
+            log.warn("对象存储操作失败（abortMultipartUpload）", e);
+            throw new OssException(STORE_FAILED);
+        }
+    }
+
+    /**
+     * 读取对象的一段字节（含两端），常用于读文件头校验真实类型
+     *
+     * @param key   对象键
+     * @param start 起始字节，从 0 开始
+     * @param end   结束字节（含）
+     * @return 读到的字节，对象比范围短时返回实际长度
+     * @throws OssException 读取失败
+     */
+    public byte[] getObjectRange(String key, long start, long end) {
+        try {
+            return client.getObject(x -> x.bucket(properties.getBucketName()).key(key)
+                    .range("bytes=" + start + "-" + end), AsyncResponseTransformer.toBytes())
+                .join().asByteArray();
+        } catch (Exception e) {
+            log.warn("对象存储操作失败（getObjectRange）", e);
+            throw new OssException(STORE_FAILED);
+        }
+    }
+
+    /**
+     * 对象是否存在（HEAD）。对象不存在返回 false；其他失败抛出 OssException
+     *
+     * @param key 对象键
+     */
+    public boolean objectExists(String key) {
+        try {
+            client.headObject(x -> x.bucket(properties.getBucketName()).key(key)).join();
+            return true;
+        } catch (Exception e) {
+            Throwable c = e instanceof java.util.concurrent.CompletionException && e.getCause() != null ? e.getCause() : e;
+            if (c instanceof software.amazon.awssdk.services.s3.model.NoSuchKeyException
+                || (c instanceof software.amazon.awssdk.services.s3.model.S3Exception s3 && s3.statusCode() == 404)) {
+                return false;
+            }
+            log.warn("对象存储操作失败（objectExists）", e);
+            throw new OssException(STORE_FAILED);
+        }
+    }
+
+    /**
+     * 判断异常是否表示“分片上传不存在”（已合并或已放弃）
+     */
+    public static boolean isNoSuchUpload(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            if (t instanceof software.amazon.awssdk.services.s3.model.NoSuchUploadException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
