@@ -51,3 +51,6 @@ script/ci/ci.sh all
 ```
 
 例如 Jenkins 的 `sh 'script/ci/ci.sh all'`，GitLab CI 的 `script: [script/ci/ci.sh all]`。归档 `target/ci/**` 和 `**/target/surefire-reports/**` 即可。
+
+- `python3 script/local/perf_100q.py [--repeat N]`：百题问卷接口性能检查（发布、下发、保存、提交、审核、放行、报告、汇总的耗时，超阈值退出码非 0）；依赖应用已在 `BASELINE_URL` 运行，只写开发库。
+- `python3 script/ops/prod_config_check.py <env 文件>`：生产环境变量静态检查（只读文件、不打印密钥值，有不通过项退出码非 0）；`--self-test` 用内置样例自测。

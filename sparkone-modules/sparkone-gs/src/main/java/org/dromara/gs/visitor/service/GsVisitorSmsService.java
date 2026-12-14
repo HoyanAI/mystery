@@ -1,6 +1,5 @@
 package org.dromara.gs.visitor.service;
 
-import cn.hutool.core.util.RandomUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.core.constant.Constants;
 import org.dromara.common.core.constant.GlobalConstants;
@@ -73,7 +72,7 @@ public class GsVisitorSmsService {
         }
         String code;
         if (enabled) {
-            code = RandomUtil.randomNumbers(6);
+            code = randomCode();
             LinkedHashMap<String, String> params = new LinkedHashMap<>(1);
             params.put("code", code);
             SmsBlend smsBlend = SmsFactory.getSmsBlend(configName);
@@ -127,5 +126,12 @@ public class GsVisitorSmsService {
 
     static String key(String mobile, String scene) {
         return GlobalConstants.CAPTCHA_CODE_KEY + "visitor:" + scene + ":" + mobile;
+    }
+
+    private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
+
+    /** 6 位数字验证码，使用密码学安全随机数 */
+    static String randomCode() {
+        return String.format("%06d", RANDOM.nextInt(1_000_000));
     }
 }

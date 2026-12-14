@@ -11,6 +11,7 @@ import org.dromara.common.core.utils.StringUtils;
 import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.common.mybatis.core.page.TableDataInfo;
 import org.dromara.common.satoken.utils.LoginHelper;
+import org.dromara.gs.common.GsStaffGuard;
 import org.dromara.gs.visitor.GsVisitorConstants;
 import org.dromara.gs.visitor.domain.GsVisitor;
 import org.dromara.gs.visitor.domain.bo.GsVisitorBo;
@@ -41,17 +42,20 @@ public class GsVisitorServiceImpl implements IGsVisitorService {
 
     @Override
     public TableDataInfo<GsVisitorVo> selectPage(GsVisitorBo bo, PageQuery pageQuery) {
+        GsStaffGuard.requireInternalStaff();
         IPage<GsVisitorVo> page = baseMapper.selectVoPage(pageQuery.build(), buildQueryWrapper(bo), GsVisitorVo.class);
         return TableDataInfo.build(page);
     }
 
     @Override
     public List<GsVisitorVo> selectList(GsVisitorBo bo) {
+        GsStaffGuard.requireInternalStaff();
         return baseMapper.selectVoList(buildQueryWrapper(bo));
     }
 
     @Override
     public GsVisitorVo selectById(Long visitorId) {
+        GsStaffGuard.requireInternalStaff();
         GsVisitorVo vo = baseMapper.selectVoById(visitorId);
         if (vo == null) {
             throw new ServiceException("访问员不存在");
@@ -62,6 +66,7 @@ public class GsVisitorServiceImpl implements IGsVisitorService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void approve(Long visitorId) {
+        GsStaffGuard.requireInternalStaff();
         GsVisitor visitor = require(visitorId);
         review(visitor, GsVisitorConstants.AUTH_VERIFIED, null);
     }
@@ -69,6 +74,7 @@ public class GsVisitorServiceImpl implements IGsVisitorService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void reject(Long visitorId, String reason) {
+        GsStaffGuard.requireInternalStaff();
         if (StringUtils.isBlank(reason)) {
             throw new ServiceException("驳回原因不能为空");
         }
@@ -79,6 +85,7 @@ public class GsVisitorServiceImpl implements IGsVisitorService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void changeStatus(Long visitorId, String status) {
+        GsStaffGuard.requireInternalStaff();
         if (!GsVisitorConstants.STATUS_NORMAL.equals(status) && !GsVisitorConstants.STATUS_DISABLED.equals(status)) {
             throw new ServiceException("状态只能在正常和停用之间切换");
         }

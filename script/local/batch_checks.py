@@ -83,6 +83,13 @@ def ensure_user(admin, user_name, role_id):
         sys.exit(f"建用户 {user_name} 失败: HTTP {status} {t[:300]}")
 
 
+def approver_token(admin):
+    """另一个内部员工：只有“调价审批”（24044）与“切换租户”（2104）。调价不能由申请人自己审批（安全审查 B15）"""
+    role = ensure_role(admin, "qa_price_approver", "QA调价审批员", [24000, 24040, 24044, 2104])
+    ensure_user(admin, "qaapprover", role)
+    return ub.login("qaapprover", QA_PASSWORD, tenant_id="000000")
+
+
 # ---------------------------------------------------------------- B1
 
 
@@ -913,9 +920,11 @@ def b7():
     check("B7-11 超过审批比例进入审批，价格暂不变", d.get("applied") is False and float(t1b["finalPrice"]) == 120.5, t[:160])
     _, t = ub.call("POST", f"/gs/task/{t1['taskId']}/price", admin, {"newPrice": 210, "reason": "再调"}, headers=in_qa)
     check("B7-12 同一任务同时只能有一条待审批", ub.body_code(t) != 200, t[:160])
-    _, t = ub.call("POST", f"/gs/task/price/{d.get('adjustId')}/approve", admin, {"remark": "同意"}, headers=in_qa)
+    _, t_self = ub.call("POST", f"/gs/task/price/{d.get('adjustId')}/approve", admin, {"remark": "自批"}, headers=in_qa)
+    check("B7-13a 申请人不能审批自己提交的调价", ub.body_code(t_self) != 200 and "自己" in t_self, t_self[:120])
+    _, t = ub.call("POST", f"/gs/task/price/{d.get('adjustId')}/approve", approver_token(admin), {"remark": "同意"}, headers=in_qa)
     t1c = [x for x in tasks() if x["taskId"] == t1["taskId"]][0]
-    check("B7-13 审批通过后价格生效", ub.body_code(t) == 200 and float(t1c["finalPrice"]) == 200, t[:160])
+    check("B7-13 另一位员工审批通过后价格生效", ub.body_code(t) == 200 and float(t1c["finalPrice"]) == 200, t[:160])
 
     _, t = ub.call("POST", f"/gs/task/{t0['taskId']}/withdraw", admin, {"reason": "无承接人"}, headers=in_qa)
     check("B7-14 待分配的任务不能撤回（状态机）", ub.body_code(t) != 200, t[:160])
@@ -2367,7 +2376,7 @@ def b14():
     _, t = ub.call("POST", f"/gs/task/{t0['taskId']}/price", admin, {"newPrice": 150, "reason": "偏远门店"}, headers=in_qa)
     adj = data(t) or {}
     if not adj.get("applied"):
-        ub.call("POST", f"/gs/task/price/{adj.get('adjustId')}/approve", admin, {"remark": "同意"}, headers=in_qa)
+        ub.call("POST", f"/gs/task/price/{adj.get('adjustId')}/approve", approver_token(admin), {"remark": "同意"}, headers=in_qa)
     mobile_v, token_v, vid_v = verified_visitor(admin)
     release_task(admin, in_qa, t0, visitor=(token_v, vid_v))
     release_task(admin, in_qa, t1, visitor=(token_v, vid_v))
@@ -2496,7 +2505,139 @@ def b14():
     check("B14-18 访问员不能调结算管理接口", denied(status, t), f"HTTP {status} {t[:80]}")
 
 
-BATCHES = {"b1": b1, "b2": b2, "b3": b3, "b4": b4, "b5": b5, "b6": b6, "b7": b7, "b8": b8, "b9": b9, "b10": b10, "b11": b11, "b12": b12, "b13": b13, "b14": b14}
+# ---------------------------------------------------------------- 端到端（B15）
+
+def e2e():
+    """一个完整项目走完零版全流程的 5 个阶段：准备、执行、审核、交付、结算。全程走接口，只有“等 7 天申诉期”用改库模拟。"""
+    admin = ub.admin_token()
+    qa_tid = ub.find_qa_tenant(admin)["tenantId"]
+    in_qa = {"X-Tenant-Dynamic": qa_tid}
+    ch = {"X-Tenant-Code": ub.QA_TENANT_CODE}
+    tag = str(random.randint(100000, 999999))
+
+    # ---- 阶段一：项目准备（门店导入、问卷设计发布、执行配置、轮次与名单）
+    codes = [f"E{tag}{i}" for i in range(2)]
+    xlsx = make_xlsx([["门店编码", "门店名称", "省份", "城市", "大区", "小区", "地址"],
+                      [codes[0], "端到端门店甲", "江苏", "南京", "华东", "南京一区", "中山路 1 号"],
+                      [codes[1], "端到端门店乙", "北京", "北京", "华北", "北京一区", "长安街 2 号"]])
+    _, t = upload("/gs/store/importData", admin, "stores.xlsx", xlsx, {"updateSupport": "false"}, in_qa)
+    check("E2E-1 门店 Excel 导入", ub.body_code(t) == 200, t[:120])
+    ub.call("PUT", "/gs/config", admin, {**CONFIG_BASE, "auditSteps": STEPS_TWO, "qcSampleRate": 100, "passLine": 60}, headers=in_qa)
+    ub.call("POST", "/gs/project", admin, {"projectName": f"QA端到端{tag}", "contractInfo": "零版验收"}, headers=in_qa)
+    _, t = ub.call("GET", f"/gs/project/list?pageNum=1&pageSize=50&projectName=QA端到端{tag}", admin, headers=in_qa)
+    pid = rows(t)[0]["projectId"]
+    _, t = ub.call("POST", "/gs/questionnaire", admin, {"projectId": pid, "questionnaireName": f"QA端到端问卷{tag}", "scoreMode": "pass_rate"}, headers=in_qa)
+    qid = data(t)
+    ub.call("PUT", f"/gs/questionnaire/{qid}/draft", admin, {"schema": dictation_schema()}, headers=in_qa)
+    ub.call("POST", f"/gs/questionnaire/{qid}/trial", admin,
+            {"answers": {"q_greet": "o1", "q_words": ["a"], "q_rate": 3, "q_photo": 8, "q_ck": {"judged": 5}, "q_story": {"judged": 4}}}, headers=in_qa)
+    _, t = ub.call("POST", f"/gs/questionnaire/{qid}/publish", admin, headers=in_qa)
+    vid = (data(t) or {}).get("versionId")
+    check("E2E-2 问卷保存草稿、试填、发布", bool(vid), t[:120])
+    _, t = ub.call("POST", "/gs/round", admin, {"projectId": pid, "roundName": f"QA端到端轮{tag}", "versionId": vid,
+                                               "startDate": "2026-12-15", "endDate": "2027-01-15", "admissionRequired": True}, headers=in_qa)
+    rid = data(t)
+    _, t1 = upload(f"/gs/round/{rid}/stores/import", admin, "l.xlsx", make_xlsx([["门店编码", "基准价"], [codes[0], "120"], [codes[1], "100"]]),
+                   {"mode": "replace"}, in_qa)
+    _, t2 = ub.call("POST", f"/gs/round/{rid}/publish", admin, headers=in_qa)
+    _, t = ub.call("GET", f"/gs/task/list?pageNum=1&pageSize=50&roundId={rid}", admin, headers=in_qa)
+    tasks = sorted(rows(t), key=lambda x: x["storeCode"])
+    check("E2E-3 轮次导入名单并发布，生成 2 个单店任务", ub.body_code(t1) == 200 and ub.body_code(t2) == 200 and len(tasks) == 2,
+          f"{t1[:60]} / {t2[:60]}")
+
+    # ---- 阶段二：访问员执行（注册认证、受邀承接、准入、填写、口述、上传、提交）
+    ub.call("POST", "/gs/review/dev/ai-mode", admin, {"mode": "ok"}, headers=in_qa)
+    ub.call("POST", "/gs/review/dev/speech-mode", admin, {"mode": "ok"}, headers=in_qa)
+    visitors = []
+    for task in tasks:
+        mobile, token = new_visitor()
+        submit_auth(token, random_id_card())
+        v = find_visitor(admin, mobile)
+        ub.call("POST", f"/gs/visitor/{v['visitorId']}/approve", admin)
+        visitors.append((mobile, token, v["visitorId"]))
+        ub.call("POST", "/gs/dispatch/invite", admin, {"taskId": task["taskId"], "visitorIds": [v["visitorId"]]}, headers=in_qa)
+        _, t = vcall("GET", "/gs/m/invitations", token)
+        inv = [i for i in (data(t) or []) if str(i.get("taskId")) == str(task["taskId"])][0]
+        vcall("POST", f"/gs/m/invitations/{inv['invitationId']}/accept", token)
+        ub.call("POST", f"/gs/dispatch/invitations/{inv['invitationId']}/select", admin, headers=in_qa)
+        ub.call("POST", "/gs/dispatch/admissions", admin, {"roundId": rid, "visitorId": v["visitorId"]}, headers=in_qa)
+    _, t = vcall("GET", "/gs/m/tasks", visitors[0][1])
+    mine = [x for x in (data(t) or []) if str(x["taskId"]) == str(tasks[0]["taskId"])]
+    check("E2E-4 访问员注册认证、受邀接受、前台确认与准入后任务待执行", mine and mine[0].get("visitorStatus") == "ready", str(mine)[:120])
+
+    for idx, (task, (mobile, token, _vid)) in enumerate(zip(tasks, visitors)):
+        r = vupload("/gs/m/dictations", token, {"taskId": task["taskId"], "questionKey": "q_story", "durationSec": 20},
+                    "a.wav", wav_bytes(), "audio/wav")[1]
+        did = (data(r) or {}).get("dictationId")
+        organized = "店员主动问候并介绍新品"
+        for _ in range(40):
+            _, d = vcall("GET", f"/gs/m/dictations/{did}", token)
+            if (data(d) or {}).get("status") == "done":
+                organized = (data(d) or {}).get("organized") or organized
+                break
+            time.sleep(0.5)
+        vcall("PUT", f"/gs/m/tasks/{task['taskId']}/answers", token,
+              {"items": [{"questionKey": k, "value": v, "clientTime": int(time.time() * 1000)}
+                         for k, v in {"q_greet": "o1", "q_words": ["a", "b"], "q_rate": 5 - idx * 2, "q_story": organized}.items()]})
+        upload_attachment(token, task["taskId"], "q_photo", "door.png", PNG_HEAD + os.urandom(2000))
+        _, t = vcall("POST", f"/gs/m/tasks/{task['taskId']}/submit", token)
+        if ub.body_code(t) != 200:
+            sys.exit(f"提交失败：{t[:200]}")
+    _, t = ub.call("GET", f"/gs/task/list?pageNum=1&pageSize=50&roundId={rid}", admin, headers=in_qa)
+    check("E2E-5 两个任务都已提交进入评分中", all(r.get("status") == "scoring" for r in rows(t)), str([r.get("status") for r in rows(t)]))
+
+    # ---- 阶段三：审核（AI 判定、CK 判定通过、QC 抽中后逐个放行）
+    for task in tasks:
+        for _ in range(40):
+            _, t = ub.call("GET", f"/gs/review/tasks/{task['taskId']}", admin, headers=in_qa)
+            q = next((x for x in (data(t) or {}).get("questions", []) if x.get("questionKey") == "q_photo"), {})
+            if (q.get("ai") or {}).get("status") == "ok":
+                break
+            time.sleep(0.5)
+        ub.call("PUT", f"/gs/review/tasks/{task['taskId']}/judgements", admin,
+                {"step": "ck", "items": [{"questionKey": "q_ck", "judged": 7}, {"questionKey": "q_story", "judged": 4}]}, headers=in_qa)
+        ub.call("POST", f"/gs/review/tasks/{task['taskId']}/pass", admin, {"step": "ck"}, headers=in_qa)
+    _, t = ub.call("POST", "/gs/review/release-batch", admin, {"roundId": rid}, headers=in_qa)
+    skipped = (data(t) or {}).get("skippedSampled")
+    rel = [ub.call("POST", f"/gs/review/tasks/{task['taskId']}/release", admin, {"step": "qc"}, headers=in_qa)[1] for task in tasks]
+    _, t = ub.call("GET", f"/gs/task/list?pageNum=1&pageSize=50&roundId={rid}", admin, headers=in_qa)
+    check("E2E-6 AI 判定、CK 通过；抽检 100% 时批量放行跳过，逐个放行后全部已放行", skipped == 2
+          and all(ub.body_code(x) == 200 for x in rel) and all(r.get("status") == "released" for r in rows(t)), f"{skipped} {[x[:40] for x in rel]}")
+
+    # ---- 阶段四：交付（客户查看报告与汇总、申诉、改分生成新版本）
+    cust, _ = new_customer(admin, in_qa, tag, store_ids_of(admin, in_qa, codes))
+    _, t = ub.call("GET", f"/gs/report/tasks?roundId={rid}&pageNum=1&pageSize=50", cust, headers=ch)
+    _, ts = ub.call("GET", f"/gs/report/summary?roundId={rid}&dimension=national", cust, headers=ch)
+    nat = ((data(ts) or {}).get("rows") or [{}])[0]
+    check("E2E-7 客户看到两家店的报告与全国汇总（完成率 100%）", len(rows(t)) == 2 and float(nat.get("completionRate") or 0) == 100.0,
+          f"{len(rows(t))} {nat}")
+    low = min(rows(t), key=lambda r: float(r.get("total")))
+    _, t = ub.call("POST", "/gs/appeal", cust, {"taskId": low["taskId"], "content": "整洁度评分偏低，与现场照片不符"}, headers=ch)
+    aid = (data(t) or {}).get("appealId") if isinstance(data(t), dict) else data(t)
+    ub.call("POST", f"/gs/appeal/{aid}/accept", admin, {}, headers=in_qa)
+    ub.call("POST", f"/gs/appeal/{aid}/check", admin, {"note": "核对照片"}, headers=in_qa)
+    _, t = ub.call("POST", f"/gs/appeal/{aid}/adjust", admin, {"note": "申诉成立", "items": [{"questionKey": "q_rate", "value": 5}]}, headers=in_qa)
+    _, tr = ub.call("GET", f"/gs/report/tasks/{low['taskId']}", cust, headers=ch)
+    check("E2E-8 客户申诉、营运核查、AM 改分后客户看到报告版本 2 且分数提高", ub.body_code(t) == 200 and (data(tr) or {}).get("versionNo") == 2
+          and float((data(tr) or {}).get("total")) > float(low.get("total")), f"{low.get('total')} -> {(data(tr) or {}).get('total')}")
+    ub.call("POST", f"/gs/appeal/{aid}/confirm", cust, {}, headers=ch)
+
+    # ---- 阶段五：结算（工资表批次、访问员看到收入、轮次完结）
+    _, t = ub.call("POST", "/gs/settlement/batches", admin, {"roundId": rid, "remark": "端到端"}, headers=in_qa)
+    b = data(t) or {}
+    check("E2E-9 生成工资表：2 位访问员、合计 220（120 + 100），改分不影响金额", ub.body_code(t) == 200 and b.get("visitorCount") == 2
+          and float(b.get("totalAmount")) == 220, t[:160])
+    _, t = vcall("GET", "/gs/m/settlements", visitors[0][1])
+    its = [i for i in (data(t) or {}).get("items", []) if str(tag) in (i.get("roundName") or "")]
+    check("E2E-10 访问员在收入页看到已出表的结算", its and its[0].get("status") == "exported" and float(its[0].get("amount")) == 120, str(its)[:160])
+    ub.call("PUT", f"/gs/round/{rid}/closing", admin, headers=in_qa)
+    dev_sql(f"update gs_task set released_time = now() - interval '8 days' where round_id = {rid}")
+    _, t = ub.call("PUT", f"/gs/round/{rid}/finish", admin, headers=in_qa)
+    _, tr = ub.call("GET", f"/gs/round/{rid}", admin, headers=in_qa)
+    check("E2E-11 申诉期过后轮次完结", ub.body_code(t) == 200 and (data(tr) or {}).get("status") == "finished", t[:120])
+
+
+BATCHES = {"b1": b1, "b2": b2, "b3": b3, "b4": b4, "b5": b5, "b6": b6, "b7": b7, "b8": b8, "b9": b9, "b10": b10, "b11": b11, "b12": b12, "b13": b13, "b14": b14, "e2e": e2e}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in list(BATCHES) + ["all"]:

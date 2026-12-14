@@ -186,6 +186,7 @@ public class GsTaskServiceImpl implements IGsTaskService {
     public void approve(Long adjustId, String remark) {
         GsTenantGuard.requireBrandTenant();
         GsPriceAdjust adj = requireAdjust(adjustId);
+        requireNotSelfApplied(adj);
         // 先锁任务行再改调价记录，顺序与取消一致，避免死锁
         GsTask task = lockTask(adj.getTaskId(), "任务已放行或已取消，不能审批");
         decide(adj, APPROVED, remark);
@@ -206,9 +207,18 @@ public class GsTaskServiceImpl implements IGsTaskService {
     public void reject(Long adjustId, String remark) {
         GsTenantGuard.requireBrandTenant();
         GsPriceAdjust adj = requireAdjust(adjustId);
+        requireNotSelfApplied(adj);
         decide(adj, REJECTED, remark);
         auditLogService.record(GsAuditLogService.BIZ_PRICE, adjustId, "reject",
             Map.of("status", PENDING), Map.of("status", REJECTED), remark);
+    }
+
+    /** 审批人不能是申请人，防止一人申请并自行批准 */
+    static void requireNotSelfApplied(GsPriceAdjust adj) {
+        Long me = currentUserId();
+        if (me != null && me.equals(adj.getApplicant())) {
+            throw new ServiceException("不能审批自己提交的调价");
+        }
     }
 
     /** 审批决定：条件更新确保记录仍为 pending */

@@ -11,6 +11,7 @@ import org.dromara.common.core.utils.StringUtils;
 import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.common.mybatis.core.page.TableDataInfo;
 import org.dromara.common.satoken.utils.LoginHelper;
+import org.dromara.gs.common.GsStaffGuard;
 import org.dromara.gs.visitor.GsVisitorConstants;
 import org.dromara.gs.visitor.domain.GsBlacklist;
 import org.dromara.gs.visitor.domain.GsVisitor;
@@ -49,6 +50,7 @@ public class GsBlacklistServiceImpl implements IGsBlacklistService {
 
     @Override
     public TableDataInfo<GsBlacklistVo> selectPage(GsBlacklistBo bo, PageQuery pageQuery) {
+        GsStaffGuard.requireInternalStaff();
         LambdaQueryWrapper<GsBlacklist> lqw = new LambdaQueryWrapper<>();
         lqw.like(StrUtil.isNotBlank(bo.getRealName()), GsBlacklist::getRealName, bo.getRealName());
         lqw.eq(StrUtil.isNotBlank(bo.getStatus()), GsBlacklist::getStatus, bo.getStatus());
@@ -60,6 +62,7 @@ public class GsBlacklistServiceImpl implements IGsBlacklistService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void add(GsBlacklistBo bo) {
+        GsStaffGuard.requireInternalStaff();
         if (StringUtils.isBlank(bo.getReason())) {
             throw new ServiceException("拉黑原因不能为空");
         }
@@ -121,6 +124,7 @@ public class GsBlacklistServiceImpl implements IGsBlacklistService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void release(Long blacklistId, String reason) {
+        GsStaffGuard.requireInternalStaff();
         if (StringUtils.isBlank(reason)) {
             throw new ServiceException("解除原因不能为空");
         }

@@ -67,7 +67,7 @@ flowchart LR
 | 环境数据脚本 | `script/sql/ops/` | 只针对某个环境的数据脚本，不进 Flyway | |
 | 反向代理示例 | `deploy/nginx/` | 按子域名解析租户并注入请求头 | 域名是占位符 |
 
-## 5. 神访业务模块（规划中，尚未建立）
+## 5. 神访业务模块（零版已建立，菜单区段如下）
 
 神访只建一个后端模块 `sparkone-modules/sparkone-gs`（包 `org.dromara.gs`），下面每个规划子域是它的一个子包，如 `org.dromara.gs.store`。建立后把对应的行移到第 2 节，填上实际路径。
 
@@ -87,9 +87,10 @@ flowchart LR
 ## 6. 常用入口
 
 - 启动说明：`README.md`
+- 部署与上线：`docs/deploy/部署手册.md`（含上线检查清单、人工验收清单）
 - 环境变量模板：`sparkone-admin/src/main/resources/env-example.properties`（真实值放 `~/.mystery/`，不入库）
 - 数据库迁移：`sparkone-admin/src/main/resources/db/migration/`
-- 定时任务：`sparkone-modules/sparkone-system/src/main/java/org/dromara/system/job/`
+- 定时任务：`sparkone-modules/sparkone-system/src/main/java/org/dromara/system/job/`；神访的 7 个定时任务在 `sparkone-modules/sparkone-gs/src/main/java/org/dromara/gs/job/`，总开关 `gs.job.enabled`（清单见 `docs/deploy/部署手册.md` 第 7 节）
 - 项目内置技能：`.claude/skills/mystery-coding/`（编码）、`.claude/skills/mystery-testing/`（测试）
 - 神访需求与方案：`docs/mystery/README.md`
 - 开发库与测试库：`mystery-local`、`mystery_it`，Redis 开发用 5 号库

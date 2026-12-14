@@ -113,6 +113,8 @@ script/ci/ci.sh migration-guard      # 检查已有迁移脚本是否被改动
 
 ## 开发规范
 
+部署与上线见 `docs/deploy/部署手册.md`（配套 `上线检查清单.md`、`人工验收清单.md`）。
+
 见 `CODE_RULES.md`。用 AI 开发时的规则见 `AGENTS.md`，模块地图见 `docs/ARCHITECTURE.md`，开发日志见 `devlog/`。框架改动与神访业务改动分开提交，框架改动的提交 scope 用 `framework`。测试规则见 `docs/测试规范.md`，测试执行技能见 `.claude/skills/mystery-testing/`。
 
 ## 遗留事项

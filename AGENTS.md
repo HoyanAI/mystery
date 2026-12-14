@@ -128,5 +128,5 @@ AI 进入本仓库后必读的协作规则。`CLAUDE.md` 只是指向本文件�
 | 神访需求与方案 | `docs/mystery/README.md` |
 | 启动与环境 | `README.md`，环境变量模板 `sparkone-admin/src/main/resources/env-example.properties` |
 | 检查脚本 | `script/ci/README.md` |
-| 部署 | `deploy/nginx/tenant-wildcard.example.conf`（示例）。正式部署文档尚未建立 |
+| 部署 | `docs/deploy/部署手册.md`（另有上线检查清单、人工验收清单）；反向代理示例 `deploy/nginx/tenant-wildcard.example.conf` |
 | 基础模块索引 | 暂未启用 |
