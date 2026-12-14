@@ -10,6 +10,7 @@ import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.common.mybatis.core.page.TableDataInfo;
 import org.dromara.gs.answer.domain.GsAnswerSheet;
 import org.dromara.gs.attachment.GsAttachmentStatus;
+import org.dromara.gs.attachment.GsRetentionRules;
 import org.dromara.gs.attachment.domain.GsAttachment;
 import org.dromara.gs.attachment.mapper.GsAttachmentMapper;
 import org.dromara.gs.appeal.service.GsAppealService;
@@ -352,6 +353,7 @@ public class GsReportService {
         r.setAllowed(allowed);
         r.setFileName(allowed ? a.getFileName() : (Boolean.TRUE.equals(a.getAudio()) ? "录音" : "附件"));
         r.setFileSize(allowed ? a.getFileSize() : null);
+        r.setCleared(a.getCleared());
         return r;
     }
 
@@ -369,7 +371,7 @@ public class GsReportService {
         }
         for (GsAttachment a : attachmentMapper.selectList(new LambdaQueryWrapper<GsAttachment>()
             .eq(GsAttachment::getSheetId, sheet.getSheetId())
-            .eq(GsAttachment::getStatus, GsAttachmentStatus.SAVED)
+            .in(GsAttachment::getStatus, GsAttachmentStatus.SAVED, GsAttachmentStatus.CLEARED)
             .orderByAsc(GsAttachment::getAttachmentId))) {
             GsReportDetailVo.AttachmentRow row = new GsReportDetailVo.AttachmentRow();
             row.setAttachmentId(a.getAttachmentId());
@@ -377,6 +379,7 @@ public class GsReportService {
             row.setContentType(a.getContentType());
             row.setFileSize(a.getFileSize());
             row.setAudio(GsReportRules.isAudio(a.getContentType()));
+            row.setCleared(GsAttachmentStatus.CLEARED.equals(a.getStatus()));
             r.computeIfAbsent(a.getQuestionKey(), k -> new ArrayList<>()).add(row);
         }
         return r;
@@ -418,7 +421,8 @@ public class GsReportService {
     public GsAttachment requireAccessibleAttachment(Long id) {
         GsReportAccess.Scope scope = access.scope();
         GsAttachment a = id == null ? null : attachmentMapper.selectOne(new LambdaQueryWrapper<GsAttachment>()
-            .eq(GsAttachment::getAttachmentId, id).eq(GsAttachment::getStatus, GsAttachmentStatus.SAVED), false);
+            .eq(GsAttachment::getAttachmentId, id)
+            .in(GsAttachment::getStatus, GsAttachmentStatus.SAVED, GsAttachmentStatus.CLEARED), false);
         if (a == null) {
             throw new ServiceException(GsReportAccess.NOT_FOUND);
         }
@@ -436,6 +440,10 @@ public class GsReportService {
             }
         }
         GsReportRules.checkAttachment(scope.staff(), scope.audioAllowed(), scope.attachmentAllowed(), a.getContentType());
+        // 权限都通过后再提示已清理，不向无权限的人透露
+        if (GsAttachmentStatus.CLEARED.equals(a.getStatus())) {
+            throw new ServiceException(GsRetentionRules.CLEARED_MESSAGE);
+        }
         return a;
     }
 

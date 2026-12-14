@@ -75,6 +75,9 @@
                       <video v-else-if="kindOf(a) === 'video'" :src="att[String(a.attachmentId)].url" controls preload="none" class="video" />
                       <el-link v-else type="primary" :href="att[String(a.attachmentId)].url" :download="a.fileName" target="_blank">下载 {{ a.fileName }}</el-link>
                     </template>
+                    <template v-else-if="a.cleared">
+                      <el-button size="small" disabled>已清理（超过保存期限）</el-button>
+                    </template>
                     <template v-else-if="a.allowed === false">
                       <el-button size="small" disabled>无权限查看{{ a.audio ? '录音' : '附件' }}</el-button>
                     </template>
@@ -272,8 +275,9 @@ const openFile = async (fileId: number | string, ver: number | undefined, conten
       a.target = '_blank';
       a.click();
     }
-  } catch {
-    /* 取地址的错误已由请求拦截器提示 */
+  } catch (e: any) {
+    // 取地址请求带 silentError，拦截器不提示，这里是唯一提示
+    proxy?.$modal.msgError(e?.message || '无法打开文件');
   }
 };
 

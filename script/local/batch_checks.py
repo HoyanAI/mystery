@@ -2351,7 +2351,152 @@ def b13():
     check("B13-18 访问员不能调申诉接口", denied(status, t), f"HTTP {status} {t[:80]}")
 
 
-BATCHES = {"b1": b1, "b2": b2, "b3": b3, "b4": b4, "b5": b5, "b6": b6, "b7": b7, "b8": b8, "b9": b9, "b10": b10, "b11": b11, "b12": b12, "b13": b13}
+# ---------------------------------------------------------------- B14
+
+def b14():
+    """结算与完结：同人多价与补偿汇总、批次与重复导出、补偿校验、访问员看结算、完结前置条件、附件清理、并发生成批次。"""
+    admin = ub.admin_token()
+    qa_tid = ub.find_qa_tenant(admin)["tenantId"]
+    in_qa = {"X-Tenant-Dynamic": qa_tid}
+    tag = str(random.randint(100000, 999999))
+    codes = [f"S{tag}{i}" for i in range(4)]
+    # 关掉“6 个月内不能重复做同一项目”，让同一访问员承接两家店
+    qid, rid, tasks = setup_release_round(admin, in_qa, tag, "结算", [(c, "华东") for c in codes], extra_config={"repeatLimitMonths": 0})
+    t0, t1, t2, t3 = tasks
+
+    _, t = ub.call("POST", f"/gs/task/{t0['taskId']}/price", admin, {"newPrice": 150, "reason": "偏远门店"}, headers=in_qa)
+    adj = data(t) or {}
+    if not adj.get("applied"):
+        ub.call("POST", f"/gs/task/price/{adj.get('adjustId')}/approve", admin, {"remark": "同意"}, headers=in_qa)
+    mobile_v, token_v, vid_v = verified_visitor(admin)
+    release_task(admin, in_qa, t0, visitor=(token_v, vid_v))
+    release_task(admin, in_qa, t1, visitor=(token_v, vid_v))
+    ub.call("POST", f"/gs/task/{t2['taskId']}/cancel", admin, {"reason": "门店关闭"}, headers=in_qa)
+
+    _, t = ub.call("POST", "/gs/settlement/compensations", admin, {"taskId": t0["taskId"], "visitorId": vid_v, "amount": 20, "reason": "交通补贴"}, headers=in_qa)
+    comp_id = data(t) if not isinstance(data(t), dict) else (data(t) or {}).get("itemId")
+    check("B14-1 给承接人加手工补偿", ub.body_code(t) == 200, t[:120])
+    _, other_tok, other_vid = verified_visitor(admin)
+    bad = [ub.call("POST", "/gs/settlement/compensations", admin, b, headers=in_qa)[1] for b in (
+        {"taskId": t0["taskId"], "visitorId": vid_v, "amount": 0, "reason": "零元"},
+        {"taskId": t0["taskId"], "visitorId": vid_v, "amount": 10, "reason": ""},
+        {"taskId": t0["taskId"], "visitorId": other_vid, "amount": 10, "reason": "没承接过"})]
+    check("B14-2 补偿校验：金额、原因必填，不能给没承接过的访问员", all(ub.body_code(x) != 200 for x in bad), " / ".join(x[:50] for x in bad))
+    out = dev_sql(f"select count(*) from gs_settlement_item where task_id = {t2['taskId']}")
+    check("B14-3 已取消的任务没有结算条目", out.strip() == "0", out.strip())
+
+    _, t = ub.call("GET", f"/gs/settlement/items?roundId={rid}&pageNum=1&pageSize=50", admin, headers=in_qa)
+    items = [r for r in rows(t) if str(r.get("visitorId")) == str(vid_v)]
+    amounts = sorted(float(r.get("amount")) for r in items)
+    check("B14-4 结算条目：放行时的最终单价 150、100，补偿 20", amounts == [20.0, 100.0, 150.0], f"{amounts}")
+    _, t = ub.call("GET", f"/gs/settlement/pending?roundId={rid}", admin, headers=in_qa)
+    check("B14-5 生成前预览待结算条目数、访问员数与金额", (data(t) or {}).get("itemCount") == 3 and (data(t) or {}).get("visitorCount") == 1
+          and float((data(t) or {}).get("totalAmount") or 0) == 270, t[:160])
+
+    # 并发生成：两个请求同时为本轮生成工资表，条目不重复入表
+    import threading
+    res = []
+    ths = [threading.Thread(target=lambda: res.append(ub.call("POST", "/gs/settlement/batches", admin, {"roundId": rid, "remark": "并发"}, headers=in_qa)[1]))
+           for _ in range(2)]
+    for th in ths:
+        th.start()
+    for th in ths:
+        th.join()
+    oks = [x for x in res if ub.body_code(x) == 200]
+    check("B14-6 并发生成工资表只成功一次，另一请求报没有待结算条目", len(oks) == 1 and any("没有待结算" in x for x in res if ub.body_code(x) != 200),
+          " / ".join(x[:80] for x in res))
+    batch = data(oks[0]) if oks else {}
+    bid = batch.get("batchId") if isinstance(batch, dict) else batch
+    _, t = ub.call("GET", f"/gs/settlement/batches/{bid}", admin, headers=in_qa)
+    bd = data(t) or {}
+    vrow = [v for v in bd.get("visitors", []) if str(v.get("visitorId")) == str(vid_v)]
+    check("B14-7 批次按访问员汇总：条目 3、任务 250、补偿 20、合计 270", vrow and vrow[0].get("itemCount") == 3
+          and float(vrow[0].get("taskAmount")) == 250 and float(vrow[0].get("compensationAmount")) == 20 and float(vrow[0].get("total")) == 270
+          and float(bd.get("totalAmount")) == 270, str(vrow)[:200])
+    check("B14-7b 员工在品牌租户里操作，操作人姓名能翻译出来（员工属于默认租户）", bd.get("createByName") == "admin", str(bd.get("createByName")))
+    _, t = ub.call("GET", f"/gs/settlement/items?roundId={rid}&pageNum=1&pageSize=50", admin, headers=in_qa)
+    check("B14-8 生成后条目全部转为已出表并记批次号", all(r.get("status") == "exported" and r.get("batchNo") for r in rows(t) if str(r.get("visitorId")) == str(vid_v)),
+          t[:160])
+    _, t = ub.call("POST", "/gs/settlement/batches", admin, {"roundId": rid}, headers=in_qa)
+    check("B14-9 再次生成时报没有待结算的条目", ub.body_code(t) != 200 and "没有待结算" in t, t[:100])
+    st1, x1 = download(f"/gs/settlement/batches/{bid}/export", admin, in_qa)
+    st2, x2 = download(f"/gs/settlement/batches/{bid}/export", admin, in_qa)
+    sheets = 0
+    if st1 == 200 and x1[:2] == b"PK":
+        with zipfile.ZipFile(io.BytesIO(x1)) as z:
+            sheets = len([n for n in z.namelist() if n.startswith("xl/worksheets/sheet")])
+    check("B14-10 批次导出两个工作表，重复下载内容一致（行数相同）", sheets == 2 and st2 == 200 and xlsx_rows(x1) == xlsx_rows(x2), f"{st1} sheets={sheets}")
+    _, t = ub.call("DELETE", f"/gs/settlement/compensations/{comp_id}", admin, headers=in_qa)
+    check("B14-11 已出表的补偿不能删除", ub.body_code(t) != 200, t[:100])
+
+    _, t = vcall("GET", "/gs/m/settlements", token_v)
+    mine = data(t) or {}
+    my_amounts = sorted(float(i.get("amount")) for i in mine.get("items", []) if i.get("roundName") and str(tag) in i.get("roundName"))
+    _, t2s = vcall("GET", "/gs/m/settlements", other_tok)
+    others = [i for i in (data(t2s) or {}).get("items", []) if str(tag) in (i.get("roundName") or "")]
+    check("B14-12 访问员看到自己的结算条目与状态，看不到别人的", my_amounts == [20.0, 100.0, 150.0]
+          and all(i.get("status") == "exported" for i in mine.get("items", []) if str(tag) in (i.get("roundName") or "")) and not others,
+          f"{my_amounts} / 他人 {len(others)}")
+
+    # 到店后被撤回的访问员：有答卷即可补偿；从没开始填写的不行
+    _, wtok, wvid = verified_visitor(admin)
+    ub.call("POST", "/gs/dispatch/invite", admin, {"taskId": t3["taskId"], "visitorIds": [wvid]}, headers=in_qa)
+    _, t = vcall("GET", "/gs/m/invitations", wtok)
+    inv = [i for i in (data(t) or []) if str(i.get("taskId")) == str(t3["taskId"]) and i["status"] == "sent"][0]
+    vcall("POST", f"/gs/m/invitations/{inv['invitationId']}/accept", wtok)
+    ub.call("POST", f"/gs/dispatch/invitations/{inv['invitationId']}/select", admin, headers=in_qa)
+    vcall("PUT", f"/gs/m/tasks/{t3['taskId']}/answers", wtok,
+          {"items": [{"questionKey": "q_greet", "value": "o1", "clientTime": int(time.time() * 1000)}]})
+    ub.call("POST", f"/gs/task/{t3['taskId']}/withdraw", admin, {"reason": "到店后门店拒访"}, headers=in_qa)
+    _, t = ub.call("POST", "/gs/settlement/compensations", admin, {"taskId": t3["taskId"], "visitorId": wvid, "amount": 30, "reason": "到店交通费"}, headers=in_qa)
+    check("B14-12b 到店开始填写后被撤回的访问员可以补偿", ub.body_code(t) == 200, t[:120])
+
+    # 完结前置条件
+    ub.call("PUT", f"/gs/round/{rid}/closing", admin, headers=in_qa)
+    _, t = ub.call("PUT", f"/gs/round/{rid}/finish", admin, headers=in_qa)
+    check("B14-13 有未完成的任务时不能完结", ub.body_code(t) != 200, t[:120])
+    ub.call("POST", f"/gs/task/{t3['taskId']}/cancel", admin, {"reason": "收尾取消"}, headers=in_qa)
+    cust, _ = new_customer(admin, in_qa, tag, store_ids_of(admin, in_qa, codes[:1]))
+    _, t = ub.call("POST", "/gs/appeal", cust, {"taskId": t0["taskId"], "content": "完结前申诉"}, headers={"X-Tenant-Code": ub.QA_TENANT_CODE})
+    aid = (data(t) or {}).get("appealId") if isinstance(data(t), dict) else data(t)
+    _, t = ub.call("PUT", f"/gs/round/{rid}/finish", admin, headers=in_qa)
+    check("B14-14 有未关闭的申诉时不能完结，原因写明申诉", ub.body_code(t) != 200 and "申诉" in t, t[:160])
+    # 多项原因：再造一个未完成的任务不行（已收尾），改为同时检查申诉与窗口两项并列
+    reasons = (parse(t).get("msg") or "").split("\n")
+    check("B14-14b 多项原因逐行列出（未关闭申诉、申诉期未过）", len([r for r in reasons if r.strip()]) >= 3, str(reasons)[:200])
+    ub.call("POST", f"/gs/appeal/{aid}/close", admin, {"reason": "完结前清理"}, headers=in_qa)
+    _, t = ub.call("PUT", f"/gs/round/{rid}/finish", admin, headers=in_qa)
+    check("B14-15 申诉窗口未过时不能完结", ub.body_code(t) != 200 and ("申诉期" in t or "窗口" in t), t[:160])
+    dev_sql(f"update gs_task set released_time = now() - interval '8 days' where round_id = {rid} and status = 'released'")
+    _, t = ub.call("PUT", f"/gs/round/{rid}/finish", admin, headers=in_qa)
+    _, tr = ub.call("GET", f"/gs/round/{rid}", admin, headers=in_qa)
+    check("B14-16 条件全部满足后可以完结", ub.body_code(t) == 200 and (data(tr) or {}).get("status") == "finished", f"{t[:100]} / {tr[:100]}")
+
+    # 附件清理：t0 放行满 7 个月，t1 放行 8 天
+    dev_sql(f"update gs_task set released_time = now() - interval '7 months' where task_id = {t0['taskId']}")
+    _, tj = ub.call("POST", "/gs/dispatch/jobs/run?retentionDays=180", admin, headers=in_qa)
+
+    def photo_url(task):
+        _, t = ub.call("GET", f"/gs/report/tasks/{task['taskId']}", admin, headers=in_qa)
+        qs = {q.get("questionKey"): q for m in (data(t) or {}).get("modules", []) for q in m.get("questions", [])}
+        atts = qs.get("q_photo", {}).get("attachments") or []
+        if not atts:
+            return None, "没有附件"
+        _, u = ub.call("GET", f"/gs/report/attachments/{atts[0]['attachmentId']}/url", admin, headers=in_qa)
+        return atts[0], u
+    a0, u0 = photo_url(t0)
+    st0 = dev_sql(f"select status from gs_attachment where task_id = {t0['taskId']} and question_key = 'q_photo'").strip()
+    a1, u1 = photo_url(t1)
+    check("B14-17 满保存期限的附件被清理，取地址时提示已清理；未满期限的不动",
+          (data(tj) or {}).get("attachmentsCleared", 0) >= 1 and ub.body_code(u0) != 200 and "清理" in u0 and ub.body_code(u1) == 200
+          and st0 == "cleared" and a0 and a0.get("cleared") is True, f"{tj[:100]} / {u0[:80]} / {u1[:60]} / {st0}")
+
+    _, vt, _ = verified_visitor(admin)
+    status, t = vcall("GET", "/gs/settlement/items?pageNum=1&pageSize=10", vt)
+    check("B14-18 访问员不能调结算管理接口", denied(status, t), f"HTTP {status} {t[:80]}")
+
+
+BATCHES = {"b1": b1, "b2": b2, "b3": b3, "b4": b4, "b5": b5, "b6": b6, "b7": b7, "b8": b8, "b9": b9, "b10": b10, "b11": b11, "b12": b12, "b13": b13, "b14": b14}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in list(BATCHES) + ["all"]:

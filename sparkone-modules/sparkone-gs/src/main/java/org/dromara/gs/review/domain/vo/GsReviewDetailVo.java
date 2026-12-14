@@ -98,12 +98,14 @@ public class GsReviewDetailVo {
         private String contentType;
         private Long fileSize;
         private String previewUrl;
+        /** 是否已清理（超过保存期限，文件已删除）；此时 previewUrl 为空 */
+        private Boolean cleared;
     }
 
     @Data
     public static class DictationRow {
         private Long dictationId;
-        /** transcribing、done、failed */
+        /** transcribing、done、failed、cleared（录音已超过保存期限清理，audioUrl 为空） */
         private String status;
         /** 转写原文 */
         private String transcript;

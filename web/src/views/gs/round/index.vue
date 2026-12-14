@@ -148,6 +148,17 @@
       </template>
     </el-dialog>
 
+    <!-- 完结失败原因 -->
+    <el-dialog v-model="finishFail.visible" :title="'无法完结轮次：' + finishFail.roundName" width="560px" append-to-body>
+      <el-alert title="以下原因需要先处理" type="warning" show-icon :closable="false" class="mb-2" />
+      <ol class="finish-reasons">
+        <li v-for="(line, i) in finishFail.lines" :key="i">{{ line }}</li>
+      </ol>
+      <template #footer>
+        <el-button type="primary" @click="finishFail.visible = false">知道了</el-button>
+      </template>
+    </el-dialog>
+
     <!-- 名单抽屉 -->
     <el-drawer v-model="drawer.visible" :title="'当轮名单：' + (drawer.round?.roundName ?? '')" size="760px" append-to-body>
       <div class="mb-2">
@@ -290,6 +301,7 @@ import { StoreVO } from '@/api/gs/store/types';
 import { globalHeaders } from '@/utils/request';
 import { ask } from '../common/confirm';
 import { BRAND_TENANT_TIP_ROUND, isDefaultTenant } from '../common/tenant';
+import { splitReasons } from '../settlement/settlement';
 import { ROUND_STATUS, roundStatusOptions, statusMeta } from './status';
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
@@ -484,10 +496,19 @@ const handleClosing = async (row: RoundVO) => {
 
 const handleFinish = async (row: RoundVO) => {
   if (!(await ask(proxy?.$modal.confirm('完结要求全部任务已放行或已取消。确认完结轮次"' + row.roundName + '"吗？')))) return;
-  await finishRound(row.roundId);
+  try {
+    await finishRound(row.roundId);
+  } catch (e: any) {
+    finishFail.lines = splitReasons(e?.message ?? String(e));
+    finishFail.roundName = row.roundName;
+    finishFail.visible = true;
+    return;
+  }
   await getList();
   proxy?.$modal.msgSuccess('已完结');
 };
+
+const finishFail = reactive({ visible: false, roundName: '', lines: [] as string[] });
 
 // ---- 名单
 const drawer = reactive({ visible: false, loading: false, round: undefined as RoundVO | undefined, list: [] as RoundStoreVO[] });
@@ -626,5 +647,6 @@ onMounted(() => {
 .table-card :deep(.el-table) { border-radius: var(--radius-lg, 16px) var(--radius-lg, 16px) 0 0; }
 .table-actions { padding: 16px 16px 0; }
 .table-pagination { padding: 0 16px 16px; display: flex; justify-content: flex-end; }
+.finish-reasons { margin: 0; padding-left: 20px; line-height: 1.8; }
 .add-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 </style>

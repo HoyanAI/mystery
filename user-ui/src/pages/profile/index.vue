@@ -28,6 +28,12 @@
       </div>
     </SurfaceCard>
 
+    <SurfaceCard tier="lowest">
+      <van-cell-group :border="false">
+        <van-cell title="我的收入" is-link to="/income" />
+      </van-cell-group>
+    </SurfaceCard>
+
     <van-button round block class="logout-btn" @click="handleLogout">退出登录</van-button>
   </div>
 </template>

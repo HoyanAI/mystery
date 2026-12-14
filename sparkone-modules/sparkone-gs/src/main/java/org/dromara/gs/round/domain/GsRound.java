@@ -54,6 +54,9 @@ public class GsRound extends TenantEntity {
     /** 发布时间 */
     private Date publishedTime;
 
+    /** 完结时间 */
+    private Date finishedTime;
+
     /** 删除标志 */
     @TableLogic
     private String delFlag;

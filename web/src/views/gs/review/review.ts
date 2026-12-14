@@ -156,7 +156,8 @@ export const hasDictations = (q: { dictations?: ReviewDictation[] | null }): boo
 const DICT_STATUS: Record<string, { label: string; type: 'info' | 'success' | 'danger' }> = {
   transcribing: { label: '转写中', type: 'info' },
   done: { label: '已完成', type: 'success' },
-  failed: { label: '转写失败', type: 'danger' }
+  failed: { label: '转写失败', type: 'danger' },
+  cleared: { label: '已清理', type: 'info' }
 };
 
 /** 口述状态标签；缺失状态按已完成处理（兼容旧数据） */

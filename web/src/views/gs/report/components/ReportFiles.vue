@@ -174,8 +174,9 @@ const openFile = async (row: ReportFileVO, v: ReportFileVersion) => {
       a.target = '_blank';
       a.click();
     }
-  } catch {
-    /* 取地址的错误已由请求拦截器提示 */
+  } catch (e: any) {
+    // 取地址请求带 silentError，拦截器不提示，这里是唯一提示
+    proxy?.$modal.msgError(e?.message || '无法打开文件');
   }
 };
 

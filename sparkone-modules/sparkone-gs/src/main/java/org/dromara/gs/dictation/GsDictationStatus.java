@@ -12,4 +12,6 @@ public interface GsDictationStatus {
     String DONE = "done";
     /** 失败 */
     String FAILED = "failed";
+    /** 已清理（超过保存期限，录音已删除） */
+    String CLEARED = "cleared";
 }

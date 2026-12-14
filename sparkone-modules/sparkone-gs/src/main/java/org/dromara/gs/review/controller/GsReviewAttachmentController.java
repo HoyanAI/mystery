@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import lombok.RequiredArgsConstructor;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.gs.attachment.GsAttachmentStatus;
+import org.dromara.gs.attachment.GsRetentionRules;
 import org.dromara.gs.attachment.domain.GsAttachment;
 import org.dromara.gs.attachment.mapper.GsAttachmentMapper;
 import org.dromara.gs.attachment.store.GsLocalObjectStore;
@@ -50,6 +51,9 @@ public class GsReviewAttachmentController {
         GsTenantGuard.requireBrandTenant();
         GsAttachment a = attachmentMapper.selectOne(new LambdaQueryWrapper<GsAttachment>()
             .eq(GsAttachment::getAttachmentId, id), false);
+        if (a != null && GsAttachmentStatus.CLEARED.equals(a.getStatus())) {
+            throw new ServiceException(GsRetentionRules.CLEARED_MESSAGE);
+        }
         if (a == null || !GsAttachmentStatus.SAVED.equals(a.getStatus())
             || !GsAttachmentStatus.STORE_LOCAL.equals(a.getStore())) {
             throw new ServiceException("附件不存在");

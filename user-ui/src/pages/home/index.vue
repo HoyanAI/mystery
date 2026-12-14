@@ -21,6 +21,19 @@
         <van-icon name="arrow" class="invite-arrow" />
       </div>
     </SurfaceCard>
+    <SurfaceCard
+      v-if="pendingTotal && hasPending(pendingTotal)"
+      tier="lowest"
+      clickable
+      class="invite-card"
+      @click="router.push('/income')"
+    >
+      <div class="invite-row">
+        <van-icon name="balance-o" class="invite-icon" />
+        <span class="invite-text">待结算收入 {{ formatMoney(pendingTotal) }}</span>
+        <van-icon name="arrow" class="invite-arrow" />
+      </div>
+    </SurfaceCard>
     <SurfaceCard tier="lowest" class="placeholder-card">
       <SectionHeader title="首页" subtitle="神秘访客" />
       <van-empty description="我的任务将在这里显示" />
@@ -29,18 +42,24 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useInvitationStore } from '@/stores/invitation'
 import SurfaceCard from '@/components/common/SurfaceCard.vue'
 import SectionHeader from '@/components/common/SectionHeader.vue'
+import { getSettlements } from '@/api/settlement'
+import { formatMoney, hasPending } from '@/utils/income'
 
 const router = useRouter()
 const authStore = useAuthStore()
 const invitationStore = useInvitationStore()
+const pendingTotal = ref('')
 onMounted(() => {
   invitationStore.refresh().catch(() => {})
+  getSettlements()
+    .then((res: any) => { pendingTotal.value = res.data?.pendingTotal ?? '' })
+    .catch(() => {})
 })
 const needVerify = computed(() => {
   const s = authStore.userInfo?.authStatus

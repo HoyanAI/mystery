@@ -56,7 +56,8 @@
             <div>
               <div>{{ answerText(q, q.visitor?.value) }}</div>
               <div v-for="a in q.attachments || []" :key="a.attachmentId" class="att">
-                <template v-if="urls[String(a.attachmentId)]">
+                <el-button v-if="a.cleared" size="small" disabled>已清理（超过保存期限）</el-button>
+                <template v-else-if="urls[String(a.attachmentId)]">
                   <el-image
                     v-if="mediaKind(a.contentType) === 'image'"
                     :src="urls[String(a.attachmentId)]"
@@ -100,6 +101,7 @@
                         <el-button v-else link type="primary" size="small" :loading="dictLoading[String(d.dictationId)]" @click="playDict(d)">播放录音</el-button>
                       </div>
                     </template>
+                    <div v-else-if="d.status === 'cleared'" class="muted">已清理（超过保存期限）</div>
                     <div v-else-if="d.status === 'transcribing'" class="muted">转写中</div>
                     <div v-else class="muted">转写失败，访问员已改为手工填写或重试</div>
                   </div>
@@ -366,6 +368,7 @@ const loadAttachments = (d: ReviewDetail, seq: number) => {
   for (const q of d.questions) {
     for (const a of q.attachments ?? []) {
       const id = String(a.attachmentId);
+      if (a.cleared) continue;
       if (!needsAuthFetch(a.previewUrl)) {
         urls[id] = a.previewUrl;
         continue;
@@ -395,7 +398,7 @@ const onAttError = async () => {
     const res = await getReviewTask(props.taskId);
     if (seq !== loadSeq) return;
     for (const q of res.data.questions)
-      for (const a of q.attachments ?? []) if (!needsAuthFetch(a.previewUrl)) urls[String(a.attachmentId)] = a.previewUrl;
+      for (const a of q.attachments ?? []) if (!a.cleared && !needsAuthFetch(a.previewUrl)) urls[String(a.attachmentId)] = a.previewUrl;
   } catch {
     /* 静默 */
   }

@@ -14,6 +14,10 @@ import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.common.mybatis.core.page.TableDataInfo;
 import org.dromara.common.satoken.utils.LoginHelper;
+import org.dromara.gs.appeal.GsAppealRules;
+import org.dromara.gs.appeal.GsAppealStatus;
+import org.dromara.gs.appeal.domain.GsAppeal;
+import org.dromara.gs.appeal.mapper.GsAppealMapper;
 import org.dromara.gs.audit.service.GsAuditLogService;
 import org.dromara.gs.common.GsTenantGuard;
 import org.dromara.gs.config.domain.vo.GsConfigVo;
@@ -25,6 +29,7 @@ import org.dromara.gs.questionnaire.engine.QuestionnaireJson;
 import org.dromara.gs.questionnaire.mapper.GsProjectMapper;
 import org.dromara.gs.questionnaire.mapper.GsQuestionnaireMapper;
 import org.dromara.gs.questionnaire.mapper.GsQuestionnaireVersionMapper;
+import org.dromara.gs.round.GsRoundFinishRules;
 import org.dromara.gs.round.GsRoundStatus;
 import org.dromara.gs.round.domain.GsRound;
 import org.dromara.gs.round.domain.GsRoundStore;
@@ -86,6 +91,7 @@ public class GsRoundServiceImpl implements IGsRoundService {
     private final GsQuestionnaireVersionMapper versionMapper;
     private final IGsConfigService configService;
     private final GsAuditLogService auditLogService;
+    private final GsAppealMapper appealMapper;
 
     @Override
     public TableDataInfo<GsRoundVo> selectPage(GsRoundBo bo, PageQuery pageQuery) {
@@ -410,9 +416,21 @@ public class GsRoundServiceImpl implements IGsRoundService {
         long open = taskMapper.selectCount(new LambdaQueryWrapper<GsTask>()
             .eq(GsTask::getRoundId, roundId)
             .notIn(GsTask::getStatus, GsTaskStatus.RELEASED, GsTaskStatus.CANCELLED));
-        if (open > 0) {
-            throw new ServiceException("还有 " + open + " 个任务未放行或取消，不能完结");
+        long openAppeals = appealMapper.selectCount(new LambdaQueryWrapper<GsAppeal>()
+            .eq(GsAppeal::getRoundId, roundId).ne(GsAppeal::getStatus, GsAppealStatus.CLOSED));
+        List<GsTask> latest = taskMapper.selectList(new LambdaQueryWrapper<GsTask>()
+            .select(GsTask::getReleasedTime)
+            .eq(GsTask::getRoundId, roundId).eq(GsTask::getStatus, GsTaskStatus.RELEASED)
+            .isNotNull(GsTask::getReleasedTime)
+            .orderByDesc(GsTask::getReleasedTime).last("limit 1"));
+        Date latestReleased = latest.isEmpty() ? null : latest.get(0).getReleasedTime();
+        List<String> blockers = GsRoundFinishRules.blockers(open, openAppeals, latestReleased,
+            GsAppealRules.windowDaysOf(round.getConfigSnapshot()), new Date());
+        if (!blockers.isEmpty()) {
+            throw new ServiceException(GsRoundFinishRules.message(blockers));
         }
+        baseMapper.update(null, new LambdaUpdateWrapper<GsRound>()
+            .eq(GsRound::getRoundId, roundId).set(GsRound::getFinishedTime, new Date()));
     }
 
     /**
@@ -587,6 +605,7 @@ public class GsRoundServiceImpl implements IGsRoundService {
             vo.setStoreCount(storeCounts.getOrDefault(r.getRoundId(), 0L));
             vo.setTaskCount(taskCounts.getOrDefault(r.getRoundId(), 0L));
             vo.setPublishedTime(r.getPublishedTime());
+            vo.setFinishedTime(r.getFinishedTime());
             vo.setCreateTime(r.getCreateTime());
             list.add(vo);
         }

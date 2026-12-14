@@ -41,6 +41,8 @@ export interface ReportAttachment {
   audio?: boolean;
   /** 客户无权限时为 false */
   allowed?: boolean;
+  /** 超过保存期限已清理 */
+  cleared?: boolean;
 }
 
 export interface ReportQuestion {

@@ -333,14 +333,16 @@ public class GsReviewService {
         Map<String, List<GsReviewDetailVo.AttachmentRow>> r = new LinkedHashMap<>();
         for (GsAttachment a : attachmentMapper.selectList(new LambdaQueryWrapper<GsAttachment>()
             .eq(GsAttachment::getSheetId, sheet.getSheetId())
-            .eq(GsAttachment::getStatus, GsAttachmentStatus.SAVED)
+            .in(GsAttachment::getStatus, GsAttachmentStatus.SAVED, GsAttachmentStatus.CLEARED)
             .orderByAsc(GsAttachment::getAttachmentId))) {
             GsReviewDetailVo.AttachmentRow row = new GsReviewDetailVo.AttachmentRow();
             row.setAttachmentId(a.getAttachmentId());
             row.setFileName(a.getFileName());
             row.setContentType(a.getContentType());
             row.setFileSize(a.getFileSize());
-            row.setPreviewUrl(previewUrl(a));
+            boolean cleared = GsAttachmentStatus.CLEARED.equals(a.getStatus());
+            row.setCleared(cleared);
+            row.setPreviewUrl(cleared ? null : previewUrl(a));
             r.computeIfAbsent(a.getQuestionKey(), k -> new ArrayList<>()).add(row);
         }
         return r;

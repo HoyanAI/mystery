@@ -38,4 +38,6 @@ public class GsAttachment extends TenantEntity {
     /** 状态：uploading、saved、cleared */
     private String status;
     private Date savedTime;
+    /** 清理时间（超过保存期限） */
+    private Date clearedTime;
 }

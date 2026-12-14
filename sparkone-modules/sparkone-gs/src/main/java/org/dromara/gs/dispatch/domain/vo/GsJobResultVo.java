@@ -33,4 +33,7 @@ public class GsJobResultVo implements Serializable {
 
     /** 自动结案的申诉数 */
     private Integer appealsClosed;
+
+    /** 清理的超过保存期限的附件与口述录音数 */
+    private Integer attachmentsCleared;
 }

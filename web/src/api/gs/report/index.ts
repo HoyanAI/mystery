@@ -18,7 +18,7 @@ export function getReportDetail(taskId: number | string, versionNo?: number): Ax
 }
 
 export function getReportAttachmentUrl(id: number | string): AxiosPromise<ReportUrl> {
-  return request({ url: '/gs/report/attachments/' + id + '/url', method: 'get' });
+  return request({ url: '/gs/report/attachments/' + id + '/url', method: 'get', headers: { silentError: true } });
 }
 
 export function getReportSummary(roundId: number | string, dimension: SummaryDimension): AxiosPromise<ReportSummary> {
@@ -64,5 +64,5 @@ export function withdrawReportFile(fileId: number | string) {
 }
 
 export function getReportFileUrl(fileId: number | string, versionNo?: number): AxiosPromise<ReportUrl> {
-  return request({ url: '/gs/report/files/' + fileId + '/url', method: 'get', params: { versionNo } });
+  return request({ url: '/gs/report/files/' + fileId + '/url', method: 'get', params: { versionNo }, headers: { silentError: true } });
 }

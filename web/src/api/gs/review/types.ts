@@ -60,6 +60,8 @@ export interface ReviewAttachment {
   contentType: string;
   fileSize: number;
   previewUrl: string;
+  /** 超过保存期限已清理 */
+  cleared?: boolean;
 }
 
 export interface ReviewDictation {

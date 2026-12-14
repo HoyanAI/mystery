@@ -39,5 +39,7 @@ public class GsRoundVo implements Serializable {
     /** 任务数 */
     private Long taskCount;
     private Date publishedTime;
+    /** 完结时间 */
+    private Date finishedTime;
     private Date createTime;
 }

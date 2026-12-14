@@ -26,7 +26,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Date;
@@ -132,6 +131,9 @@ public class GsReleaseService {
         if (!GsTaskStatus.QC.equals(task.getStatus())) {
             throw new ServiceException(GsTaskStatus.RELEASED.equals(task.getStatus()) ? "任务已放行" : "任务当前不在待放行状态");
         }
+        if (task.getFinalPrice() == null) {
+            throw new ServiceException("任务没有最终单价，不能放行");
+        }
         GsRound round = data.roundOf(task);
         List<GsAuditStep> steps = GsAuditFlow.parseSteps(round == null ? null : round.getConfigSnapshot());
         if (!GsAuditFlow.isQcStep(steps, task.getCurrentStep())) {
@@ -155,8 +157,9 @@ public class GsReleaseService {
         item.setTaskId(task.getTaskId());
         item.setVisitorId(task.getVisitorId());
         item.setRoundId(task.getRoundId());
-        item.setAmount(task.getFinalPrice() == null ? BigDecimal.ZERO : task.getFinalPrice());
+        item.setAmount(task.getFinalPrice());
         item.setStatus("pending");
+        item.setKind("task");
         settlementMapper.insert(item);
 
         // gs_visitor 是平台级表：完成数加一，最近执行日期取较晚的（答卷首次提交日期）

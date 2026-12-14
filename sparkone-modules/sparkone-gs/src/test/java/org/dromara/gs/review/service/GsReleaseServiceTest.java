@@ -165,6 +165,17 @@ class GsReleaseServiceTest {
     }
 
     @Test
+    void missingFinalPriceBlocksRelease() {
+        GsTask t = qcTask();
+        t.setFinalPrice(null);
+        ServiceException e = assertThrows(ServiceException.class, () -> service.releaseLocked(t, false));
+        assertEquals("任务没有最终单价，不能放行", e.getMessage());
+        verify(reportMapper, never()).insert(any(GsReportVersion.class));
+        verify(settlementMapper, never()).insert(any(GsSettlementItem.class));
+        verify(transition, never()).moveReview(any(), anyString(), any(), any(), any(), anyString(), any());
+    }
+
+    @Test
     void failedAiWithoutCkBlocksRelease() {
         items.removeIf(i -> "q_b".equals(i.getQuestionKey()));
         items.add(item("q_b", GsAnswerLayer.AI, "{}", "failed"));

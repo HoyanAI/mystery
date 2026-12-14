@@ -81,6 +81,8 @@ public class GsReportDetailVo {
         private Boolean audio;
         /** 当前账号是否有权查看；false 时 fileName 为“录音”或“附件”、fileSize 为 null */
         private Boolean allowed;
+        /** 是否已清理（超过保存期限，文件已删除，取地址会提示“附件已清理（超过保存期限）”） */
+        private Boolean cleared;
     }
 
     @Data

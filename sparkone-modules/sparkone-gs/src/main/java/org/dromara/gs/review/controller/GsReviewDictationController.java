@@ -49,6 +49,9 @@ public class GsReviewDictationController {
         GsTenantGuard.requireBrandTenant();
         GsDictation d = dictationMapper.selectOne(new LambdaQueryWrapper<GsDictation>()
             .eq(GsDictation::getDictationId, id), false);
+        if (d != null && org.dromara.gs.dictation.GsDictationStatus.CLEARED.equals(d.getStatus())) {
+            throw new ServiceException(org.dromara.gs.attachment.GsRetentionRules.CLEARED_MESSAGE);
+        }
         if (d == null || !GsAttachmentStatus.STORE_LOCAL.equals(d.getStore())) {
             throw new ServiceException("录音不存在");
         }

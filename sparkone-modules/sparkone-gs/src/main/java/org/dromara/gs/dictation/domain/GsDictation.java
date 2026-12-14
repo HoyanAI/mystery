@@ -39,4 +39,6 @@ public class GsDictation extends TenantEntity {
     private String error;
     /** 转写已尝试次数 */
     private Integer attempts;
+    /** 清理时间（超过保存期限） */
+    private java.util.Date clearedTime;
 }

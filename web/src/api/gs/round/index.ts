@@ -39,7 +39,8 @@ export function closingRound(roundId: string | number) {
 
 // 收尾中 -> 已完结
 export function finishRound(roundId: string | number) {
-  return request({ url: '/gs/round/' + roundId + '/finish', method: 'put' });
+  // silentError：失败原因是多行文本，由页面用对话框逐行显示，拦截器不再弹提示
+  return request({ url: '/gs/round/' + roundId + '/finish', method: 'put', headers: { silentError: true } });
 }
 
 // 当轮名单

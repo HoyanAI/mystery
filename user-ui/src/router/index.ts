@@ -63,6 +63,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '填写', hideTabBar: true }
   },
   {
+    path: '/income',
+    name: 'Income',
+    component: () => import('@/pages/income/index.vue'),
+    meta: { title: '我的收入' }
+  },
+  {
     path: '/:pathMatch(.*)*',
     redirect: '/'
   }
