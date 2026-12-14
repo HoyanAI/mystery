@@ -12,6 +12,7 @@ import org.dromara.common.core.utils.StringUtils;
 import org.dromara.common.log.annotation.Log;
 import org.dromara.common.log.enums.BusinessType;
 import org.dromara.common.satoken.utils.LoginHelper;
+import org.dromara.common.tenant.helper.TenantHelper;
 import org.dromara.common.web.core.BaseController;
 import org.dromara.system.domain.SysMenu;
 import org.dromara.system.domain.bo.SysMenuBo;
@@ -43,7 +44,9 @@ public class SysMenuController extends BaseController {
      */
     @GetMapping("/getRouters")
     public R<List<RouterVo>> getRouters() {
-        List<SysMenu> menus = menuService.selectMenuTreeByUserId(LoginHelper.getUserId());
+        // 菜单按登录租户的角色授权，不能用当前浏览的品牌过滤角色。
+        List<SysMenu> menus = TenantHelper.dynamic(LoginHelper.getTenantId(),
+            () -> menuService.selectMenuTreeByUserId(LoginHelper.getUserId()));
         return R.ok(menuService.buildMenus(menus));
     }
 

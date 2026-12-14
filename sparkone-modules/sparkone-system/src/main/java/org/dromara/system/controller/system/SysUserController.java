@@ -121,10 +121,9 @@ public class SysUserController extends BaseController {
     public R<UserInfoVo> getInfo() {
         UserInfoVo userInfoVo = new UserInfoVo();
         LoginUser loginUser = LoginHelper.getLoginUser();
-        // 超级管理员跨租户浏览时，本人档案仍在 root 租户，查询需跳过租户过滤
-        SysUserVo user = LoginHelper.isSuperAdmin()
-            ? TenantHelper.ignore(() -> userService.selectUserById(loginUser.getUserId()))
-            : userService.selectUserById(loginUser.getUserId());
+        // 切换品牌只影响业务数据，本人档案和角色仍在登录租户。
+        SysUserVo user = TenantHelper.dynamic(loginUser.getTenantId(),
+            () -> userService.selectUserById(loginUser.getUserId()));
         if (ObjectUtil.isNull(user)) {
             return R.fail("没有权限访问用户数据!");
         }
