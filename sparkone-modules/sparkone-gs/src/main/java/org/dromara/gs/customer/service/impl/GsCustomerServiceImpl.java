@@ -17,11 +17,14 @@ import org.dromara.gs.customer.domain.GsCustomerProfile;
 import org.dromara.gs.customer.domain.GsCustomerStore;
 import org.dromara.gs.customer.domain.bo.GsCustomerAuthBo;
 import org.dromara.gs.customer.domain.bo.GsCustomerBo;
+import org.dromara.gs.customer.domain.vo.GsCustomerStoreOptionVo;
 import org.dromara.gs.customer.domain.vo.GsCustomerVo;
 import org.dromara.gs.customer.mapper.GsCustomerProfileMapper;
 import org.dromara.gs.customer.mapper.GsCustomerStoreMapper;
 import org.dromara.gs.customer.service.IGsCustomerService;
 import org.dromara.gs.customer.util.GsCustomerSessionUtil;
+import org.dromara.gs.store.domain.GsStore;
+import org.dromara.gs.store.domain.bo.GsStoreBo;
 import org.dromara.gs.store.mapper.GsStoreMapper;
 import org.dromara.system.domain.SysRole;
 import org.dromara.system.domain.SysUser;
@@ -112,12 +115,38 @@ public class GsCustomerServiceImpl implements IGsCustomerService {
         GsTenantGuard.requireBrandTenant();
         SysUser user = requireCustomer(userId);
         GsCustomerVo vo = toVo(user, profileMapper.selectById(userId));
-        List<Long> storeIds = customerStoreMapper.selectList(new LambdaQueryWrapper<GsCustomerStore>()
-                .select(GsCustomerStore::getStoreId).eq(GsCustomerStore::getUserId, userId))
-            .stream().map(GsCustomerStore::getStoreId).toList();
+        List<Long> storeIds = findStoreIds(userId);
         vo.setStoreIds(storeIds);
         vo.setStoreCount((long) storeIds.size());
         return vo;
+    }
+
+    @Override
+    public List<Long> selectStoreIds(Long userId) {
+        GsTenantGuard.requireBrandTenant();
+        requireCustomer(userId);
+        return findStoreIds(userId);
+    }
+
+    private List<Long> findStoreIds(Long userId) {
+        return customerStoreMapper.selectList(new LambdaQueryWrapper<GsCustomerStore>()
+                .select(GsCustomerStore::getStoreId).eq(GsCustomerStore::getUserId, userId))
+            .stream().map(GsCustomerStore::getStoreId).toList();
+    }
+
+    @Override
+    public TableDataInfo<GsCustomerStoreOptionVo> selectStoreOptions(GsStoreBo bo, PageQuery pageQuery) {
+        GsTenantGuard.requireBrandTenant();
+        LambdaQueryWrapper<GsStore> wrapper = new LambdaQueryWrapper<GsStore>()
+            .select(GsStore::getStoreId, GsStore::getStoreCode, GsStore::getStoreName,
+                GsStore::getCity, GsStore::getRegion, GsStore::getSubRegion)
+            .eq(GsStore::getStatus, SystemConstants.NORMAL)
+            .like(StrUtil.isNotBlank(bo.getStoreCode()), GsStore::getStoreCode, bo.getStoreCode())
+            .like(StrUtil.isNotBlank(bo.getStoreName()), GsStore::getStoreName, bo.getStoreName())
+            .eq(StrUtil.isNotBlank(bo.getCity()), GsStore::getCity, bo.getCity())
+            .orderByDesc(GsStore::getCreateTime).orderByAsc(GsStore::getStoreId);
+        Page<GsCustomerStoreOptionVo> page = storeMapper.selectVoPage(pageQuery.build(), wrapper, GsCustomerStoreOptionVo.class);
+        return TableDataInfo.build(page);
     }
 
     @Override

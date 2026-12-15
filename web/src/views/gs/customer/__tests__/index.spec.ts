@@ -1,0 +1,129 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import * as Vue from 'vue';
+import ElementPlus from 'element-plus';
+import Customer from '../index.vue';
+
+const request = vi.hoisted(() => vi.fn());
+vi.mock('@/utils/request', () => ({ default: request }));
+vi.mock('../../common/tenant', () => ({ isDefaultTenant: () => false }));
+vi.mock('async-validator', async (original) => {
+  const module = await original<any>();
+  return { ...module, default: typeof module.default === 'function' ? module.default : module.default.default };
+});
+
+const prompt = vi.fn();
+const msgSuccess = vi.fn();
+const customers = [
+  { userId: '11', userName: '甲', status: '0' },
+  { userId: '12', userName: '乙', status: '0' }
+];
+const store = { storeId: '21', storeCode: 'S1', storeName: '一店', city: '杭州' };
+
+enableAutoUnmount(afterEach);
+beforeEach(() => {
+  vi.clearAllMocks();
+  for (const name of ['getCurrentInstance', 'ref', 'reactive', 'toRefs', 'onMounted', 'computed', 'nextTick'] as const) vi.stubGlobal(name, Vue[name]);
+  vi.stubGlobal('ElMessageBox', { prompt });
+  request.mockImplementation(async ({ url }) => {
+    switch (url) {
+      case '/gs/customer/list':
+        return { rows: customers, total: customers.length };
+      case '/gs/customer/11':
+        return { data: { ...customers[0], storeIds: [store.storeId] } };
+      case '/gs/customer/11/storeIds':
+        return { data: [store.storeId] };
+      case '/gs/customer/storeOptions':
+      case '/gs/store/list':
+        return { rows: [store], total: 1 };
+      case '/gs/customer/11/password':
+      case '/gs/customer/stores':
+        return {};
+      default:
+        throw new Error('意外请求 ' + url);
+    }
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+async function renderCustomer() {
+  const wrapper = mount(Customer, {
+    global: {
+      plugins: [ElementPlus],
+      directives: { hasPermi: () => {} },
+      config: { globalProperties: { animate: { searchAnimate: {} }, parseTime: () => '', $modal: { msgSuccess } } },
+      stubs: {
+        ElDialog: { props: ['modelValue'], template: '<section v-if="modelValue"><slot /><slot name="footer" /></section>' },
+        RightToolbar: true,
+        Pagination: true
+      }
+    }
+  });
+  await flushPromises();
+  const click = async (text: string) => {
+    await wrapper.findAll('button').find((btn) => btn.text() === text)!.trigger('click');
+    await flushPromises();
+  };
+  request.mockClear();
+  return { wrapper, click };
+}
+
+describe('客户重置密码', () => {
+  it('输入遮盖，取消不发送请求', async () => {
+    const { click } = await renderCustomer();
+    prompt.mockRejectedValueOnce('cancel');
+    await click('重置密码');
+    expect(request).not.toHaveBeenCalled();
+    expect(msgSuccess).not.toHaveBeenCalled();
+    expect(prompt.mock.calls[0][2].inputType).toBe('password');
+  });
+
+  it('确认只提交一次，提示不带新密码', async () => {
+    const { click } = await renderCustomer();
+    const value = '仅用于测试';
+    prompt.mockResolvedValueOnce({ value });
+    await click('重置密码');
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith({ method: 'put', url: '/gs/customer/11/password', data: { password: value } });
+    expect(msgSuccess).toHaveBeenCalledTimes(1);
+    expect(msgSuccess).toHaveBeenCalledWith('修改成功');
+  });
+});
+
+describe('客户授权按授权权限读取', () => {
+  it('单户只取原授权编号和候选，默认覆盖且回填已选门店', async () => {
+    const { wrapper, click } = await renderCustomer();
+    await click('门店授权');
+    expect(request.mock.calls.map(([config]) => config.url)).toEqual(['/gs/customer/11/storeIds', '/gs/customer/storeOptions']);
+    const dialog = wrapper.get('section');
+    expect(dialog.text()).toContain('已选门店 1 个');
+    expect(dialog.get('tbody input[type="checkbox"]').element).toHaveProperty('checked', true);
+    await click('确 定');
+    expect(request).toHaveBeenCalledWith({ method: 'put', url: '/gs/customer/stores', data: { userIds: ['11'], storeIds: ['21'], mode: 'replace' } });
+  });
+
+  it('多户追加及搜索只加载授权候选，不读取客户详情', async () => {
+    const { wrapper, click } = await renderCustomer();
+    for (const checkbox of wrapper.findAll('tbody input[type="checkbox"]')) await checkbox.setValue(true);
+    await click('批量授权');
+    const dialog = wrapper.get('section');
+    expect(dialog.text()).toContain('已选门店 0 个');
+    await dialog.get('input[placeholder="门店编码"]').setValue('S1');
+    await dialog.get('input[placeholder="门店编码"]').trigger('keyup.enter');
+    await flushPromises();
+    expect(request.mock.calls.map(([config]) => config.url)).toEqual(['/gs/customer/storeOptions', '/gs/customer/storeOptions']);
+    expect(request).toHaveBeenLastCalledWith({ method: 'get', url: '/gs/customer/storeOptions', params: expect.objectContaining({ storeCode: 'S1', pageNum: 1 }) });
+    await dialog.get('tbody input[type="checkbox"]').setValue(true);
+    await click('确 定');
+    expect(request).toHaveBeenCalledWith({ method: 'put', url: '/gs/customer/stores', data: { userIds: ['11', '12'], storeIds: ['21'], mode: 'add' } });
+  });
+
+  it('普通修改仍走客户详情', async () => {
+    const { click } = await renderCustomer();
+    await click('修改');
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith({ method: 'get', url: '/gs/customer/11' });
+  });
+});

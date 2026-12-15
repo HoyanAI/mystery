@@ -12,10 +12,14 @@ import org.dromara.gs.customer.domain.bo.GsCustomerAuthBo;
 import org.dromara.gs.customer.domain.bo.GsCustomerBo;
 import org.dromara.gs.customer.domain.bo.GsCustomerPasswordBo;
 import org.dromara.gs.customer.domain.bo.GsCustomerStatusBo;
+import org.dromara.gs.customer.domain.vo.GsCustomerStoreOptionVo;
 import org.dromara.gs.customer.domain.vo.GsCustomerVo;
 import org.dromara.gs.customer.service.IGsCustomerService;
+import org.dromara.gs.store.domain.bo.GsStoreBo;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 /**
  * 客户账号（后台）。员工需先切换到品牌租户
@@ -96,6 +100,20 @@ public class GsCustomerController extends BaseController {
     public R<Void> resetPwd(@PathVariable Long userId, @Validated @RequestBody GsCustomerPasswordBo bo) {
         customerService.resetPassword(userId, bo.getPassword());
         return R.ok();
+    }
+
+    /** 单户授权回填，只返回该客户的已授权门店编号 */
+    @SaCheckPermission("gs:customer:auth")
+    @GetMapping("/{userId}/storeIds")
+    public R<List<Long>> storeIds(@PathVariable Long userId) {
+        return R.ok(customerService.selectStoreIds(userId));
+    }
+
+    /** 单户与批量授权共用的启用门店候选 */
+    @SaCheckPermission("gs:customer:auth")
+    @GetMapping("/storeOptions")
+    public TableDataInfo<GsCustomerStoreOptionVo> storeOptions(GsStoreBo bo, PageQuery pageQuery) {
+        return customerService.selectStoreOptions(bo, pageQuery);
     }
 
     /**

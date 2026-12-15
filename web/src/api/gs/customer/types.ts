@@ -1,3 +1,5 @@
+import type { StoreQuery, StoreVO } from '@/api/gs/store/types';
+
 export interface CustomerVO extends BaseEntity {
   userId: number | string;
   userName: string;
@@ -39,6 +41,9 @@ export interface CustomerQuery extends PageQuery {
 
 /** add 追加、remove 移除、replace 覆盖 */
 export type AuthorizeMode = 'add' | 'remove' | 'replace';
+
+export type StoreOption = Pick<StoreVO, 'storeId' | 'storeCode' | 'storeName' | 'city' | 'region' | 'subRegion'>;
+export type StoreOptionQuery = PageQuery & Pick<StoreQuery, 'storeCode' | 'storeName' | 'city'>;
 
 export interface AuthorizeForm {
   userIds: Array<number | string>;

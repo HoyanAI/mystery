@@ -1,5 +1,5 @@
 import request from '@/utils/request';
-import { AuthorizeForm, CustomerForm, CustomerQuery, CustomerVO } from './types';
+import { AuthorizeForm, CustomerForm, CustomerQuery, CustomerVO, StoreOption, StoreOptionQuery } from './types';
 import { AxiosPromise } from 'axios';
 
 // 查询客户账号列表
@@ -52,6 +52,23 @@ export function resetCustomerPwd(userId: string | number, password: string) {
     url: '/gs/customer/' + userId + '/password',
     method: 'put',
     data: { password }
+  });
+}
+
+// 授权回填只取门店编号，不要求查询客户详情
+export function getCustomerStoreIds(userId: string | number): AxiosPromise<Array<string | number>> {
+  return request({
+    url: `/gs/customer/${userId}/storeIds`,
+    method: 'get'
+  });
+}
+
+// 服务端按当前品牌过滤，仅提供启用门店
+export function listCustomerStoreOptions(query: StoreOptionQuery): AxiosPromise<StoreOption[]> {
+  return request({
+    url: '/gs/customer/storeOptions',
+    method: 'get',
+    params: query
   });
 }
 

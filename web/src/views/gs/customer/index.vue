@@ -190,10 +190,18 @@
 <script setup name="GsCustomer" lang="ts">
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
-import { listCustomer, getCustomer, addCustomer, updateCustomer, changeCustomerStatus, resetCustomerPwd, authorizeStores } from '@/api/gs/customer';
-import { AuthorizeMode, CustomerForm, CustomerQuery, CustomerVO } from '@/api/gs/customer/types';
-import { listStore } from '@/api/gs/store';
-import { StoreQuery, StoreVO } from '@/api/gs/store/types';
+import {
+  listCustomer,
+  getCustomer,
+  addCustomer,
+  updateCustomer,
+  changeCustomerStatus,
+  resetCustomerPwd,
+  getCustomerStoreIds,
+  listCustomerStoreOptions,
+  authorizeStores
+} from '@/api/gs/customer';
+import { AuthorizeMode, CustomerForm, CustomerQuery, CustomerVO, StoreOption, StoreOptionQuery } from '@/api/gs/customer/types';
 import { to } from 'await-to-js';
 import { BRAND_TENANT_TIP, isDefaultTenant } from '../common/tenant';
 import { ACCOUNT_KIND, AUTH_MODE, CUSTOMER_STATUS, flagText, statusMeta, statusOptions } from './status';
@@ -341,6 +349,7 @@ const handleResetPwd = async (row: CustomerVO) => {
       confirmButtonText: '确定',
       cancelButtonText: '取消',
       closeOnClickModal: false,
+      inputType: 'password',
       inputPattern: /^.{5,20}$/,
       inputErrorMessage: '用户密码长度必须介于 5 和 20 之间',
       inputValidator: (value) => (/<|>|"|'|\||\\/.test(value) ? '不能包含非法字符：< > " \' \\ |' : true)
@@ -348,15 +357,15 @@ const handleResetPwd = async (row: CustomerVO) => {
   );
   if (!err && res) {
     await resetCustomerPwd(row.userId, res.value);
-    proxy?.$modal.msgSuccess(`修改成功，新密码是：${res.value}`);
+    proxy?.$modal.msgSuccess('修改成功');
   }
 };
 
 // ---------------- 门店授权 ----------------
 const storeTableRef = ref<ElTableInstance>();
-const storeList = ref<StoreVO[]>([]);
+const storeList = ref<StoreOption[]>([]);
 const storeTotal = ref(0);
-const storeQuery = reactive<Partial<StoreQuery>>({ pageNum: 1, pageSize: 10, storeCode: '', storeName: '', city: '', status: '0' });
+const storeQuery = reactive<StoreOptionQuery>({ pageNum: 1, pageSize: 10, storeCode: '', storeName: '', city: '' });
 
 const auth = reactive({
   visible: false,
@@ -373,7 +382,7 @@ const auth = reactive({
 const loadStores = async () => {
   auth.loading = true;
   try {
-    const res = await listStore(storeQuery);
+    const res = await listCustomerStoreOptions(storeQuery);
     storeList.value = res.rows;
     storeTotal.value = res.total;
     await nextTick();
@@ -388,12 +397,12 @@ const searchStores = () => {
   loadStores();
 };
 
-const handleStoreSelect = (_selection: StoreVO[], row: StoreVO) => {
+const handleStoreSelect = (_selection: StoreOption[], row: StoreOption) => {
   if (auth.storeIds.has(row.storeId)) auth.storeIds.delete(row.storeId);
   else auth.storeIds.add(row.storeId);
 };
 
-const handleStoreSelectAll = (selection: StoreVO[]) => {
+const handleStoreSelectAll = (selection: StoreOption[]) => {
   const checked = selection.length > 0;
   storeList.value.forEach((s) => (checked ? auth.storeIds.add(s.storeId) : auth.storeIds.delete(s.storeId)));
 };
@@ -408,8 +417,8 @@ const handleAuthorize = async (row?: CustomerVO) => {
   auth.storeIds = new Set();
   // 单个账号且选择覆盖时，用已授权门店作为初始勾选更直观
   if (rows.length === 1) {
-    const res = await getCustomer(rows[0].userId);
-    (res.data.storeIds || []).forEach((id) => auth.storeIds.add(id));
+    const res = await getCustomerStoreIds(rows[0].userId);
+    auth.storeIds = new Set(res.data);
     auth.mode = 'replace';
   }
   Object.assign(storeQuery, { pageNum: 1, storeCode: '', storeName: '', city: '' });
