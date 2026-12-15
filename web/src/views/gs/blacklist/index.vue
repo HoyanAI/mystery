@@ -161,7 +161,6 @@ const data = reactive<PageData<BlacklistForm, BlacklistQuery>>({
     status: ''
   },
   rules: {
-    realName: [{ required: true, message: '姓名不能为空', trigger: 'blur' }],
     idCard: [
       { required: true, message: '身份证号不能为空', trigger: 'blur' },
       { validator: (_r: unknown, v: string, cb: (e?: Error) => void) => cb(isIdCard(v) ? undefined : new Error('身份证号格式不正确')), trigger: 'blur' }
