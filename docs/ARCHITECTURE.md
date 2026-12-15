@@ -23,7 +23,7 @@ flowchart LR
 | 模块 | 路径入口 | 核心职责 | 关联依赖和库表 | 长期约束和雷区 | 最近关键 devlog |
 |---|---|---|---|---|---|
 | 启动入口 | `sparkone-admin/` | 启动类、全部配置文件、Flyway 迁移脚本、登录与验证码接口、租户品牌接口、首页概览接口 | `application*.yml`、`db/migration/`、`env-example.properties` | 新增业务模块要在这里改依赖、包扫描和接口文档分组，清单见 `.claude/skills/mystery-coding/references/new-module.md`。开发配置从 `~/.mystery/dev.properties` 读私有配置 | `2026-12-13_jin_framework_开发前框架加固.md`、`2026-12-13_jin_framework_升级SpringBoot4.md` |
-| 系统管理 | `sparkone-modules/sparkone-system/` 的 `controller/system` | 用户、角色、菜单、部门、岗位、字典、参数、通知、客户端、文件与存储配置 | `sys_user`、`sys_role`、`sys_menu`、`sys_dept`、`sys_post`、`sys_dict_*`、`sys_config`、`sys_notice`、`sys_client`、`sys_oss*` 及关联表 | 用户、角色、部门都归属租户。菜单编号 1 到 2104 已占用（2104 是根节点下的“切换租户视角”按钮） | |
+| 系统管理 | `sparkone-modules/sparkone-system/` 的 `controller/system` | 用户、角色、菜单、部门、岗位、字典、参数、通知、客户端、文件与存储配置 | `sys_user`、`sys_role`、`sys_menu`、`sys_dept`、`sys_post`、`sys_dict_*`、`sys_config`、`sys_notice`、`sys_client`、`sys_oss*` 及关联表 | 用户、角色、部门都归属租户。删除后台账号在事务提交后注销该账号的所有会话。菜单编号 1 到 2104 已占用（2104 是根节点下的“切换租户视角”按钮） | `2026-12-15_wsy_framework_删除用户注销旧会话.md` |
 | 租户 | 同上，`SysTenant*`、`TenantSso*` | 租户、租户套餐、租户品牌、企业微信等单点登录配置与通讯录同步 | `sys_tenant`、`sys_tenant_package`、`sys_tenant_sso_config`、`sys_tenant_sso_sync_log` | 新建租户必须先有套餐。内部员工在默认租户 `000000`，持有 `system:tenant:switch` 的可通过请求头 `X-Tenant-Dynamic` 切换租户（判断在 `TenantHelper.canSwitchTenant`，租户列表接口与过滤器共用），本人资料与个人路由（`getInfo`、`getRouters`）只在查询时切回登录租户，权限仍取自员工在默认租户的角色。品牌菜单和权限由 `SysMenuMapper.xml` 按角色授权与所属租户套餐取交集。通讯录同步由 `system/job/TenantSsoSyncJob` 定时执行，默认关闭 | `2026-12-14_wsy_framework_品牌菜单与套餐.md`、`2026-12-14_wsy_framework_切品牌保留身份与菜单.md` |
 | 系统监控 | 同上，`controller/monitor` | 操作日志、登录日志、在线用户、缓存监控 | `sys_oper_log`、`sys_logininfor`、Redis | 登录事件在请求结束前提取 IP、User-Agent 和客户端编号，监听器异步入库。缺少 User-Agent 时，在线用户和登录日志的浏览器、操作系统均记为 Unknown | `2026-12-15_wsy_framework_注册与登录日志.md`、`2026-12-15_wsy_framework_缺少浏览器标识的登录.md` |
 | 大文件上传 | 同上，`SimpleOssController` | 接收大文件并转存到对象存储，文件经应用服务器中转，不是前端直传 | `simple-oss.*` 配置 | 默认存储地址是一个公司域名，使用前要改成实际地址。神访的大附件上传方案尚未确定是否沿用它 | |
@@ -39,7 +39,7 @@ flowchart LR
 | `web` | `BaseController`、全局异常处理、跨站脚本过滤、国际化 | Web 服务器是 Tomcat 11。上传超限的 413 JSON 由最外层的 `PayloadTooLargeFilter` 统一返回；CONNECT、TRACE、TRACK 由 `DisallowedMethodFilter` 拒绝 |
 | `mybatis` | `BaseEntity`、`BaseMapperPlus`、分页 `PageQuery` 和 `TableDataInfo`、数据权限注解 | 数据权限用 `@DataPermission` 加在 Mapper 方法上 |
 | `tenant` | 租户行级过滤、`TenantEntity`、`TenantHelper`、按请求头解析租户 | 不带 `tenant_id` 的表要加入 `tenant.excludes` |
-| `satoken`、`security` | 登录态 `LoginHelper`、权限校验、免登录路径 | 免登录路径在 `security.excludes` |
+| `satoken`、`security` | 登录态 `LoginHelper`、权限校验、免登录路径 | 登录映射和会话以共享 Redis 为准，Caffeine 仅缓存键搜索结果。免登录路径在 `security.excludes` |
 | `redis` | `RedisUtils`、`CacheUtils`、分布式锁 | `CacheUtils` 已改为调用时才取 `CacheManager`，单元测试里可直接模拟；不要再改回静态初始化取 Bean |
 | `oss` | 对象存储客户端，按 `sys_oss_config` 表的配置创建 | 有私有上传方法，会校验对象确实是私有的 |
 | `excel` | 导入导出，`ExcelUtil` | 导出字段用 `@ExcelProperty` 标注在 `*Vo` 上 |
