@@ -6,6 +6,8 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import org.dromara.common.core.validate.AddGroup;
+import org.dromara.common.core.validate.EditGroup;
 import org.dromara.common.mybatis.core.domain.BaseEntity;
 import org.dromara.gs.store.domain.GsStore;
 
@@ -53,8 +55,9 @@ public class GsStoreBo extends BaseEntity {
     @Size(max = 255, message = "地址长度不能超过{max}个字符")
     private String address;
 
-    /** 状态：0 启用，1 停用 */
-    @Pattern(regexp = "^[01]$", message = "状态取值不正确")
+    /** 状态：0 启用，1 停用。修改时空白表示保留原状态 */
+    @Pattern(regexp = "[01]", groups = AddGroup.class, message = "状态取值不正确")
+    @Pattern(regexp = "[01]|\\s*", groups = EditGroup.class, message = "状态取值不正确")
     private String status;
 
     /** 备注 */

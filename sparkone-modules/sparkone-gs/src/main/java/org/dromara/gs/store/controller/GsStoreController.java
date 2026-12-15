@@ -2,9 +2,12 @@ package org.dromara.gs.store.controller;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.groups.Default;
 import lombok.RequiredArgsConstructor;
 import org.dromara.common.core.domain.R;
 import org.dromara.common.core.exception.ServiceException;
+import org.dromara.common.core.validate.AddGroup;
+import org.dromara.common.core.validate.EditGroup;
 import org.dromara.common.excel.utils.ExcelUtil;
 import org.dromara.common.log.annotation.Log;
 import org.dromara.common.log.enums.BusinessType;
@@ -65,7 +68,7 @@ public class GsStoreController extends BaseController {
     @SaCheckPermission("gs:store:add")
     @Log(title = "门店库", businessType = BusinessType.INSERT)
     @PostMapping
-    public R<Void> add(@Validated @RequestBody GsStoreBo bo) {
+    public R<Void> add(@Validated({Default.class, AddGroup.class}) @RequestBody GsStoreBo bo) {
         storeService.insert(bo);
         return R.ok();
     }
@@ -76,7 +79,7 @@ public class GsStoreController extends BaseController {
     @SaCheckPermission("gs:store:edit")
     @Log(title = "门店库", businessType = BusinessType.UPDATE)
     @PutMapping
-    public R<Void> edit(@Validated @RequestBody GsStoreBo bo) {
+    public R<Void> edit(@Validated({Default.class, EditGroup.class}) @RequestBody GsStoreBo bo) {
         storeService.update(bo);
         return R.ok();
     }

@@ -179,6 +179,7 @@ import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import { listStore, getStore, addStore, updateStore, delStore, changeStoreStatus, STORE_IMPORT_URL, STORE_IMPORT_TEMPLATE, STORE_EXPORT } from '@/api/gs/store';
 import { StoreForm, StoreQuery, StoreVO } from '@/api/gs/store/types';
+import { checkPermi } from '@/utils/permission';
 import { globalHeaders } from '@/utils/request';
 import { BRAND_TENANT_TIP, isDefaultTenant } from '../common/tenant';
 import { STORE_STATUS, statusMeta, statusOptions } from './status';
@@ -292,8 +293,9 @@ const handleAdd = () => {
 
 const handleUpdate = async (row: StoreVO) => {
   reset();
-  const res = await getStore(row.storeId);
-  Object.assign(form.value, res.data);
+  // 列表已包含全部表单字段。没有详情查询权时直接回填当前行。
+  const store = checkPermi(['gs:store:query']) ? (await getStore(row.storeId)).data : row;
+  Object.assign(form.value, store);
   dialog.visible = true;
   dialog.title = '修改门店';
 };
