@@ -22,7 +22,6 @@ import org.dromara.gs.customer.domain.vo.GsCustomerVo;
 import org.dromara.gs.customer.mapper.GsCustomerProfileMapper;
 import org.dromara.gs.customer.mapper.GsCustomerStoreMapper;
 import org.dromara.gs.customer.service.IGsCustomerService;
-import org.dromara.gs.customer.util.GsCustomerSessionUtil;
 import org.dromara.gs.store.domain.GsStore;
 import org.dromara.gs.store.domain.bo.GsStoreBo;
 import org.dromara.gs.store.mapper.GsStoreMapper;
@@ -37,6 +36,7 @@ import org.dromara.system.mapper.SysUserRoleMapper;
 import org.dromara.system.service.ISysRoleService;
 import org.dromara.system.service.ISysTenantService;
 import org.dromara.system.service.ISysUserService;
+import org.dromara.system.util.SysUserSessionUtil;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -218,7 +218,7 @@ public class GsCustomerServiceImpl implements IGsCustomerService {
         requireCustomer(userId);
         userService.updateUserStatus(userId, status);
         if ("1".equals(status)) {
-            GsCustomerSessionUtil.logoutAfterCommit(userId);
+            SysUserSessionUtil.logoutAfterCommit(userId);
         }
     }
 
@@ -228,7 +228,7 @@ public class GsCustomerServiceImpl implements IGsCustomerService {
         GsTenantGuard.requireBrandTenant();
         requireCustomer(userId);
         userService.resetUserPwd(userId, BCrypt.hashpw(password));
-        GsCustomerSessionUtil.logoutAfterCommit(userId);
+        SysUserSessionUtil.logoutAfterCommit(userId);
     }
 
     @Override
