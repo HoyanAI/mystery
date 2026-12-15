@@ -52,7 +52,7 @@ public class SysLogininforServiceImpl implements ISysLogininforService {
     @Async
     @EventListener
     public void recordLogininfor(LogininforEvent logininforEvent) {
-        final UserAgent userAgent = UserAgentUtil.parse(logininforEvent.getUserAgent());
+        final UserAgent userAgent = UserAgentUtil.parse(StringUtils.blankToDefault(logininforEvent.getUserAgent(), "Unknown"));
         final String ip = logininforEvent.getIp();
         // 客户端信息
         String clientId = logininforEvent.getClientId();

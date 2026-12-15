@@ -45,7 +45,9 @@ public class UserActionListener implements SaTokenListener {
      */
     @Override
     public void doLogin(String loginType, Object loginId, String tokenValue, SaLoginParameter loginParameter) {
-        UserAgent userAgent = UserAgentUtil.parse(ServletUtils.getRequest().getHeader("User-Agent"));
+        // User-Agent 是可选请求头，Hutool 对空白值返回 null。
+        String header = ServletUtils.getRequest().getHeader("User-Agent");
+        UserAgent userAgent = UserAgentUtil.parse(StringUtils.blankToDefault(header, "Unknown"));
         String ip = ServletUtils.getClientIP();
         UserOnlineDTO dto = new UserOnlineDTO();
         dto.setIpaddr(ip);
