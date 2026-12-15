@@ -25,7 +25,7 @@ flowchart LR
 | 启动入口 | `sparkone-admin/` | 启动类、全部配置文件、Flyway 迁移脚本、登录与验证码接口、租户品牌接口、首页概览接口 | `application*.yml`、`db/migration/`、`env-example.properties` | 新增业务模块要在这里改依赖、包扫描和接口文档分组，清单见 `.claude/skills/mystery-coding/references/new-module.md`。开发配置从 `~/.mystery/dev.properties` 读私有配置 | `2026-12-13_jin_framework_开发前框架加固.md`、`2026-12-13_jin_framework_升级SpringBoot4.md` |
 | 系统管理 | `sparkone-modules/sparkone-system/` 的 `controller/system` | 用户、角色、菜单、部门、岗位、字典、参数、通知、客户端、文件与存储配置 | `sys_user`、`sys_role`、`sys_menu`、`sys_dept`、`sys_post`、`sys_dict_*`、`sys_config`、`sys_notice`、`sys_client`、`sys_oss*` 及关联表 | 用户、角色、部门都归属租户。菜单编号 1 到 2104 已占用（2104 是根节点下的“切换租户视角”按钮） | |
 | 租户 | 同上，`SysTenant*`、`TenantSso*` | 租户、租户套餐、租户品牌、企业微信等单点登录配置与通讯录同步 | `sys_tenant`、`sys_tenant_package`、`sys_tenant_sso_config`、`sys_tenant_sso_sync_log` | 新建租户必须先有套餐。内部员工在默认租户 `000000`，持有 `system:tenant:switch` 的可通过请求头 `X-Tenant-Dynamic` 切换租户（判断在 `TenantHelper.canSwitchTenant`，租户列表接口与过滤器共用），本人资料与个人路由（`getInfo`、`getRouters`）只在查询时切回登录租户，权限仍取自员工在默认租户的角色。品牌菜单和权限由 `SysMenuMapper.xml` 按角色授权与所属租户套餐取交集。通讯录同步由 `system/job/TenantSsoSyncJob` 定时执行，默认关闭 | `2026-12-14_wsy_framework_品牌菜单与套餐.md`、`2026-12-14_wsy_framework_切品牌保留身份与菜单.md` |
-| 系统监控 | 同上，`controller/monitor` | 操作日志、登录日志、在线用户、缓存监控 | `sys_oper_log`、`sys_logininfor`、Redis | | |
+| 系统监控 | 同上，`controller/monitor` | 操作日志、登录日志、在线用户、缓存监控 | `sys_oper_log`、`sys_logininfor`、Redis | 登录事件在请求结束前提取 IP、User-Agent 和客户端编号，监听器异步入库 | `2026-12-15_wsy_framework_注册与登录日志.md` |
 | 大文件上传 | 同上，`SimpleOssController` | 接收大文件并转存到对象存储，文件经应用服务器中转，不是前端直传 | `simple-oss.*` 配置 | 默认存储地址是一个公司域名，使用前要改成实际地址。神访的大附件上传方案尚未确定是否沿用它 | |
 | 第三方集成接口 | 同上，`controller/integration` | 供外部系统校验登录令牌、读取用户信息 | 路径 `/api/integration/**` | **当前已开放**：在 `security.excludes` 里且带 `@SaIgnore`，不登录即可调用，只要求查询参数里带一个有效令牌，会返回完整登录信息；令牌放在查询参数里会进访问日志。神访是否需要尚未确认，不需要就删除，需要就改为服务间凭证鉴权 | |
 | 定时任务开关 | 同上，`system/job/SchedulingConfig` | 全局开启 Spring 定时任务 | | 删掉它所有 `@Scheduled` 任务都不会运行 | `2026-12-13_jin_framework_抽取base.md` |
@@ -43,7 +43,7 @@ flowchart LR
 | `redis` | `RedisUtils`、`CacheUtils`、分布式锁 | `CacheUtils` 已改为调用时才取 `CacheManager`，单元测试里可直接模拟；不要再改回静态初始化取 Bean |
 | `oss` | 对象存储客户端，按 `sys_oss_config` 表的配置创建 | 有私有上传方法，会校验对象确实是私有的 |
 | `excel` | 导入导出，`ExcelUtil` | 导出字段用 `@ExcelProperty` 标注在 `*Vo` 上 |
-| `log` | 操作日志注解 `@Log` | |
+| `log` | 操作日志注解 `@Log`、登录事件 `LogininforEvent` | 请求与操作日志按公共清单排除密码和短信码，参数绑定失败仅记错误数量 |
 | `encrypt`、`sensitive` | 接口加解密 `@ApiEncrypt`、字段加密 `@EncryptField`、返回值脱敏 `@Sensitive` | 字段加密已开启（AES，密钥 `MYBATIS_ENCRYPT_PASSWORD`，启动时校验）。有加密数据后不能换密钥；加密字段只能做等值查询。开发环境接口加密默认关闭 |
 | `idempotent`、`ratelimiter` | 防重复提交 `@RepeatSubmit`、限流 `@RateLimiter` | |
 | `mail`、`sms`、`sse` | 邮件、短信、服务端推送 | 默认都关闭，通过环境变量开启 |

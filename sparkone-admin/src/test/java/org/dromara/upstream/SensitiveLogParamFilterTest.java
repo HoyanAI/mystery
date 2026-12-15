@@ -1,5 +1,16 @@
 package org.dromara.upstream;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.dromara.common.web.filter.RepeatedlyRequestWrapper;
+import org.dromara.common.web.handler.GlobalExceptionHandler;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.MethodParameter;
+import org.springframework.validation.BeanPropertyBindingResult;
+import org.springframework.validation.BindException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import org.dromara.common.log.aspect.LogAspect;
@@ -106,6 +117,54 @@ class SensitiveLogParamFilterTest {
             ReflectionTestUtils.invokeMethod(new PlusWebInvokeTimeInterceptor(), "removeSensitiveFields", root, SystemConstants.EXCLUDE_PROPERTIES);
             assertFalse(root.toString().contains("qa-secret-value"), field);
             assertTrue(root.toString().contains("qa-client"));
+        }
+    }
+
+    @Test
+    void smsCodeIsRemovedFromRegistrationAndLoginLogs() throws Exception {
+        var interceptor = new PlusWebInvokeTimeInterceptor();
+        Logger logger = (Logger) LoggerFactory.getLogger(PlusWebInvokeTimeInterceptor.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            for (String path : List.of("/gs/m/auth/register", "/auth/login")) {
+                var request = new MockHttpServletRequest("POST", path);
+                request.setContentType("application/json");
+                request.setContent("{\"mobile\":\"qa-user\",\"smsCode\":\"qa-marker\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                var response = new MockHttpServletResponse();
+                interceptor.preHandle(new RepeatedlyRequestWrapper(request, response), response, this);
+                interceptor.afterCompletion(request, response, this, null);
+                assertTrue(appender.list.stream().anyMatch(event -> event.getFormattedMessage().contains(path)
+                    && event.getFormattedMessage().contains("qa-user")));
+            }
+            assertTrue(appender.list.stream().noneMatch(event -> event.getFormattedMessage().contains("qa-marker")));
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
+    }
+
+    @Test
+    void validationLogsOmitRejectedValueButKeepClientMessage() throws Exception {
+        String message = "密码长度必须介于 6 和 20 之间";
+        var errors = new BeanPropertyBindingResult(new Object(), "register");
+        errors.addError(new FieldError("register", "password", "qa-marker", false, null, null, message));
+        var handler = new GlobalExceptionHandler();
+        var method = GlobalExceptionHandler.class.getMethod("handleBindException", BindException.class);
+        var invalid = new MethodArgumentNotValidException(new MethodParameter(method, 0), errors);
+        Logger logger = (Logger) LoggerFactory.getLogger(GlobalExceptionHandler.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            assertEquals(message, handler.handleMethodArgumentNotValidException(invalid).getMsg());
+            assertEquals(message, handler.handleBindException(new BindException(errors)).getMsg());
+            assertFalse(appender.list.isEmpty());
+            assertTrue(appender.list.stream().noneMatch(event -> event.getFormattedMessage().contains("qa-marker")));
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
         }
     }
 }
