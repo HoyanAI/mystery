@@ -27,7 +27,7 @@
 
       <van-form @submit="handleSubmit">
         <SurfaceCard tier="lowest">
-          <SectionHeader title="认证资料" subtitle="身份证号提交后不能自行修改" />
+          <SectionHeader title="认证资料" subtitle="驳回后可更正身份证号。审核中或认证通过后不能修改。" />
           <van-cell-group :border="false">
             <van-field
               v-model="form.realName"

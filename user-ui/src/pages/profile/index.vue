@@ -18,6 +18,7 @@
         <template v-if="profile?.authStatus === 'verified'">
           <van-cell title="姓名" :value="profile.realName || '—'" />
           <van-cell title="身份证号" :value="profile.idCard || '—'" />
+          <van-cell title="所在地" :value="profile.city || '—'" />
         </template>
       </van-cell-group>
       <div v-if="needVerify" class="verify-tip">
