@@ -1,0 +1,183 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import * as Vue from 'vue';
+import ElementPlus, { ElSelect } from 'element-plus';
+import { addRound, listRound, updateRound } from '@/api/gs/round';
+import { listQuestionnaire, listQuestionnaireVersions } from '@/api/gs/questionnaire';
+import Round from '../index.vue';
+
+vi.mock('@/api/gs/round', () => ({ listRound: vi.fn(), addRound: vi.fn(), updateRound: vi.fn() }));
+vi.mock('@/api/gs/project', () => ({
+  listProject: async () => ({
+    rows: [
+      { projectId: 'A', projectName: '甲' },
+      { projectId: 'B', projectName: '乙' }
+    ]
+  })
+}));
+vi.mock('@/api/gs/questionnaire', () => ({ listQuestionnaire: vi.fn(), listQuestionnaireVersions: vi.fn() }));
+vi.mock('@/api/gs/store', () => ({}));
+vi.mock('@/utils/request', () => ({ globalHeaders: () => ({}) }));
+vi.mock('../../common/tenant', () => ({ isDefaultTenant: () => false }));
+vi.mock('async-validator', async (original) => {
+  const module = await original<any>();
+  return { ...module, default: typeof module.default === 'function' ? module.default : module.default.default };
+});
+
+enableAutoUnmount(afterEach);
+beforeEach(() => {
+  vi.resetAllMocks();
+  for (const name of ['getCurrentInstance', 'ref', 'reactive', 'toRefs', 'onMounted', 'computed'] as const) vi.stubGlobal(name, Vue[name]);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const draft = {
+  roundId: '1',
+  roundName: '原草稿',
+  status: 'draft',
+  projectId: 'A',
+  projectName: '甲',
+  questionnaireId: 'A1',
+  questionnaireName: '最早问卷',
+  versionId: 'v1',
+  versionNo: 1,
+  startDate: '2026-12-01',
+  endDate: '2026-12-31',
+  admissionRequired: false
+};
+
+async function openDialog(count = 101, action = '修改', versionId = draft.versionId) {
+  vi.mocked(listRound).mockResolvedValue({ rows: [{ ...draft, versionId }], total: 1 } as any);
+  vi.mocked(listQuestionnaire).mockImplementation(async ({ projectId, pageNum = 1, pageSize = 100 }) => {
+    const total = projectId === 'A' ? count : 1;
+    const rows = Array.from({ length: total }, (_, i) => ({
+      questionnaireId: String(projectId) + (total - i),
+      questionnaireName: '问卷' + (total - i)
+    }));
+    return { rows: rows.slice((pageNum - 1) * pageSize, pageNum * pageSize), total } as any;
+  });
+  vi.mocked(listQuestionnaireVersions).mockResolvedValue({
+    data: [
+      { versionId: 'v1', versionNo: 1, status: '0' },
+      { versionId: 'v2', versionNo: 2, status: '1' }
+    ]
+  } as any);
+  const wrapper = mount(Round, {
+    global: {
+      plugins: [ElementPlus],
+      directives: { hasPermi: () => {} },
+      config: { globalProperties: { animate: { searchAnimate: {} }, parseTime: () => '', $modal: { msgSuccess: vi.fn() } } },
+      stubs: {
+        ElDialog: {
+          name: 'ElDialog',
+          props: { modelValue: Boolean, destroyOnClose: Boolean },
+          emits: ['update:modelValue'],
+          template: '<section v-if="modelValue" class="dialog"><slot /><slot name="footer" /></section>'
+        },
+        ElDrawer: true,
+        'i-ep-upload-filled': true,
+        RightToolbar: true,
+        Pagination: true
+      }
+    }
+  });
+  const click = async (text: string) => {
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().replace(/\s/g, '') === text)!
+      .trigger('click');
+    await flushPromises();
+  };
+  await flushPromises();
+  await click(action);
+  const selects = () => wrapper.get('.dialog').findAllComponents(ElSelect);
+  const choose = async (index: number, id: string) => {
+    const select = selects()[index];
+    select.vm.$emit('update:modelValue', id);
+    select.vm.$emit('change', id);
+    await flushPromises();
+  };
+  return { wrapper, click, selects, choose };
+}
+
+describe('轮次问卷选版', () => {
+  it.each([0, 100, 101, 201])('按项目取齐 %i 份启用问卷并回显可用版本', async (count) => {
+    const { selects } = await openDialog(count);
+    const pages = Math.max(1, Math.ceil(count / 100));
+    expect(listQuestionnaire).toHaveBeenCalledTimes(pages);
+    for (let i = 1; i <= pages; i++) {
+      expect(listQuestionnaire).toHaveBeenNthCalledWith(i, { pageNum: i, pageSize: 100, projectId: 'A', status: '0' });
+    }
+    expect(selects()[1].props('filterable')).toBe(true);
+    expect(selects()[1].props('modelValue')).toBe(count ? 'A1' : undefined);
+    expect(selects()[2].props('modelValue')).toBe(count ? 'v1' : undefined);
+    expect(listQuestionnaireVersions).toHaveBeenCalledTimes(count ? 1 : 0);
+  });
+
+  it('原版本已停用时保留问卷，重新选择后才提交有效版本', async () => {
+    const { choose, click, selects } = await openDialog(101, '修改', 'v2');
+    expect(selects()[1].props('modelValue')).toBe('A1');
+    expect(selects()[2].props('modelValue')).toBeUndefined();
+    await choose(2, 'v1');
+    await click('确定');
+    expect(updateRound).toHaveBeenCalledWith(expect.objectContaining({ roundId: '1', projectId: 'A', versionId: 'v1' }));
+  });
+
+  it('上一个项目的列表迟到，不覆盖新项目', async () => {
+    const { choose, selects } = await openDialog(101, '新增');
+    let reply!: (value: any) => void;
+    vi.mocked(listQuestionnaire).mockReturnValueOnce(new Promise((resolve) => (reply = resolve)));
+    await choose(0, 'A');
+    await choose(0, 'B');
+    reply({ rows: [{ questionnaireId: 'A1', questionnaireName: '旧问卷' }], total: 101 });
+    await flushPromises();
+    expect(listQuestionnaire).toHaveBeenCalledTimes(2);
+    expect(selects()[1].props('loading')).toBe(false);
+    expect(
+      selects()[1]
+        .findAllComponents({ name: 'ElOption' })
+        .map((item) => item.props('value'))
+    ).toEqual(['B1']);
+  });
+
+  it('新增可选末页问卷，旧项目的版本迟到也不会覆盖新选择', async () => {
+    const { choose, selects } = await openDialog(101, '新增');
+    await choose(0, 'A');
+    let reply!: (value: any) => void;
+    vi.mocked(listQuestionnaireVersions).mockReturnValueOnce(new Promise((resolve) => (reply = resolve)));
+    await choose(1, 'A1');
+    await choose(0, 'B');
+    await choose(1, 'B1');
+    await choose(2, 'v1');
+    reply({ data: [] });
+    await flushPromises();
+    expect(selects().map((item) => item.props('modelValue'))).toEqual(['B', 'B1', 'v1']);
+  });
+
+  it('关闭修改弹窗后释放表单，新增不沿用原草稿的初始值和校验结果', async () => {
+    const { wrapper, selects, click } = await openDialog();
+    const dialog = wrapper.findComponent({ name: 'ElDialog' });
+    expect(dialog.props('destroyOnClose')).toBe(true);
+    dialog.vm.$emit('update:modelValue', false);
+    await flushPromises();
+    await click('新增');
+    expect(selects().map((item) => item.props('modelValue'))).toEqual([undefined, undefined, undefined]);
+    expect(wrapper.get('.dialog').find('.el-form-item__error').exists()).toBe(false);
+    expect(updateRound).not.toHaveBeenCalled();
+  });
+
+  it('切换项目清空问卷和版本，必填拦截，取消不写草稿，再次新增不带入旧值', async () => {
+    const { wrapper, choose, click, selects } = await openDialog();
+    await choose(0, 'B');
+    expect(selects().map((item) => item.props('modelValue'))).toEqual(['B', undefined, undefined]);
+    await click('确定');
+    await vi.waitFor(() => expect(wrapper.text()).toContain('请选择问卷版本'));
+    await click('取消');
+    await click('新增');
+    expect(selects().map((item) => item.props('modelValue'))).toEqual([undefined, undefined, undefined]);
+    expect(updateRound).not.toHaveBeenCalled();
+    expect(addRound).not.toHaveBeenCalled();
+  });
+});

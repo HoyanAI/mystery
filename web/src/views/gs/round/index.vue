@@ -95,7 +95,7 @@
     </template>
 
     <!-- 新增修改 -->
-    <el-dialog v-model="dialog.visible" :title="dialog.title" width="560px" append-to-body>
+    <el-dialog v-model="dialog.visible" :title="dialog.title" width="560px" append-to-body destroy-on-close>
       <el-form ref="roundFormRef" :model="form" :rules="rules" label-width="100px">
         <el-form-item label="项目" prop="projectId">
           <el-select
@@ -113,7 +113,15 @@
           </el-select>
         </el-form-item>
         <el-form-item label="问卷" prop="questionnaireId">
-          <el-select v-model="questionnaireId" placeholder="先选择项目，再选择问卷" :disabled="!form.projectId" style="width: 100%" @change="handleQuestionnaireChange">
+          <el-select
+            v-model="questionnaireId"
+            placeholder="先选择项目，可输入问卷名称搜索"
+            filterable
+            :loading="questionnaireLoading"
+            :disabled="!form.projectId"
+            style="width: 100%"
+            @change="handleQuestionnaireChange"
+          >
             <el-option v-for="q in questionnaires" :key="q.questionnaireId" :label="q.questionnaireName" :value="q.questionnaireId" />
           </el-select>
         </el-form-item>
@@ -359,28 +367,58 @@ const searchProjects = async (keyword = '') => {
   }
 };
 
-const loadQuestionnaires = async (projectId: number | string) => {
-  const res = await listQuestionnaire({ pageNum: 1, pageSize: 100, projectId, status: '0' });
-  questionnaires.value = res.rows;
-};
+// 切换项目、问卷或重开弹窗后，丢弃上一次选择的异步结果。
+let selectionSeq = 0;
+const questionnaireLoading = ref(false);
 
-const loadVersions = async (qid: number | string) => {
+const loadVersions = async (qid: number | string, versionId?: number | string) => {
+  const seq = ++selectionSeq;
   const res = await listQuestionnaireVersions(qid);
+  if (seq !== selectionSeq) return;
   versions.value = (res.data ?? []).filter((v) => v.status === '0');
+  // 仅回显仍可用的原版本，已停用时让用户重新选。
+  form.value.versionId = versions.value.find((v) => String(v.versionId) === String(versionId))?.versionId;
 };
 
-const handleProjectChange = async () => {
+const loadQuestionnaires = async (projectId: number | string, draft?: RoundVO) => {
+  const seq = ++selectionSeq;
+  questionnaireLoading.value = true;
+  const options: QuestionnaireVO[] = [];
+  try {
+    for (let pageNum = 1; ; pageNum++) {
+      const res = await listQuestionnaire({ pageNum, pageSize: 100, projectId, status: '0' });
+      if (seq !== selectionSeq) return;
+      options.push(...res.rows);
+      if (!res.rows.length || options.length >= res.total) break;
+    }
+    questionnaires.value = options;
+  } finally {
+    if (seq === selectionSeq) questionnaireLoading.value = false;
+  }
+  if (draft) {
+    questionnaireId.value = options.find((q) => String(q.questionnaireId) === String(draft.questionnaireId))?.questionnaireId;
+    if (questionnaireId.value) await loadVersions(questionnaireId.value, draft.versionId);
+  }
+};
+
+const resetSelection = () => {
+  selectionSeq++;
+  questionnaireLoading.value = false;
   questionnaireId.value = undefined;
   form.value.versionId = undefined;
   questionnaires.value = [];
   versions.value = [];
-  if (form.value.projectId) await loadQuestionnaires(form.value.projectId);
 };
 
-const handleQuestionnaireChange = async () => {
+const handleProjectChange = () => {
+  resetSelection();
+  if (form.value.projectId) return loadQuestionnaires(form.value.projectId);
+};
+
+const handleQuestionnaireChange = () => {
   form.value.versionId = undefined;
   versions.value = [];
-  if (questionnaireId.value) await loadVersions(questionnaireId.value);
+  if (questionnaireId.value) return loadVersions(questionnaireId.value);
 };
 
 const dateRange = computed<[string, string] | null>({
@@ -406,10 +444,8 @@ const getList = async () => {
 
 const reset = () => {
   form.value = { ...initFormData };
-  questionnaireId.value = undefined;
-  questionnaires.value = [];
-  versions.value = [];
-  roundFormRef.value?.resetFields();
+  resetSelection();
+  roundFormRef.value?.clearValidate();
 };
 
 const cancel = () => {
@@ -440,22 +476,16 @@ const handleUpdate = async (row: RoundVO) => {
     roundId: row.roundId,
     projectId: row.projectId,
     roundName: row.roundName,
-    versionId: row.versionId,
     startDate: row.startDate,
     endDate: row.endDate,
     admissionRequired: row.admissionRequired
   });
   dialog.visible = true;
   dialog.title = '修改轮次';
-  await searchProjects('');
   if (!projects.value.some((p) => String(p.projectId) === String(row.projectId))) {
     projects.value.unshift({ projectId: row.projectId, projectName: row.projectName } as ProjectVO);
   }
-  await loadQuestionnaires(row.projectId);
-  questionnaireId.value = row.questionnaireId;
-  await loadVersions(row.questionnaireId);
-  // 原版本已停用时，下拉里没有它，让用户重新选
-  if (!versions.value.some((v) => String(v.versionId) === String(row.versionId))) form.value.versionId = undefined;
+  await Promise.all([searchProjects(''), loadQuestionnaires(row.projectId, row)]);
 };
 
 const submitForm = () => {

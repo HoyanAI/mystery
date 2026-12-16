@@ -84,6 +84,8 @@ export const buildConfig = (): any => {
 
   return {
     device: 'mobile',
+    // 题名独占一行，避免在手机画布里和控件争用宽度。
+    formOptions: { form: { labelAlign: 'top' } },
     // 入口裁剪（05 方案第 6 节第 11 项）
     showDevice: false,
     showAi: false,
