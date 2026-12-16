@@ -82,8 +82,8 @@ spring:
     multipart:
       # 单个文件大小
       max-file-size: 50MB
-      # 设置总上传的文件大小
-      max-request-size: 50MB
+      # multipart 请求还包含表单字段和边界，给 50 MiB 文件预留空间
+      max-request-size: 60MB
   mvc:
     # 设置静态资源路径 防止所有请求都去查静态资源
     static-path-pattern: /static/**

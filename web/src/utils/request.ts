@@ -34,6 +34,11 @@ const service = axios.create({
   timeout: 50000
 });
 
+const isSilentError = (config?: InternalAxiosRequestConfig): boolean => {
+  const flag = config?.headers.get('silentError');
+  return flag === true || flag === 'true';
+};
+
 // 请求拦截器
 service.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
@@ -156,6 +161,8 @@ service.interceptors.response.use(
         });
       }
       return Promise.reject('无效的会话，或者会话已过期，请重新登录。');
+    } else if (code !== HttpStatus.SUCCESS && isSilentError(res.config)) {
+      return Promise.reject(new Error(msg));
     } else if (code === HttpStatus.FORBIDDEN) {
       if (res.config.headers?.silentForbidden === true) {
         return Promise.reject(new Error(msg));
@@ -163,15 +170,9 @@ service.interceptors.response.use(
       ElNotification.error({ title: msg });
       return Promise.reject('error');
     } else if (code === HttpStatus.SERVER_ERROR) {
-      if (res.config.headers?.silentError === true) {
-        return Promise.reject(new Error(msg));
-      }
       ElMessage({ message: msg, type: 'error' });
       return Promise.reject(new Error(msg));
     } else if (code === HttpStatus.WARN) {
-      if (res.config.headers?.silentError === true) {
-        return Promise.reject(new Error(msg));
-      }
       ElMessage({ message: msg, type: 'warning' });
       return Promise.reject(new Error(msg));
     } else if (code !== HttpStatus.SUCCESS) {
@@ -194,7 +195,9 @@ service.interceptors.response.use(
     } else if (message.includes('Request failed with status code')) {
       message = '系统接口' + message.substr(message.length - 3) + '异常';
     }
-    ElMessage({ message: message, type: 'error', duration: 5 * 1000 });
+    if (error.response?.status === 401 || !isSilentError(error.config)) {
+      ElMessage({ message: message, type: 'error', duration: 5 * 1000 });
+    }
     return Promise.reject(error);
   }
 );
