@@ -14,11 +14,11 @@
                 filterable
                 remote
                 reserve-keyword
-                :remote-method="searchProjects"
-                :loading="projectLoading"
+                :remote-method="searchFilterProjects"
+                :loading="filterProjectLoading"
                 style="width: 220px"
               >
-                <el-option v-for="p in projects" :key="p.projectId" :label="p.projectName" :value="p.projectId" />
+                <el-option v-for="p in filterProjects" :key="p.projectId" :label="p.projectName" :value="p.projectId" />
               </el-select>
             </el-form-item>
             <el-form-item label="轮次名称" prop="roundName">
@@ -298,10 +298,9 @@
 <script setup name="GsRound" lang="ts">
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
-import { listRound, addRound, updateRound, delRound, publishRound, closingRound, finishRound, listRoundStores, addRoundStores, delRoundStores, roundStoresImportUrl } from '@/api/gs/round';
+import { listRound, listRoundProjectOptions, listRoundFormProjectOptions, addRound, updateRound, delRound, publishRound, closingRound, finishRound, listRoundStores, addRoundStores, delRoundStores, roundStoresImportUrl } from '@/api/gs/round';
 import { RoundForm, RoundImportResult, RoundQuery, RoundStoreVO, RoundVO } from '@/api/gs/round/types';
-import { listProject } from '@/api/gs/project';
-import { ProjectVO } from '@/api/gs/project/types';
+import { useRemoteOptions } from '../common/remoteOptions';
 import { listQuestionnaire, listQuestionnaireVersions } from '@/api/gs/questionnaire';
 import { QuestionnaireVO, VersionVO } from '@/api/gs/questionnaire/types';
 import { listStore } from '@/api/gs/store';
@@ -349,23 +348,15 @@ const data = reactive<PageData<RoundForm, RoundQuery>>({
 const { queryParams, form, rules } = toRefs<PageData<RoundForm, RoundQuery>>(data);
 
 // ---- 项目、问卷、版本
-const projects = ref<ProjectVO[]>([]);
-const projectLoading = ref(false);
+const { options: filterProjects, loading: filterProjectLoading, search: searchFilterProjects } = useRemoteOptions(
+  listRoundProjectOptions, (p) => p.projectId, computed(() => queryParams.value.projectId)
+);
+const { options: projects, loading: projectLoading, search: searchProjects } = useRemoteOptions(
+  listRoundFormProjectOptions, (p) => p.projectId, computed(() => form.value.projectId)
+);
 const questionnaires = ref<QuestionnaireVO[]>([]);
 const versions = ref<VersionVO[]>([]);
 const questionnaireId = ref<number | string | undefined>(undefined);
-
-const searchProjects = async (keyword = '') => {
-  if (defaultTenant.value) return;
-  projectLoading.value = true;
-  try {
-    const res = await listProject({ pageNum: 1, pageSize: 30, projectName: keyword });
-    const kept = projects.value.filter((p) => String(p.projectId) === String(form.value.projectId ?? queryParams.value.projectId) && !res.rows.some((r) => r.projectId === p.projectId));
-    projects.value = [...kept, ...res.rows];
-  } finally {
-    projectLoading.value = false;
-  }
-};
 
 // 切换项目、问卷或重开弹窗后，丢弃上一次选择的异步结果。
 let selectionSeq = 0;
@@ -483,7 +474,7 @@ const handleUpdate = async (row: RoundVO) => {
   dialog.visible = true;
   dialog.title = '修改轮次';
   if (!projects.value.some((p) => String(p.projectId) === String(row.projectId))) {
-    projects.value.unshift({ projectId: row.projectId, projectName: row.projectName } as ProjectVO);
+    projects.value = [{ projectId: row.projectId, projectName: row.projectName }, ...projects.value];
   }
   await Promise.all([searchProjects(''), loadQuestionnaires(row.projectId, row)]);
 };
@@ -667,8 +658,9 @@ const submitAddStores = async () => {
 };
 
 onMounted(() => {
+  if (defaultTenant.value) return;
   getList();
-  searchProjects('');
+  searchFilterProjects();
 });
 </script>
 

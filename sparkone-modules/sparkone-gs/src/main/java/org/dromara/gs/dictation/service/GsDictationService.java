@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.tenant.helper.TenantHelper;
+import org.dromara.gs.answer.GsAnswerLayer;
 import org.dromara.gs.answer.domain.GsAnswerSheet;
 import org.dromara.gs.answer.service.GsAppTaskAccess;
 import org.dromara.gs.attachment.store.GsObjectStore;
@@ -18,6 +19,7 @@ import org.dromara.gs.dictation.domain.bo.GsDictationOrganizeBo;
 import org.dromara.gs.dictation.domain.vo.GsDictationSubmitVo;
 import org.dromara.gs.dictation.domain.vo.GsDictationVo;
 import org.dromara.gs.dictation.mapper.GsDictationMapper;
+import org.dromara.gs.questionnaire.engine.JumpEngine;
 import org.dromara.gs.questionnaire.engine.QuestionnaireSchema;
 import org.dromara.gs.review.service.GsReviewData;
 import org.dromara.gs.task.domain.GsTask;
@@ -128,7 +130,9 @@ public class GsDictationService {
         }
         try {
             access.write(taskId, ctx -> {
-                requireQuestion(ctx.task(), key);
+                GsAnswerSheet existing = access.findSheet(taskId, ctx.visitorId());
+                GsAppTaskAccess.requireWritableSheet(existing);
+                requireQuestion(ctx.task(), existing, key);
                 requireCapacity(taskId, ctx.visitorId(), key);
                 GsAnswerSheet sheet = access.ensureSheet(ctx);
                 GsDictation d = new GsDictation();
@@ -175,17 +179,29 @@ public class GsDictationService {
     /** 任务所属租户上下文里的预检（不加锁） */
     private void precheck(GsTask task, Long visitorId, String questionKey) {
         GsAppTaskAccess.requireWritableStatus(task);
-        requireQuestion(task, questionKey);
-        GsAppTaskAccess.requireWritableSheet(access.findSheet(task.getTaskId(), visitorId));
+        GsAnswerSheet sheet = access.findSheet(task.getTaskId(), visitorId);
+        GsAppTaskAccess.requireWritableSheet(sheet);
+        requireQuestion(task, sheet, questionKey);
         requireCapacity(task.getTaskId(), visitorId, questionKey);
     }
 
-    /** 题目对访问员可见（隐藏题已从结构里去掉）、开了转写、题型为文本 */
-    private void requireQuestion(GsTask task, String questionKey) {
+    /** 检查题型、转写开关及本人已保存作答决定的跳转。 */
+    private void requireQuestion(GsTask task, GsAnswerSheet sheet, String questionKey) {
         GsAppTaskAccess.Visible v = access.visibleSchema(task.getVersionId());
         QuestionnaireSchema.Question q = v.schema().questions().stream()
             .filter(x -> x.key.equals(questionKey)).findFirst().orElse(null);
         GsDictationRules.requireEligible(q);
+        Map<String, Object> answers = new LinkedHashMap<>();
+        if (sheet != null) {
+            for (var item : reviewData.itemsBySheet(List.of(sheet.getSheetId())).getOrDefault(sheet.getSheetId(), List.of())) {
+                if (GsAnswerLayer.VISITOR.equals(item.getLayer())) {
+                    answers.put(item.getQuestionKey(), GsReviewData.parse(item.getValue()));
+                }
+            }
+        }
+        if (JumpEngine.compute(v.full(), answers).skipped().contains(questionKey)) {
+            throw new ServiceException("当前作答已跳过该题，不能新增口述");
+        }
     }
 
     private void requireCapacity(Long taskId, Long visitorId, String questionKey) {

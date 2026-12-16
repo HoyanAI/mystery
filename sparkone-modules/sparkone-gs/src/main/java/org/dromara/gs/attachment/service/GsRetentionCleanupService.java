@@ -73,7 +73,7 @@ public class GsRetentionCleanupService {
         int cleared = 0;
         for (int i = 0; i < MAX_BATCHES; i++) {
             Supplier<List<GsAttachment>> query = () -> attachmentMapper.selectList(new LambdaQueryWrapper<GsAttachment>()
-                .eq(GsAttachment::getStatus, GsAttachmentStatus.SAVED)
+                .in(GsAttachment::getStatus, GsAttachmentStatus.SAVED, GsAttachmentStatus.ARCHIVED)
                 .apply(EXPIRED_TASK.formatted("gs_attachment"), cutoff)
                 .orderByAsc(GsAttachment::getAttachmentId).last("limit " + BATCH_LIMIT));
             List<GsAttachment> found = TenantHelper.ignore(query);
@@ -115,10 +115,12 @@ public class GsRetentionCleanupService {
     }
 
     private int clearAttachment(GsAttachment a) {
+        String clearedStatus = GsAttachmentStatus.ARCHIVED.equals(a.getStatus())
+            ? GsAttachmentStatus.ARCHIVED_CLEARED : GsAttachmentStatus.CLEARED;
         int rows = attachmentMapper.update(null, new LambdaUpdateWrapper<GsAttachment>()
             .eq(GsAttachment::getAttachmentId, a.getAttachmentId())
-            .eq(GsAttachment::getStatus, GsAttachmentStatus.SAVED)
-            .set(GsAttachment::getStatus, GsAttachmentStatus.CLEARED)
+            .eq(GsAttachment::getStatus, a.getStatus())
+            .set(GsAttachment::getStatus, clearedStatus)
             .set(GsAttachment::getClearedTime, new Date()));
         if (rows == 0) {
             return 0;

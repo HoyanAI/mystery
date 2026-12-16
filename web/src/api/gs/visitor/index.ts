@@ -1,5 +1,5 @@
 import request from '@/utils/request';
-import { VisitorQuery, VisitorVO } from './types';
+import { VisitorQuery, VisitorStatusResult, VisitorVO } from './types';
 import { AxiosPromise } from 'axios';
 
 // 查询访问员列表
@@ -37,10 +37,14 @@ export function rejectVisitor(visitorId: string | number, reason: string) {
 }
 
 // 停用或启用访问员（0 正常、1 停用）
-export function changeVisitorStatus(visitorId: string | number, status: string) {
+export function changeVisitorStatus(
+  visitorId: string | number,
+  status: string,
+  confirmReturnedTasks = false
+): AxiosPromise<VisitorStatusResult> {
   return request({
     url: '/gs/visitor/' + visitorId + '/status',
     method: 'put',
-    data: { status }
+    data: { status, confirmReturnedTasks }
   });
 }

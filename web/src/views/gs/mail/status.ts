@@ -13,7 +13,8 @@ export const mailStatusOptions = toOptions(MAIL_STATUS);
 export const MAIL_BIZ_TYPE: Record<string, string> = {
   invitation: '邀请',
   task: '任务通知',
-  reminder: '执行提醒'
+  reminder: '执行提醒',
+  appeal: '申诉'
 };
 
 export const bizTypeLabel = (v?: string): string => (v && MAIL_BIZ_TYPE[v]) || v || '-';

@@ -6,8 +6,11 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -64,14 +67,15 @@ public final class GsSettlementRules {
         return t;
     }
 
-    /**
-     * 访问员是否承接过任务：是当前承接人，或该任务的任务结算条目属于该访问员，或在该任务上有答卷（hasTaskItem 为后两者之一）
-     *
-     * @param currentVisitorId 任务当前承接人，可空
-     * @param hasTaskItem      该任务有属于该访问员的任务结算条目
-     */
-    public static boolean undertook(Long visitorId, Long currentVisitorId, boolean hasTaskItem) {
-        return visitorId != null && (visitorId.equals(currentVisitorId) || hasTaskItem);
+    /** 承接过任务的访问员，包括当前承接人、任务款归属人及在本任务有答卷的访问员。 */
+    public static Set<Long> undertakers(Long currentVisitorId, Collection<Long> taskItemOwners, Collection<Long> sheetOwners) {
+        Set<Long> ids = new LinkedHashSet<>();
+        if (currentVisitorId != null) {
+            ids.add(currentVisitorId);
+        }
+        ids.addAll(taskItemOwners);
+        ids.addAll(sheetOwners);
+        return ids;
     }
 
     /** 参与汇总的一行 */

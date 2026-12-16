@@ -18,6 +18,7 @@ import org.dromara.gs.common.GsTenantGuard;
 import org.dromara.gs.review.domain.GsSettlementItem;
 import org.dromara.gs.review.mapper.GsSettlementItemMapper;
 import org.dromara.gs.round.domain.GsRound;
+import org.dromara.gs.round.domain.vo.GsRoundOptionVo;
 import org.dromara.gs.round.mapper.GsRoundMapper;
 import org.dromara.gs.settlement.GsSettlementRules;
 import org.dromara.gs.settlement.domain.GsSettlementBatch;
@@ -30,6 +31,8 @@ import org.dromara.gs.settlement.domain.vo.GsSettlementDetailExportVo;
 import org.dromara.gs.settlement.domain.vo.GsSettlementExportData;
 import org.dromara.gs.settlement.domain.vo.GsSettlementItemVo;
 import org.dromara.gs.settlement.domain.vo.GsSettlementPendingVo;
+import org.dromara.gs.settlement.domain.vo.GsSettlementVisitorOptionVo;
+import org.dromara.gs.settlement.domain.vo.GsCompensationTaskOptionVo;
 import org.dromara.gs.settlement.domain.vo.GsSettlementSummaryExportVo;
 import org.dromara.gs.settlement.mapper.GsSettlementBatchMapper;
 import org.dromara.gs.task.domain.GsTask;
@@ -138,6 +141,126 @@ public class GsSettlementService {
 
     // ---------------------------------------------------------------- 补偿
 
+    /** 结算筛选仅列本品牌已有条目的轮次。 */
+    public TableDataInfo<GsRoundOptionVo> itemRoundOptions(String keyword, PageQuery pageQuery) {
+        GsTenantGuard.requireBrandTenant();
+        return roundOptions(keyword, pageQuery, "select 1 from gs_settlement_item i"
+            + " where i.tenant_id = gs_round.tenant_id and i.round_id = gs_round.round_id");
+    }
+
+    /** 结算筛选仅列本品牌已有条目的访问员，可随选中的轮次收窄。 */
+    public TableDataInfo<GsSettlementVisitorOptionVo> itemVisitorOptions(Long roundId, String keyword, PageQuery pageQuery) {
+        String tenant = GsTenantGuard.requireBrandTenant();
+        LambdaQueryWrapper<GsVisitor> query = visitorOptionsQuery(keyword);
+        String scope = "select 1 from gs_settlement_item i where i.tenant_id = {0} and i.visitor_id = gs_visitor.visitor_id";
+        if (roundId == null) {
+            query.exists(scope, tenant);
+        } else {
+            query.exists(scope + " and i.round_id = {1}", tenant, roundId);
+        }
+        return visitorOptions(query, pageQuery);
+    }
+
+    /** 补偿轮次含仍有承接人或留有任务款、答卷的任务。 */
+    public TableDataInfo<GsRoundOptionVo> compensationRoundOptions(String keyword, PageQuery pageQuery) {
+        GsTenantGuard.requireBrandTenant();
+        return roundOptions(keyword, pageQuery, "select 1 from gs_task t"
+            + " where t.tenant_id = gs_round.tenant_id and t.round_id = gs_round.round_id and " + taskHasUndertaker("t"));
+    }
+
+    /** 在本品牌和所选轮次中按店码或店名查可补偿任务。 */
+    public TableDataInfo<GsCompensationTaskOptionVo> compensationTaskOptions(Long roundId, String keyword, PageQuery pageQuery) {
+        GsTenantGuard.requireBrandTenant();
+        String search = StrUtil.trim(keyword);
+        Page<GsTask> page = taskMapper.selectPage(optionPage(pageQuery), new LambdaQueryWrapper<GsTask>()
+            .select(GsTask::getTaskId, GsTask::getStoreCode, GsTask::getStoreName, GsTask::getVisitorId)
+            .eq(GsTask::getRoundId, roundId)
+            .apply(taskHasUndertaker("gs_task"))
+            .and(StrUtil.isNotBlank(search), w -> w.like(GsTask::getStoreCode, search).or().like(GsTask::getStoreName, search))
+            .orderByAsc(GsTask::getStoreCode, GsTask::getTaskId));
+        Map<Long, GsVisitor> currentVisitors = visitorsOf(page.getRecords().stream().map(GsTask::getVisitorId).toList());
+        return new TableDataInfo<>(page.getRecords().stream()
+            .map(t -> new GsCompensationTaskOptionVo(t.getTaskId(), t.getStoreCode(), t.getStoreName(), t.getVisitorId(),
+                visitorName(t.getVisitorId() == null ? null : currentVisitors.get(t.getVisitorId()))))
+            .toList(), page.getTotal());
+    }
+
+    /** 补偿选人和保存使用同一承接证据。 */
+    public TableDataInfo<GsSettlementVisitorOptionVo> compensationVisitorOptions(Long taskId, String keyword, PageQuery pageQuery) {
+        GsTenantGuard.requireBrandTenant();
+        Set<Long> undertakers = undertakerIds(requireCompensationTask(taskId));
+        if (undertakers.isEmpty()) {
+            return new TableDataInfo<>(List.of(), 0);
+        }
+        return visitorOptions(visitorOptionsQuery(keyword).in(GsVisitor::getVisitorId, undertakers), pageQuery);
+    }
+
+    private TableDataInfo<GsRoundOptionVo> roundOptions(String keyword, PageQuery pageQuery, String scope) {
+        String search = StrUtil.trim(keyword);
+        Page<GsRound> page = roundMapper.selectPage(optionPage(pageQuery), new LambdaQueryWrapper<GsRound>()
+            .select(GsRound::getRoundId, GsRound::getRoundName)
+            .exists(scope)
+            .like(StrUtil.isNotBlank(search), GsRound::getRoundName, search)
+            .orderByDesc(GsRound::getRoundId));
+        return new TableDataInfo<>(page.getRecords().stream()
+            .map(r -> new GsRoundOptionVo(r.getRoundId(), r.getRoundName())).toList(), page.getTotal());
+    }
+
+    private TableDataInfo<GsSettlementVisitorOptionVo> visitorOptions(LambdaQueryWrapper<GsVisitor> query, PageQuery pageQuery) {
+        Page<GsVisitor> page = visitorMapper.selectPage(optionPage(pageQuery), query);
+        return new TableDataInfo<>(page.getRecords().stream()
+            .map(v -> new GsSettlementVisitorOptionVo(v.getVisitorId(), visitorName(v)))
+            .toList(), page.getTotal());
+    }
+
+    private static String visitorName(GsVisitor v) {
+        return v == null ? null : StrUtil.blankToDefault(v.getRealName(), v.getNickName());
+    }
+
+    private static LambdaQueryWrapper<GsVisitor> visitorOptionsQuery(String keyword) {
+        String search = StrUtil.trim(keyword);
+        return new LambdaQueryWrapper<GsVisitor>()
+            .select(GsVisitor::getVisitorId, GsVisitor::getRealName, GsVisitor::getNickName)
+            .and(StrUtil.isNotBlank(search), w -> w.like(GsVisitor::getRealName, search).or().like(GsVisitor::getNickName, search))
+            .orderByAsc(GsVisitor::getVisitorId);
+    }
+
+    private static <T> Page<T> optionPage(PageQuery pageQuery) {
+        long number = pageQuery.getPageNum() == null ? 1 : Math.max(1, pageQuery.getPageNum());
+        long size = pageQuery.getPageSize() == null ? 30 : Math.max(1, Math.min(100, pageQuery.getPageSize()));
+        return new Page<>(number, size);
+    }
+
+    /** 判断任务是否有承接证据，供轮次和任务候选的分页查询使用。 */
+    private static String taskHasUndertaker(String taskAlias) {
+        return "(" + taskAlias + ".visitor_id is not null"
+            + " or exists (select 1 from gs_settlement_item i where i.tenant_id = " + taskAlias
+            + ".tenant_id and i.task_id = " + taskAlias + ".task_id and i.kind = '" + GsSettlementRules.KIND_TASK + "')"
+            + " or exists (select 1 from gs_answer_sheet s where s.tenant_id = " + taskAlias
+            + ".tenant_id and s.task_id = " + taskAlias + ".task_id))";
+    }
+
+    private GsTask requireCompensationTask(Long taskId) {
+        GsTask task = taskMapper.selectById(taskId);
+        if (task == null) {
+            throw new ServiceException("任务不存在");
+        }
+        return task;
+    }
+
+    private Set<Long> undertakerIds(GsTask task) {
+        List<Long> taskOwners = itemMapper.selectList(new LambdaQueryWrapper<GsSettlementItem>()
+                .select(GsSettlementItem::getVisitorId)
+                .eq(GsSettlementItem::getTaskId, task.getTaskId())
+                .eq(GsSettlementItem::getKind, GsSettlementRules.KIND_TASK))
+            .stream().map(GsSettlementItem::getVisitorId).toList();
+        List<Long> sheetOwners = sheetMapper.selectList(new LambdaQueryWrapper<GsAnswerSheet>()
+                .select(GsAnswerSheet::getVisitorId)
+                .eq(GsAnswerSheet::getTaskId, task.getTaskId()))
+            .stream().map(GsAnswerSheet::getVisitorId).toList();
+        return GsSettlementRules.undertakers(task.getVisitorId(), taskOwners, sheetOwners);
+    }
+
     /**
      * 新增手工补偿：任务属于当前租户，访问员承接过该任务（当前承接人、有该任务的任务结算条目、
      * 或在该任务上有答卷——到店后被撤回或任务取消的情形）；写审计
@@ -147,22 +270,11 @@ public class GsSettlementService {
         String tenantId = GsTenantGuard.requireBrandTenant();
         BigDecimal amount = GsSettlementRules.checkCompensationAmount(bo.getAmount());
         String reason = GsSettlementRules.checkReason(bo.getReason());
-        GsTask task = taskMapper.selectById(bo.getTaskId());
-        if (task == null) {
-            throw new ServiceException("任务不存在");
-        }
+        GsTask task = requireCompensationTask(bo.getTaskId());
         if (visitorMapper.selectById(bo.getVisitorId()) == null) {
             throw new ServiceException("访问员不存在");
         }
-        boolean hasTaskItem = itemMapper.selectCount(new LambdaQueryWrapper<GsSettlementItem>()
-            .eq(GsSettlementItem::getTaskId, task.getTaskId())
-            .eq(GsSettlementItem::getVisitorId, bo.getVisitorId())
-            .eq(GsSettlementItem::getKind, GsSettlementRules.KIND_TASK)) > 0;
-        boolean hasSheet = !bo.getVisitorId().equals(task.getVisitorId()) && !hasTaskItem
-            && sheetMapper.selectCount(new LambdaQueryWrapper<GsAnswerSheet>()
-            .eq(GsAnswerSheet::getTaskId, task.getTaskId())
-            .eq(GsAnswerSheet::getVisitorId, bo.getVisitorId())) > 0;
-        if (!GsSettlementRules.undertook(bo.getVisitorId(), task.getVisitorId(), hasTaskItem || hasSheet)) {
+        if (!undertakerIds(task).contains(bo.getVisitorId())) {
             throw new ServiceException("该访问员没有承接过这个任务，不能补偿");
         }
         GsSettlementItem item = new GsSettlementItem();

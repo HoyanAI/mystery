@@ -1,6 +1,15 @@
 import request from '@/utils/request';
 import { RoundForm, RoundQuery, RoundStoreAddForm, RoundStoreVO, RoundVO } from './types';
 import { AxiosPromise } from 'axios';
+import type { OptionPage, OptionQuery, RoundProjectOptionVO } from './types';
+
+export function listRoundProjectOptions(params: OptionQuery) {
+  return request<unknown, OptionPage<RoundProjectOptionVO>>({ url: '/gs/round/project-options', method: 'get', params });
+}
+
+export function listRoundFormProjectOptions(params: OptionQuery) {
+  return request<unknown, OptionPage<RoundProjectOptionVO>>({ url: '/gs/round/form-project-options', method: 'get', params });
+}
 
 // 轮次列表
 export function listRound(query: Partial<RoundQuery>): AxiosPromise<RoundVO[]> {

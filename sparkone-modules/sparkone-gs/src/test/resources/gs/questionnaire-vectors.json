@@ -1225,7 +1225,7 @@
    }
   },
   {
-   "name": "隐藏题照常计入分母-由CK判定得分",
+   "name": "双隐藏题有CK判定但不计分",
    "scoreMode": "pass_rate",
    "schema": [
     {
@@ -1283,17 +1283,17 @@
     "skippedModules": [],
     "questionScores": {
      "q_a": 10,
-     "q_h": 8
+     "q_h": null
     },
     "moduleScores": {
-     "m_1": 90
+     "m_1": 100
     },
-    "total": 90,
+    "total": 100,
     "missingRequired": []
    }
   },
   {
-   "name": "隐藏题CK未判定-按0分计入",
+   "name": "访问员隐藏题缺CK判定仍不计分",
    "scoreMode": "pass_rate",
    "schema": [
     {
@@ -1347,12 +1347,12 @@
     "skippedModules": [],
     "questionScores": {
      "q_a": 10,
-     "q_h": 0
+     "q_h": null
     },
     "moduleScores": {
-     "m_1": 50
+     "m_1": 100
     },
-    "total": 50,
+    "total": 100,
     "missingRequired": []
    }
   },

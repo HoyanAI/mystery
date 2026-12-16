@@ -42,6 +42,28 @@ export interface CompensationForm {
   reason: string;
 }
 
+export interface SettlementOptionQuery extends PageQuery {
+  keyword?: string;
+}
+
+export interface SettlementRoundOption {
+  roundId: number | string;
+  roundName: string;
+}
+
+export interface SettlementVisitorOption {
+  visitorId: number | string;
+  visitorName: string;
+}
+
+export interface CompensationTaskOption {
+  taskId: number | string;
+  storeCode: string;
+  storeName: string;
+  visitorId?: number | string;
+  visitorName?: string;
+}
+
 export interface BatchForm {
   roundId?: number | string;
   remark?: string;

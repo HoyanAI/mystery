@@ -1,6 +1,11 @@
 import request from '@/utils/request';
 import { AxiosPromise } from 'axios';
 import type { AppealAdjustBody, AppealDetail, AppealPreview, AppealQuery, AppealRow, AppealVo } from './types';
+import type { OptionPage, OptionQuery, RoundOptionVO } from '../round/types';
+
+export function listAppealRoundOptions(params: OptionQuery) {
+  return request<unknown, OptionPage<RoundOptionVO>>({ url: '/gs/appeal/round-options', method: 'get', params });
+}
 
 export function listAppeals(params: AppealQuery): Promise<{ rows: AppealRow[]; total: number }> {
   return request({ url: '/gs/appeal/list', method: 'get', params }) as any;

@@ -1,6 +1,16 @@
 import request from '@/utils/request';
 import { AdmissionForm, AdmissionVO, CandidateQuery, CandidateVO, InvitationVO, InviteForm, InviteResult } from './types';
 import { AxiosPromise } from 'axios';
+import type { OptionPage, OptionQuery, RoundOptionVO } from '../round/types';
+import type { TaskVO } from '../task/types';
+
+export function listDispatchRoundOptions(params: OptionQuery) {
+  return request<unknown, OptionPage<RoundOptionVO>>({ url: '/gs/dispatch/round-options', method: 'get', params });
+}
+
+export function listDispatchTasks(params: PageQuery & { roundId: string | number; onlyUnassigned: boolean }) {
+  return request<unknown, { rows: TaskVO[]; total: number }>({ url: '/gs/dispatch/tasks', method: 'get', params });
+}
 
 // 候选访问员（分页）
 export function listCandidates(query: Partial<CandidateQuery>): AxiosPromise<CandidateVO[]> {

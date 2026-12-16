@@ -6,7 +6,7 @@
       <SurfaceCard tier="lowest" class="filter-card">
         <el-form ref="queryFormRef" :model="queryParams" :inline="true">
           <el-form-item label="轮次" prop="roundId">
-            <el-select v-model="queryParams.roundId" placeholder="全部轮次" clearable filterable style="width: 240px">
+            <el-select v-model="queryParams.roundId" placeholder="全部轮次" clearable filterable remote :remote-method="loadRounds" :loading="roundLoading" style="width: 240px" @change="closeDetail">
               <el-option v-for="r in rounds" :key="r.roundId" :label="r.roundName" :value="r.roundId" />
             </el-select>
           </el-form-item>
@@ -69,7 +69,7 @@
           </el-table-column>
           <el-table-column label="操作" width="90" align="center" fixed="right">
             <template #default="scope">
-              <el-button v-hasPermi="['gs:review:query']" link type="primary" @click.stop="openDetail(scope.row)">审核</el-button>
+              <el-button v-if="canViewDetail" link type="primary" @click.stop="openDetail(scope.row)">审核</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -80,7 +80,7 @@
     </template>
 
     <el-drawer v-model="drawer.visible" :title="drawerTitle" size="100%" append-to-body destroy-on-close>
-      <ReviewDetail v-if="drawer.taskId" :task-id="drawer.taskId" @loaded="onLoaded" @done="onDone" />
+      <ReviewDetail v-if="drawer.visible && canViewDetail && drawer.taskId" :task-id="drawer.taskId" @loaded="onLoaded" @done="onDone" />
     </el-drawer>
   </div>
 </template>
@@ -89,16 +89,17 @@
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import ReviewDetail from './components/ReviewDetail.vue';
-import { listReviewTasks } from '@/api/gs/review';
+import { listReviewRoundOptions, listReviewTasks } from '@/api/gs/review';
 import type { ReviewDetail as ReviewDetailData, ReviewQuery, ReviewTaskVO } from '@/api/gs/review/types';
-import { listRound } from '@/api/gs/round';
-import type { RoundVO } from '@/api/gs/round/types';
+import { checkPermi } from '@/utils/permission';
+import { useRemoteOptions } from '../common/remoteOptions';
 import { BRAND_TENANT_TIP_ROUND, isDefaultTenant } from '../common/tenant';
 import { TASK_STATUS, statusMeta } from '../task/status';
 import { scoreText } from './review';
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const defaultTenant = computed(() => isDefaultTenant());
+const canViewDetail = computed(() => checkPermi(['gs:review:query']));
 
 const list = ref<ReviewTaskVO[]>([]);
 const loading = ref(false);
@@ -106,15 +107,9 @@ const total = ref(0);
 const queryFormRef = ref<ElFormInstance>();
 const queryParams = ref<ReviewQuery>({ pageNum: 1, pageSize: 10, roundId: undefined, status: '', step: '', aiFailed: undefined, storeCode: '' });
 
-const rounds = ref<RoundVO[]>([]);
-const loadRounds = async () => {
-  const all: RoundVO[] = [];
-  for (const status of ['running', 'closing']) {
-    const res = await listRound({ pageNum: 1, pageSize: 100, status });
-    all.push(...res.rows);
-  }
-  rounds.value = all;
-};
+const { options: rounds, loading: roundLoading, search: loadRounds } = useRemoteOptions(
+  listReviewRoundOptions, (r) => r.roundId, computed(() => queryParams.value.roundId)
+);
 
 const getList = async () => {
   if (defaultTenant.value) return;
@@ -135,12 +130,14 @@ const resetQuery = () => {
   queryFormRef.value?.resetFields();
   queryParams.value.roundId = undefined;
   queryParams.value.aiFailed = undefined;
+  closeDetail();
   handleQuery();
 };
 
 const drawer = reactive({ visible: false, taskId: '' as number | string, title: '' });
 const drawerTitle = computed(() => (drawer.title ? `审核：${drawer.title}` : '审核'));
 const openDetail = (row: ReviewTaskVO) => {
+  if (!canViewDetail.value) return;
   drawer.title = `${row.storeCode} ${row.storeName}`;
   drawer.taskId = row.taskId;
   drawer.visible = true;
@@ -148,8 +145,12 @@ const openDetail = (row: ReviewTaskVO) => {
 const onLoaded = (d: ReviewDetailData) => {
   drawer.title = `${d.task.storeCode} ${d.task.storeName}（${d.task.currentStepName}）`;
 };
-const onDone = () => {
+const closeDetail = () => {
   drawer.visible = false;
+  drawer.taskId = '';
+};
+const onDone = () => {
+  closeDetail();
   getList();
 };
 

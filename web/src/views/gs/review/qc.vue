@@ -6,7 +6,7 @@
       <SurfaceCard tier="lowest" class="filter-card">
         <el-form :inline="true">
           <el-form-item label="轮次">
-            <el-select v-model="roundId" placeholder="请选择轮次" filterable style="width: 260px" @change="handleQuery">
+            <el-select v-model="roundId" placeholder="请选择轮次" clearable filterable remote :remote-method="loadRounds" :loading="roundLoading" style="width: 260px" @change="handleQuery">
               <el-option v-for="r in rounds" :key="r.roundId" :label="r.roundName" :value="r.roundId" />
             </el-select>
           </el-form-item>
@@ -17,7 +17,7 @@
       </SurfaceCard>
 
       <SurfaceCard tier="lowest" no-pad class="table-card">
-        <el-table v-loading="loading" border :data="list" empty-text="请选择轮次，或该轮暂无处在 QC 步骤的任务">
+        <el-table v-loading="loading" border :data="list" empty-text="请选择轮次，或该轮暂无处在 QC 步骤的任务" @row-click="openDetail">
           <el-table-column label="门店编码" align="center" prop="storeCode" width="130" />
           <el-table-column label="门店名称" prop="storeName" show-overflow-tooltip />
           <el-table-column label="城市" align="center" prop="city" width="90" />
@@ -35,7 +35,7 @@
           </el-table-column>
           <el-table-column label="操作" width="100" align="center" fixed="right">
             <template #default="scope">
-              <el-button v-hasPermi="['gs:review:query']" link type="primary" @click="openDetail(scope.row)">{{ scope.row.qcSampled ? '审核放行' : '查看放行' }}</el-button>
+              <el-button v-if="canViewDetail" link type="primary" @click.stop="openDetail(scope.row)">{{ scope.row.qcSampled ? '审核放行' : '查看放行' }}</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -46,7 +46,7 @@
     </template>
 
     <el-drawer v-model="drawer.visible" :title="drawer.title" size="100%" append-to-body destroy-on-close>
-      <ReviewDetail v-if="drawer.taskId" :task-id="drawer.taskId" @done="onDone" />
+      <ReviewDetail v-if="drawer.visible && canViewDetail && drawer.taskId" :task-id="drawer.taskId" @done="onDone" />
     </el-drawer>
   </div>
 </template>
@@ -55,50 +55,49 @@
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import ReviewDetail from './components/ReviewDetail.vue';
-import { listReviewTasks, releaseBatch } from '@/api/gs/review';
+import { listReviewRoundOptions, listReviewTasks, releaseBatch } from '@/api/gs/review';
 import type { ReviewQuery, ReviewTaskVO } from '@/api/gs/review/types';
-import { listRound } from '@/api/gs/round';
-import type { RoundVO } from '@/api/gs/round/types';
+import { checkPermi } from '@/utils/permission';
+import { useRemoteOptions } from '../common/remoteOptions';
 import { ask } from '../common/confirm';
 import { BRAND_TENANT_TIP_ROUND, isDefaultTenant } from '../common/tenant';
 import { scoreText } from './review';
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const defaultTenant = computed(() => isDefaultTenant());
+const canViewDetail = computed(() => checkPermi(['gs:review:query']));
 
 const roundId = ref<number | string>();
-const rounds = ref<RoundVO[]>([]);
 const list = ref<ReviewTaskVO[]>([]);
 const loading = ref(false);
 const batching = ref(false);
 const total = ref(0);
 const queryParams = ref<ReviewQuery>({ pageNum: 1, pageSize: 20, status: 'qc' });
 
-const loadRounds = async () => {
-  const all: RoundVO[] = [];
-  for (const status of ['running', 'closing']) {
-    const res = await listRound({ pageNum: 1, pageSize: 100, status });
-    all.push(...res.rows);
-  }
-  rounds.value = all;
-};
+const { options: rounds, loading: roundLoading, search: loadRounds } = useRemoteOptions(listReviewRoundOptions, (r) => r.roundId, roundId);
 
 const getList = async () => {
   if (defaultTenant.value || !roundId.value) {
     list.value = [];
     total.value = 0;
+    loading.value = false;
     return;
   }
+  const selectedRound = roundId.value;
   loading.value = true;
   try {
-    const res = await listReviewTasks({ ...queryParams.value, roundId: roundId.value, status: 'qc' });
+    const res = await listReviewTasks({ ...queryParams.value, roundId: selectedRound, status: 'qc' });
+    if (roundId.value !== selectedRound) return;
     list.value = res.rows;
     total.value = res.total;
   } finally {
-    loading.value = false;
+    if (roundId.value === selectedRound) loading.value = false;
   }
 };
 const handleQuery = () => {
+  closeDetail();
+  list.value = [];
+  total.value = 0;
   queryParams.value.pageNum = 1;
   getList();
 };
@@ -124,12 +123,17 @@ const handleBatch = async () => {
 
 const drawer = reactive({ visible: false, taskId: '' as number | string, title: '' });
 const openDetail = (row: ReviewTaskVO) => {
+  if (!canViewDetail.value) return;
   drawer.title = `QC 放行：${row.storeCode} ${row.storeName}`;
   drawer.taskId = row.taskId;
   drawer.visible = true;
 };
-const onDone = () => {
+const closeDetail = () => {
   drawer.visible = false;
+  drawer.taskId = '';
+};
+const onDone = () => {
+  closeDetail();
   getList();
 };
 

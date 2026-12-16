@@ -4,6 +4,7 @@ import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.common.mybatis.core.page.TableDataInfo;
 import org.dromara.gs.visitor.domain.bo.GsVisitorBo;
 import org.dromara.gs.visitor.domain.vo.GsVisitorVo;
+import org.dromara.gs.visitor.domain.vo.GsVisitorStatusResultVo;
 
 import java.util.List;
 
@@ -30,5 +31,5 @@ public interface IGsVisitorService {
     void reject(Long visitorId, String reason);
 
     /** 在正常与停用之间切换，已拉黑的不能用它修改 */
-    void changeStatus(Long visitorId, String status);
+    GsVisitorStatusResultVo changeStatus(Long visitorId, String status, boolean confirmReturnedTasks);
 }

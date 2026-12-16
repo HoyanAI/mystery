@@ -7,8 +7,12 @@
         <SurfaceCard v-show="showSearch" tier="lowest" class="filter-card">
           <el-form ref="queryFormRef" :model="queryParams" :inline="true">
             <el-form-item label="轮次" prop="roundId">
-              <el-select v-model="queryParams.roundId" placeholder="全部轮次" clearable filterable style="width: 220px">
-                <el-option v-for="r in rounds" :key="r.roundId" :label="r.roundName" :value="r.roundId" />
+              <el-select v-model="queryParams.roundId" placeholder="全部轮次" clearable filterable remote :remote-method="itemRounds.search"
+                :loading="itemRounds.state.loading" style="width: 220px" @change="handleFilterRoundChange">
+                <el-option v-for="r in itemRounds.state.rows" :key="r.roundId" :label="r.roundName" :value="r.roundId" />
+                <template v-if="itemRounds.state.hasMore" #footer>
+                  <el-button link type="primary" @click="itemRounds.more">加载更多轮次</el-button>
+                </template>
               </el-select>
             </el-form-item>
             <el-form-item label="访问员" prop="visitorId">
@@ -19,11 +23,14 @@
                 filterable
                 remote
                 reserve-keyword
-                :remote-method="searchVisitors"
-                :loading="visitorLoading"
+                :remote-method="itemVisitors.search"
+                :loading="itemVisitors.state.loading"
                 style="width: 180px"
               >
-                <el-option v-for="v in visitors" :key="v.visitorId" :label="visitorLabel(v)" :value="v.visitorId" />
+                <el-option v-for="v in itemVisitors.state.rows" :key="v.visitorId" :label="v.visitorName" :value="v.visitorId" />
+                <template v-if="itemVisitors.state.hasMore" #footer>
+                  <el-button link type="primary" @click="itemVisitors.more">加载更多访问员</el-button>
+                </template>
               </el-select>
             </el-form-item>
             <el-form-item label="状态" prop="status">
@@ -112,18 +119,32 @@
     <el-dialog v-model="dialog.visible" title="新增补偿" width="560px" append-to-body>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
         <el-form-item label="轮次" prop="roundId">
-          <el-select v-model="form.roundId" placeholder="先选择轮次" filterable style="width: 100%" @change="handleRoundChange">
-            <el-option v-for="r in rounds" :key="r.roundId" :label="r.roundName" :value="r.roundId" />
+          <el-select v-model="form.roundId" placeholder="搜索轮次" filterable remote :remote-method="compensationRounds.search"
+            :loading="compensationRounds.state.loading" style="width: 100%" @change="handleRoundChange">
+            <el-option v-for="r in compensationRounds.state.rows" :key="r.roundId" :label="r.roundName" :value="r.roundId" />
+            <template v-if="compensationRounds.state.hasMore" #footer>
+              <el-button link type="primary" @click="compensationRounds.more">加载更多轮次</el-button>
+            </template>
           </el-select>
         </el-form-item>
         <el-form-item label="任务" prop="taskId">
-          <el-select v-model="form.taskId" placeholder="选择已放行的任务" :disabled="!form.roundId" :loading="taskLoading" filterable style="width: 100%" @change="handleTaskChange">
-            <el-option v-for="t in tasks" :key="t.taskId" :label="t.storeCode + ' ' + t.storeName + (t.visitorName ? '（' + t.visitorName + '）' : '')" :value="t.taskId" />
+          <el-select v-model="form.taskId" placeholder="输入店码或店名搜索" :disabled="!form.roundId" filterable remote
+            :remote-method="compensationTasks.search" :loading="compensationTasks.state.loading" :validate-event="false"
+            style="width: 100%" @change="handleTaskChange">
+            <el-option v-for="t in compensationTasks.state.rows" :key="t.taskId" :label="t.storeCode + ' ' + t.storeName" :value="t.taskId" />
+            <template v-if="compensationTasks.state.hasMore" #footer>
+              <el-button link type="primary" @click="compensationTasks.more">加载更多任务</el-button>
+            </template>
           </el-select>
         </el-form-item>
         <el-form-item label="访问员" prop="visitorId">
-          <el-select v-model="form.visitorId" placeholder="默认为任务承接人，可搜索更换" filterable remote reserve-keyword :remote-method="searchVisitors" :loading="visitorLoading" style="width: 100%">
-            <el-option v-for="v in visitors" :key="v.visitorId" :label="visitorLabel(v)" :value="v.visitorId" />
+          <el-select v-model="form.visitorId" placeholder="选择承接过此任务的访问员" :disabled="!form.taskId" filterable remote
+            :remote-method="compensationVisitors.search" :loading="compensationVisitors.state.loading" :validate-event="false"
+            style="width: 100%" @change="formRef?.clearValidate('visitorId')">
+            <el-option v-for="v in compensationVisitors.state.rows" :key="v.visitorId" :label="v.visitorName" :value="v.visitorId" />
+            <template v-if="compensationVisitors.state.hasMore" #footer>
+              <el-button link type="primary" @click="compensationVisitors.more">加载更多访问员</el-button>
+            </template>
           </el-select>
         </el-form-item>
         <el-form-item label="金额（元）" prop="amount">
@@ -145,8 +166,12 @@
     <el-dialog v-model="gen.visible" title="生成工资表" width="520px" append-to-body>
       <el-form label-width="80px">
         <el-form-item label="范围">
-          <el-select v-model="gen.roundId" placeholder="全部轮次" clearable filterable style="width: 100%" @change="loadSummary">
-            <el-option v-for="r in rounds" :key="r.roundId" :label="r.roundName" :value="r.roundId" />
+          <el-select v-model="gen.roundId" placeholder="全部轮次" clearable filterable remote :remote-method="itemRounds.search"
+            :loading="itemRounds.state.loading" style="width: 100%" @change="loadSummary">
+            <el-option v-for="r in itemRounds.state.rows" :key="r.roundId" :label="r.roundName" :value="r.roundId" />
+            <template v-if="itemRounds.state.hasMore" #footer>
+              <el-button link type="primary" @click="itemRounds.more">加载更多轮次</el-button>
+            </template>
           </el-select>
         </el-form-item>
         <el-form-item label="备注">
@@ -174,21 +199,25 @@
 <script setup name="GsSettlement" lang="ts">
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
-import { addCompensation, createBatch, delCompensation, getSettlementPending, listSettlementItems } from '@/api/gs/settlement';
-import { CompensationForm, SettlementItemQuery, SettlementItemVO, SettlementPending } from '@/api/gs/settlement/types';
-import { listRound } from '@/api/gs/round';
-import { RoundVO } from '@/api/gs/round/types';
-import { listTask } from '@/api/gs/task';
-import { TaskVO } from '@/api/gs/task/types';
-import { listVisitor } from '@/api/gs/visitor';
-import { VisitorVO } from '@/api/gs/visitor/types';
+import {
+  addCompensation, createBatch, delCompensation, getSettlementPending,
+  listCompensationRoundOptions, listCompensationTaskOptions, listCompensationVisitorOptions,
+  listSettlementItems, listSettlementRoundOptions, listSettlementVisitorOptions
+} from '@/api/gs/settlement';
+import {
+  CompensationForm, CompensationTaskOption, SettlementItemQuery, SettlementItemVO, SettlementPending,
+  SettlementRoundOption, SettlementVisitorOption
+} from '@/api/gs/settlement/types';
+import { useDynamicTenantStore } from '@/store/modules/dynamicTenant';
 import { ask } from '../common/confirm';
 import { isDefaultTenant } from '../common/tenant';
 import { toOptions, statusMeta } from '../visitor/status';
+import { useOptionSearch } from './optionSearch';
 import { BATCH_PATH, BRAND_TENANT_TIP_SETTLEMENT, COMPENSATION_MAX, COMPENSATION_MIN, REASON_MAX, SETTLEMENT_KIND, SETTLEMENT_STATUS, batchConfirmText, formatAmount, validateCompensationAmount, validateReason } from './settlement';
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const router = useRouter();
+const tenant = useDynamicTenantStore();
 
 const defaultTenant = computed(() => isDefaultTenant());
 const statusOptions = toOptions(SETTLEMENT_STATUS);
@@ -201,40 +230,37 @@ const total = ref(0);
 const queryFormRef = ref<ElFormInstance>();
 const formRef = ref<ElFormInstance>();
 
-const queryParams = ref<SettlementItemQuery>({ pageNum: 1, pageSize: 10, roundId: undefined, visitorId: undefined, status: '', kind: '' });
+const initialQuery = (): SettlementItemQuery => ({ pageNum: 1, pageSize: 10, roundId: undefined, visitorId: undefined, status: '', kind: '' });
+const queryParams = ref(initialQuery());
 
 // ---- 轮次、访问员选项
-const rounds = ref<RoundVO[]>([]);
-const loadRounds = async () => {
-  if (defaultTenant.value) return;
-  const res = await listRound({ pageNum: 1, pageSize: 100 });
-  rounds.value = res.rows;
-};
+const itemRounds = useOptionSearch<SettlementRoundOption>(listSettlementRoundOptions, (row) => row.roundId,
+  () => [queryParams.value.roundId, gen.roundId]);
+const itemVisitors = useOptionSearch<SettlementVisitorOption>(
+  (query) => listSettlementVisitorOptions({ ...query, roundId: queryParams.value.roundId }),
+  (row) => row.visitorId,
+  () => [queryParams.value.visitorId]
+);
 
-const visitors = ref<VisitorVO[]>([]);
-const visitorLoading = ref(false);
-const visitorLabel = (v: VisitorVO) => (v.realName || v.nickName || '') + (v.mobile ? '（' + v.mobile + '）' : '');
-const searchVisitors = async (keyword = '') => {
-  visitorLoading.value = true;
-  try {
-    const res = await listVisitor({ pageNum: 1, pageSize: 30, realName: keyword } as any);
-    const keep = (id: unknown) => visitors.value.filter((v) => String(v.visitorId) === String(id) && !res.rows.some((r) => r.visitorId === v.visitorId));
-    visitors.value = [...keep(queryParams.value.visitorId), ...keep(form.value.visitorId), ...res.rows];
-  } finally {
-    visitorLoading.value = false;
-  }
+const handleFilterRoundChange = () => {
+  queryParams.value.visitorId = undefined;
+  itemVisitors.reset();
+  return itemVisitors.search();
 };
 
 // ---- 列表
+let listRequestId = 0;
 const getList = async () => {
+  const requestId = ++listRequestId;
   if (defaultTenant.value) return;
   loading.value = true;
   try {
     const res = await listSettlementItems(queryParams.value);
+    if (requestId !== listRequestId) return;
     itemList.value = res.rows;
     total.value = res.total;
   } finally {
-    loading.value = false;
+    if (requestId === listRequestId) loading.value = false;
   }
 };
 const handleQuery = () => {
@@ -243,6 +269,7 @@ const handleQuery = () => {
 };
 const resetQuery = () => {
   queryFormRef.value?.resetFields();
+  handleFilterRoundChange();
   handleQuery();
 };
 
@@ -252,9 +279,19 @@ const gotoBatch = (batchId: number | string) => {
 
 // ---- 补偿
 const dialog = reactive({ visible: false, submitting: false });
-const tasks = ref<TaskVO[]>([]);
-const taskLoading = ref(false);
 const form = ref<CompensationForm & { roundId?: number | string }>({ roundId: undefined, taskId: undefined, visitorId: undefined, amount: undefined, reason: '' });
+const compensationRounds = useOptionSearch<SettlementRoundOption>(listCompensationRoundOptions, (row) => row.roundId,
+  () => [form.value.roundId]);
+const compensationTasks = useOptionSearch<CompensationTaskOption>(
+  (query) => listCompensationTaskOptions({ ...query, roundId: form.value.roundId! }),
+  (row) => row.taskId,
+  () => [form.value.taskId]
+);
+const compensationVisitors = useOptionSearch<SettlementVisitorOption>(
+  (query) => listCompensationVisitorOptions({ ...query, taskId: form.value.taskId! }),
+  (row) => row.visitorId,
+  () => [form.value.visitorId]
+);
 
 const fieldRule = (check: (v: unknown) => string) => ({
   validator: (_r: unknown, v: unknown, cb: (e?: Error) => void) => {
@@ -273,33 +310,34 @@ const rules = {
 
 const handleAdd = () => {
   form.value = { roundId: undefined, taskId: undefined, visitorId: undefined, amount: undefined, reason: '' };
-  tasks.value = [];
+  compensationRounds.reset();
+  compensationTasks.reset();
+  compensationVisitors.reset();
   dialog.visible = true;
   formRef.value?.clearValidate();
-  searchVisitors('');
+  return compensationRounds.search();
 };
 
-const handleRoundChange = async () => {
+const handleRoundChange = () => {
   form.value.taskId = undefined;
   form.value.visitorId = undefined;
-  tasks.value = [];
-  if (!form.value.roundId) return;
-  taskLoading.value = true;
-  try {
-    const res = await listTask({ pageNum: 1, pageSize: 200, roundId: form.value.roundId, status: 'released' });
-    tasks.value = res.rows;
-  } finally {
-    taskLoading.value = false;
-  }
+  compensationTasks.reset();
+  compensationVisitors.reset();
+  formRef.value?.clearValidate(['taskId', 'visitorId']);
+  if (form.value.roundId) return compensationTasks.search();
 };
 
 const handleTaskChange = () => {
-  const t = tasks.value.find((x) => String(x.taskId) === String(form.value.taskId));
-  if (t?.visitorId === undefined || t?.visitorId === null) return;
-  form.value.visitorId = t.visitorId;
-  if (!visitors.value.some((v) => String(v.visitorId) === String(t.visitorId))) {
-    visitors.value.unshift({ visitorId: t.visitorId, realName: t.visitorName ?? '', mobile: '' } as VisitorVO);
+  form.value.visitorId = undefined;
+  compensationVisitors.reset();
+  formRef.value?.clearValidate(['taskId', 'visitorId']);
+  if (!form.value.taskId) return;
+  const task = compensationTasks.state.rows.find((row) => String(row.taskId) === String(form.value.taskId));
+  if (task?.visitorId != null && task.visitorName) {
+    form.value.visitorId = task.visitorId;
+    compensationVisitors.seed({ visitorId: task.visitorId, visitorName: task.visitorName });
   }
+  return compensationVisitors.search();
 };
 
 const submitForm = () => {
@@ -328,11 +366,13 @@ const handleDelete = async (row: SettlementItemVO) => {
 const gen = reactive({ visible: false, loading: false, submitting: false, roundId: undefined as number | string | undefined, remark: '', summary: null as SettlementPending | null });
 
 const loadSummary = async () => {
+  const roundId = gen.roundId;
+  const tenantId = tenant.tenantId;
   gen.summary = null;
   gen.loading = true;
   try {
-    const res = await getSettlementPending(gen.roundId);
-    gen.summary = res.data;
+    const res = await getSettlementPending(roundId);
+    if (gen.visible && roundId === gen.roundId && tenantId === tenant.tenantId) gen.summary = res.data;
   } finally {
     gen.loading = false;
   }
@@ -347,7 +387,7 @@ const handleGenerate = () => {
 
 const submitGenerate = async () => {
   if (!gen.summary) return;
-  const roundName = rounds.value.find((r) => String(r.roundId) === String(gen.roundId))?.roundName;
+  const roundName = itemRounds.state.rows.find((r) => String(r.roundId) === String(gen.roundId))?.roundName;
   if (!(await ask(proxy?.$modal.confirm(batchConfirmText(Number(gen.summary.itemCount), gen.summary.totalAmount, roundName, Number(gen.summary.visitorCount)))))) return;
   gen.submitting = true;
   try {
@@ -360,11 +400,24 @@ const submitGenerate = async () => {
   }
 };
 
-onMounted(() => {
+watch(() => tenant.tenantId, () => {
+  queryParams.value = initialQuery();
+  itemList.value = [];
+  total.value = 0;
+  loading.value = false;
+  dialog.visible = false;
+  gen.visible = false;
+  itemRounds.reset();
+  itemVisitors.reset();
+  compensationRounds.reset();
+  compensationTasks.reset();
+  compensationVisitors.reset();
   getList();
-  loadRounds();
-  searchVisitors('');
-});
+  if (!defaultTenant.value) {
+    itemRounds.search();
+    itemVisitors.search();
+  }
+}, { immediate: true });
 </script>
 
 <style scoped>

@@ -16,6 +16,10 @@ import org.dromara.gs.dispatch.domain.vo.GsCandidateVo;
 import org.dromara.gs.dispatch.domain.vo.GsInvitationVo;
 import org.dromara.gs.dispatch.domain.vo.GsInviteResultVo;
 import org.dromara.gs.dispatch.service.IGsDispatchService;
+import org.dromara.gs.round.domain.vo.GsRoundOptionVo;
+import org.dromara.gs.round.service.GsRoundOptionsService;
+import org.dromara.gs.task.domain.vo.GsTaskVo;
+import org.dromara.gs.task.service.IGsTaskService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -39,6 +43,22 @@ import java.util.List;
 public class GsDispatchController extends BaseController {
 
     private final IGsDispatchService dispatchService;
+    private final GsRoundOptionsService optionsService;
+    private final IGsTaskService taskService;
+
+    /** 派店可选的执行中轮次。 */
+    @SaCheckPermission("gs:dispatch:list")
+    @GetMapping("/round-options")
+    public TableDataInfo<GsRoundOptionVo> roundOptions(@RequestParam(required = false) String keyword, PageQuery pageQuery) {
+        return optionsService.dispatchRounds(keyword, pageQuery);
+    }
+
+    /** 派店工作台按轮次查看本品牌的任务。 */
+    @SaCheckPermission("gs:dispatch:list")
+    @GetMapping("/tasks")
+    public TableDataInfo<GsTaskVo> tasks(@RequestParam Long roundId, @RequestParam(defaultValue = "true") boolean onlyUnassigned, PageQuery pageQuery) {
+        return taskService.selectDispatchPage(roundId, onlyUnassigned, pageQuery);
+    }
 
     /**
      * 候选人分页（按城市、关键字、认证状态筛选，带本租户统计与重复限制标记）

@@ -1,8 +1,33 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  elapsedSec, extForType, formatClock, isFinished, normalizeDuration, pickRecordType, pollDecision, reachedLimit
+  dictationError, elapsedSec, extForType, formatClock, isFinished, normalizeDuration, pickRecordType, pollDecision,
+  prepareDictationUpload, reachedLimit
 } from '../dictation.ts'
+
+test('区分未开通和模拟转写失败，并提示可以手工填写', () => {
+  const unavailable = '口述转写服务未开通，请手工填写'
+  assert.equal(dictationError(unavailable, '口述上传失败'), unavailable)
+  assert.equal(dictationError(unavailable, '转写失败'), unavailable)
+  assert.equal(dictationError('模拟转写失败', '转写失败'), '转写失败：模拟转写失败，可手工填写')
+})
+
+test('先等待作答同步，再按同步后的跳转结果决定能否上传', async () => {
+  let synced = false
+  let writable = true
+  const readState = () => ({ unsynced: !synced, writable })
+  const failed = await prepareDictationUpload(async () => {}, readState)
+  assert.match(failed ?? '', /尚未同步/)
+
+  const skipped = await prepareDictationUpload(async () => {
+    synced = true
+    writable = false
+  }, readState)
+  assert.equal(skipped, '当前题目不可作答')
+
+  const restored = await prepareDictationUpload(async () => { writable = true }, readState)
+  assert.equal(restored, null)
+})
 
 test('录音类型按优先级选择', () => {
   assert.equal(pickRecordType(() => true), 'audio/webm;codecs=opus')

@@ -78,12 +78,14 @@ public class GsAppAnswerService {
     private final GsTaskTransitionService transitionService;
     private final GsAuditLogService auditLogService;
     private final GsAiDispatchService aiDispatchService;
+    private final GsAnswerSubmissions submissions;
 
     public GsAppAnswerService(GsTaskMapper taskMapper, GsRoundMapper roundMapper, SysTenantMapper tenantMapper,
                               GsAnswerSheetMapper sheetMapper, GsAnswerItemMapper itemMapper,
                               GsAttachmentMapper attachmentMapper, GsAttachmentService attachmentService,
                               GsAppTaskAccess access, GsTaskTransitionService transitionService,
-                              GsAuditLogService auditLogService, GsAiDispatchService aiDispatchService) {
+                              GsAuditLogService auditLogService, GsAiDispatchService aiDispatchService,
+                              GsAnswerSubmissions submissions) {
         this.taskMapper = taskMapper;
         this.roundMapper = roundMapper;
         this.tenantMapper = tenantMapper;
@@ -95,6 +97,7 @@ public class GsAppAnswerService {
         this.transitionService = transitionService;
         this.auditLogService = auditLogService;
         this.aiDispatchService = aiDispatchService;
+        this.submissions = submissions;
     }
 
     // ---------------------------------------------------------------- 任务
@@ -416,15 +419,17 @@ public class GsAppAnswerService {
             GsAppTaskAccess.Visible v = access.visibleSchema(task.getVersionId());
             Map<String, Object> answers = new HashMap<>();
             Map<String, Integer> saved = new HashMap<>();
+            List<GsAttachment> savedAttachments = List.of();
             if (existing != null) {
                 for (GsAnswerItem item : visitorItems(existing.getSheetId())) {
                     answers.put(item.getQuestionKey(), QuestionnaireJson.MAPPER.readValue(item.getValue(), Object.class));
                 }
-                attachmentMapper.selectList(new LambdaQueryWrapper<GsAttachment>()
+                savedAttachments = attachmentMapper.selectList(new LambdaQueryWrapper<GsAttachment>()
                         .eq(GsAttachment::getSheetId, existing.getSheetId())
                         .eq(GsAttachment::getVisitorId, ctx.visitorId())
-                        .eq(GsAttachment::getStatus, GsAttachmentStatus.SAVED))
-                    .forEach(a -> saved.merge(a.getQuestionKey(), 1, Integer::sum));
+                        .eq(GsAttachment::getStatus, GsAttachmentStatus.SAVED)
+                        .orderByAsc(GsAttachment::getAttachmentId));
+                savedAttachments.forEach(a -> saved.merge(a.getQuestionKey(), 1, Integer::sum));
             }
             List<SubmitChecker.Missing> missing = SubmitChecker.check(v.full(), answers, saved);
             GsAppSubmitVo vo = new GsAppSubmitVo();
@@ -448,6 +453,7 @@ public class GsAppAnswerService {
             if (rows == 0) {
                 throw new ServiceException("答卷已提交，不能重复提交");
             }
+            submissions.save(sheet, before + 1, now, answers, savedAttachments);
             transitionService.advance(task, GsTaskStatus.SCORING, "submit");
             // B10：进入审核。补正重提也一样回到第一步（CK 层保留，AI 层清掉重新分发）
             List<GsAuditStep> steps = GsAuditFlow.parseSteps(round == null ? null : round.getConfigSnapshot());

@@ -9,7 +9,7 @@
       <header class="head">
         <div class="head-top">
           <span class="progress-text">第 {{ pageNo }} / {{ visibleModules.length }} 页</span>
-          <span class="sync" :class="{ warn: pendingCount > 0 || halted }">
+          <span class="sync" :class="{ warn: pendingCount > 0 || halted || rejectedCount > 0 }">
             {{ syncText }}
             <a v-if="halted" class="retry" @click="retry">重试</a>
           </span>
@@ -21,7 +21,7 @@
       </header>
 
       <main class="body">
-        <form-create
+        <form-create-mobile
           v-if="rules.length"
           :key="currentModuleKey"
           v-model:api="fApi"
@@ -60,12 +60,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, getCurrentInstance, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
-import formCreate from '@form-create/vant'
-import GsAttachment from '@/components/gs/GsAttachment.vue'
-import GsDictation from '@/components/gs/GsDictation.vue'
 import {
   getQuestionnaire,
   getSheet,
@@ -78,22 +75,18 @@ import {
 import { useFillStore } from '@/stores/fill'
 import { useTaskStore } from '@/stores/task'
 import { computeJumps } from '@/utils/jump'
+import { prepareDictationUpload } from '@/utils/dictation'
 import { moduleRules, type PageRule } from '@/utils/renderRules'
 import {
   applySaveResult,
   classifyError,
+  createAnswerFlusher,
   loadPending,
   mergeQueue,
-  removeSent,
   savePending,
   type AnswerItem,
   type PendingState
 } from '@/utils/answerQueue'
-
-// 渲染器只在填写页用到：运行时注册到应用，不进首屏主包
-getCurrentInstance()!.appContext.app.use(formCreate)
-formCreate.component('gsAttachment', GsAttachment as any)
-formCreate.component('gsDictation', GsDictation as any)
 
 const DEBOUNCE_MS = 500
 
@@ -112,7 +105,8 @@ const returnReason = ref('')
 const answers = reactive<Record<string, { value: unknown; clientTime: number }>>({})
 const currentModuleKey = ref('')
 const fApi = ref<any>(null)
-const rules = shallowRef<PageRule[]>([])
+// form-create 监听每题规则的 value，程序填入时需要深层响应式。
+const rules = ref<PageRule[]>([])
 const submitting = ref(false)
 const missing = ref<MissingItem[]>([])
 const missingShow = ref(false)
@@ -125,9 +119,11 @@ const lastError = ref(false)
 const halted = ref(false)
 /** 被服务端拒绝的题：题目标识 → 原因 */
 const rejected = reactive<Record<string, string>>({})
+const rejectedCount = computed(() => Object.keys(rejected).length)
 const syncText = computed(() => {
   if (readonly.value) return ''
   if (halted.value) return `${pendingCount.value} 项保存失败`
+  if (rejectedCount.value) return `${rejectedCount.value} 道题未保存`
   if (pendingCount.value === 0) return '已保存'
   return online.value && !lastError.value ? '保存中…' : `${pendingCount.value} 项待同步`
 })
@@ -194,6 +190,10 @@ function dictationRule(key: string): PageRule {
       taskId,
       questionKey: key,
       getValue: () => answers[key]?.value,
+      beforeUpload: () => prepareDictationUpload(flush, () => ({
+        unsynced: pendingCount.value > 0 || rejectedCount.value > 0,
+        writable: !readonly.value && !jump.value.skipped.has(key)
+      })),
       onFill: (text: string) => fillAnswer(key, text)
     }
   }
@@ -277,7 +277,8 @@ function onChange(field: string, value: unknown, _rule: unknown, _api: unknown, 
 function recordAnswer(field: string, value: unknown) {
   const meta = questionMap.value.get(field)
   if (!meta || meta.attachment) return
-  const item: AnswerItem = { questionKey: field, value: value === undefined ? null : value, clientTime: Date.now() }
+  const clientTime = Math.max(Date.now(), (answers[field]?.clientTime ?? 0) + 1)
+  const item: AnswerItem = { questionKey: field, value: value === undefined ? null : value, clientTime }
   answers[field] = { value: item.value, clientTime: item.clientTime }
   clearReject(field)
   halted.value = false
@@ -290,8 +291,6 @@ function recordAnswer(field: string, value: unknown) {
 // ---- 保存与本地队列 ----
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
 let moduleDirty = false
-let flushing: Promise<void> | null = null
-let again = false
 
 function persist() {
   savePending(taskId, { items: pending.items, currentModule: pending.currentModule })
@@ -305,50 +304,40 @@ function schedule(key: string | null) {
 }
 
 /** 把本地队列按序补传；同时只有一个请求在飞，期间的新变化在其后再发一轮 */
-function flush(): Promise<void> {
-  if (readonly.value) return Promise.resolve()
-  if (flushing) {
-    again = true
-    return flushing
+const flush = createAnswerFlusher(async () => {
+  if (readonly.value || halted.value || (pending.items.length === 0 && !moduleDirty)) return false
+  if (!navigator.onLine) {
+    online.value = false
+    return false
   }
-  flushing = (async () => {
-    try {
-      do {
-        again = false
-        if (pending.items.length === 0 && !moduleDirty) break
-        if (!navigator.onLine) { online.value = false; break }
-        const items = pending.items.map(i => ({ ...i }))
-        const mod = pending.currentModule
-        try {
-          const res = await saveAnswers(taskId, { items, currentModule: mod })
-          const applied = applySaveResult(pending.items, items, res?.data)
-          pending.items = applied.queue
-          moduleDirty = false
-          lastError.value = false
-          halted.value = false
-          persist()
-          handleApplied(applied)
-        } catch (e: any) {
-          if (classifyError(e) === 'network') {
-            // 断网、超时：保留队列，联网后再补传
-            lastError.value = true
-          } else {
-            halted.value = true
-            showToast(e?.message || '保存失败')
-          }
-          break
-        }
-      } while (again)
-    } finally {
-      flushing = null
+  const queued = pending.items
+  const items = queued.map(i => ({ ...i }))
+  const mod = pending.currentModule
+  try {
+    const res = await saveAnswers(taskId, { items, currentModule: mod })
+    const editedWhileSaving = pending.items !== queued
+    const applied = applySaveResult(pending.items, items, res?.data)
+    pending.items = applied.queue
+    moduleDirty = pending.currentModule !== mod
+    lastError.value = pending.items.length > 0 && !editedWhileSaving
+    persist()
+    handleApplied(applied)
+    return editedWhileSaving || moduleDirty
+  } catch (e: any) {
+    if (classifyError(e) === 'network') {
+      lastError.value = true
+    } else {
+      halted.value = true
+      showToast(e?.message || '保存失败')
     }
-  })()
-  return flushing
-}
+    return false
+  }
+})
 
 /** 处理保存结果：skipped 用服务端值回填，rejected 在题下显示原因并只提示一次 */
 function handleApplied(a: ReturnType<typeof applySaveResult>) {
   for (const sk of a.skipped) {
+    if (pending.items.some(i => i.questionKey === sk.questionKey)) continue
     answers[sk.questionKey] = { value: sk.serverValue, clientTime: Number(sk.serverClientTime) || 0 }
     try {
       fApi.value?.setValue(sk.questionKey, sk.serverValue)
@@ -357,14 +346,15 @@ function handleApplied(a: ReturnType<typeof applySaveResult>) {
     }
   }
   if (a.skipped.length) applyHidden()
-  if (a.rejected.length) {
-    for (const rj of a.rejected) {
+  const rejectedCurrent = a.rejected.filter(rj => !pending.items.some(i => i.questionKey === rj.questionKey))
+  if (rejectedCurrent.length) {
+    for (const rj of rejectedCurrent) {
       const had = rj.questionKey in rejected
       rejected[rj.questionKey] = rj.message
       if (!had) showReject(rj.questionKey)
     }
-    const first = questionMap.value.get(a.rejected[0].questionKey)
-    showToast(`${a.rejected.length} 道题未保存：${first?.title || a.rejected[0].questionKey}，${a.rejected[0].message}`)
+    const first = rejectedCurrent[0]
+    showToast(`${rejectedCurrent.length} 道题未保存：${questionMap.value.get(first.questionKey)?.title || first.questionKey}，${first.message}`)
   }
 }
 
@@ -418,7 +408,7 @@ async function onSubmit() {
     timers.forEach(t => clearTimeout(t))
     timers.clear()
     await flush()
-    if (Object.keys(rejected).length > 0) {
+    if (rejectedCount.value > 0) {
       showToast('有题目未能保存，请先修改这些题')
       const k = Object.keys(rejected)[0]
       jumpTo(k)

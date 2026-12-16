@@ -18,7 +18,7 @@
             <el-tag v-if="q.gs.hiddenFromClient" size="small" type="info" class="ml-1">客户不可见</el-tag>
             <el-tag v-if="isSkipped(q.field)" size="small" type="info" class="ml-1">被跳过</el-tag>
             <el-tag v-if="missing(q.field)" size="small" type="danger" class="ml-1">必答未答</el-tag>
-            <span v-if="result && result.questionScores && result.questionScores[q.field] !== undefined" class="ml-2 score">
+            <span v-if="result?.questionScores?.[q.field] != null" class="ml-2 score">
               得分 {{ result.questionScores[q.field] }} / {{ q.gs.score }}
             </span>
           </template>

@@ -52,6 +52,13 @@ public final class GsTaskStateMachine {
         return target;
     }
 
+    /** 停用收回额外允许待补正任务返回待分配。 */
+    public static void requireDeactivationWithdrawal(String current) {
+        if (!GsTaskStatus.RETURNED.equals(current)) {
+            transit(current, GsTaskStatus.UNASSIGNED);
+        }
+    }
+
     /**
      * 转移是否允许
      */

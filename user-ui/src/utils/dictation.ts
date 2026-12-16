@@ -60,3 +60,21 @@ export function elapsedSec(startMs: number, nowMs: number, pausedTotalMs: number
   const curPause = pausedAtMs > 0 ? nowMs - pausedAtMs : 0
   return Math.max(0, Math.floor((nowMs - startMs - pausedTotalMs - curPause) / 1000))
 }
+export const DICTATION_UNAVAILABLE = '口述转写服务未开通，请手工填写'
+
+/** 同步拒绝和异步转写失败都使用同一套提示。 */
+export function dictationError(reason: string | null | undefined, action: string): string {
+  if (reason === DICTATION_UNAVAILABLE) return DICTATION_UNAVAILABLE
+  return reason ? `${action}：${reason}，可手工填写` : `${action}，请重试或手工填写`
+}
+
+/** 先等待作答同步，再读取最新显隐状态。 */
+export async function prepareDictationUpload(
+  flush: () => Promise<void>,
+  readState: () => { unsynced: boolean; writable: boolean }
+): Promise<string | null> {
+  await flush()
+  const { unsynced, writable } = readState()
+  if (unsynced) return '作答尚未同步，请同步后再上传录音'
+  return writable ? null : '当前题目不可作答'
+}

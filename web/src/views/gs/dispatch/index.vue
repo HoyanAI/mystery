@@ -10,6 +10,7 @@
               v-model="roundId"
               placeholder="选择执行中的轮次（输入名称搜索）"
               filterable
+              clearable
               remote
               reserve-keyword
               :remote-method="searchRounds"
@@ -120,7 +121,7 @@
         </el-form-item>
       </el-form>
       <el-table v-loading="candLoading" border :data="candList" row-key="visitorId" @selection-change="(rows: CandidateVO[]) => (selectedIds = rows.map((r) => r.visitorId))">
-        <el-table-column type="selection" width="50" align="center" :selectable="canInvite" />
+        <el-table-column v-if="canDispatch && canInviteVisitors" type="selection" width="50" align="center" :selectable="canInvite" />
         <el-table-column label="昵称" align="center" prop="nickName" show-overflow-tooltip />
         <el-table-column label="手机" align="center" prop="mobile" width="130" />
         <el-table-column label="城市" align="center" prop="city" width="90" />
@@ -184,14 +185,13 @@
 <script setup name="GsDispatch" lang="ts">
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
-import { listRound } from '@/api/gs/round';
-import { RoundVO } from '@/api/gs/round/types';
-import { listTask } from '@/api/gs/task';
-import { TaskQuery, TaskVO } from '@/api/gs/task/types';
-import { inviteVisitors, listAdmissions, listCandidates, listInvitations, markAdmission, revokeInvitation, selectInvitation } from '@/api/gs/dispatch';
+import type { TaskVO } from '@/api/gs/task/types';
+import { inviteVisitors, listAdmissions, listCandidates, listDispatchRoundOptions, listDispatchTasks, listInvitations, markAdmission, revokeInvitation, selectInvitation } from '@/api/gs/dispatch';
 import { AdmissionVO, CandidateQuery, CandidateVO, InvitationVO } from '@/api/gs/dispatch/types';
+import { checkPermi } from '@/utils/permission';
 import { ask } from '../common/confirm';
 import { BRAND_TENANT_TIP_ROUND, isDefaultTenant } from '../common/tenant';
+import { useRemoteOptions } from '../common/remoteOptions';
 import { TASK_STATUS } from '../task/status';
 import { AUTH_STATUS, INVITATION_STATUS, admissionMeta, authStatusOptions, canInvite, canRevokeInvitation, canSelectInvitation, statusMeta } from './status';
 
@@ -202,35 +202,25 @@ const activeTab = ref('dispatch');
 const roundId = ref<number | string>();
 
 // ---- 轮次远程搜索（只列执行中）
-const rounds = ref<RoundVO[]>([]);
-const roundLoading = ref(false);
-const searchRounds = async (keyword = '') => {
-  if (defaultTenant.value) return;
-  roundLoading.value = true;
-  try {
-    const res = await listRound({ pageNum: 1, pageSize: 30, roundName: keyword, status: 'running' });
-    const kept = rounds.value.filter((r) => String(r.roundId) === String(roundId.value) && !res.rows.some((x) => x.roundId === r.roundId));
-    rounds.value = [...kept, ...res.rows];
-  } finally {
-    roundLoading.value = false;
-  }
-};
+const { options: rounds, loading: roundLoading, search: searchRounds } = useRemoteOptions(listDispatchRoundOptions, (r) => r.roundId, roundId);
 
 // ---- 任务列表
 const onlyUnassigned = ref(true);
 const taskList = ref<TaskVO[]>([]);
 const taskTotal = ref(0);
 const taskLoading = ref(false);
-const taskQuery = ref<Partial<TaskQuery>>({ pageNum: 1, pageSize: 10 });
+const taskQuery = ref<PageQuery>({ pageNum: 1, pageSize: 10 });
 const getTasks = async () => {
   if (defaultTenant.value || !roundId.value) return;
+  const selectedRound = roundId.value;
   taskLoading.value = true;
   try {
-    const res = await listTask({ ...taskQuery.value, roundId: roundId.value, status: onlyUnassigned.value ? 'unassigned' : '' });
+    const res = await listDispatchTasks({ ...taskQuery.value, roundId: selectedRound, onlyUnassigned: onlyUnassigned.value });
+    if (roundId.value !== selectedRound) return;
     taskList.value = res.rows;
     taskTotal.value = res.total;
   } finally {
-    taskLoading.value = false;
+    if (roundId.value === selectedRound) taskLoading.value = false;
   }
 };
 const handleTaskQuery = () => {
@@ -243,12 +233,13 @@ const admissionList = ref<AdmissionVO[]>([]);
 const admissionLoading = ref(false);
 const getAdmissions = async () => {
   if (defaultTenant.value || !roundId.value) return;
+  const selectedRound = roundId.value;
   admissionLoading.value = true;
   try {
-    const res = await listAdmissions(roundId.value);
-    admissionList.value = res.data ?? [];
+    const res = await listAdmissions(selectedRound);
+    if (roundId.value === selectedRound) admissionList.value = res.data ?? [];
   } finally {
-    admissionLoading.value = false;
+    if (roundId.value === selectedRound) admissionLoading.value = false;
   }
 };
 const handleAdmission = async (row: AdmissionVO) => {
@@ -262,6 +253,13 @@ const handleAdmission = async (row: AdmissionVO) => {
 const refreshTab = () => (activeTab.value === 'admission' ? getAdmissions() : getTasks());
 const handleTabChange = () => refreshTab();
 const handleRoundChange = () => {
+  drawer.visible = false;
+  drawer.task = undefined;
+  taskList.value = [];
+  taskTotal.value = 0;
+  taskLoading.value = false;
+  admissionList.value = [];
+  admissionLoading.value = false;
   taskQuery.value.pageNum = 1;
   refreshTab();
 };
@@ -269,6 +267,7 @@ const handleRoundChange = () => {
 // ---- 抽屉：候选人与邀请
 const drawer = reactive<{ visible: boolean; task?: TaskVO }>({ visible: false });
 const canDispatch = computed(() => drawer.task?.status === 'unassigned');
+const canInviteVisitors = computed(() => checkPermi(['gs:dispatch:invite']));
 const candQuery = ref<Partial<CandidateQuery>>({ pageNum: 1, pageSize: 10, city: '', keyword: '', authStatus: '' });
 const candList = ref<CandidateVO[]>([]);
 const candTotal = ref(0);
@@ -280,13 +279,15 @@ const invLoading = ref(false);
 
 const getCandidates = async () => {
   if (!drawer.task) return;
+  const id = drawer.task.taskId;
   candLoading.value = true;
   try {
-    const res = await listCandidates({ ...candQuery.value, taskId: drawer.task.taskId });
+    const res = await listCandidates({ ...candQuery.value, taskId: id });
+    if (drawer.task?.taskId !== id) return;
     candList.value = res.rows;
     candTotal.value = res.total;
   } finally {
-    candLoading.value = false;
+    if (drawer.task?.taskId === id) candLoading.value = false;
   }
 };
 const handleCandQuery = () => {
@@ -295,18 +296,22 @@ const handleCandQuery = () => {
 };
 const getInvitations = async () => {
   if (!drawer.task) return;
+  const id = drawer.task.taskId;
   invLoading.value = true;
   try {
-    const res = await listInvitations(drawer.task.taskId);
-    invList.value = res.data ?? [];
+    const res = await listInvitations(id);
+    if (drawer.task?.taskId === id) invList.value = res.data ?? [];
   } finally {
-    invLoading.value = false;
+    if (drawer.task?.taskId === id) invLoading.value = false;
   }
 };
 const openDrawer = (task: TaskVO) => {
   drawer.task = task;
   drawer.visible = true;
   candQuery.value = { pageNum: 1, pageSize: 10, city: '', keyword: '', authStatus: '' };
+  candList.value = [];
+  candTotal.value = 0;
+  invList.value = [];
   selectedIds.value = [];
   getCandidates();
   getInvitations();
@@ -345,7 +350,9 @@ const handleRevoke = async (row: InvitationVO) => {
   getInvitations();
 };
 
-onMounted(() => searchRounds());
+onMounted(() => {
+  if (!defaultTenant.value) searchRounds();
+});
 </script>
 
 <style scoped>

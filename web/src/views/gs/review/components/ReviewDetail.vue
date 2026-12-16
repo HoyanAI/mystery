@@ -1,50 +1,53 @@
 <template>
-  <div v-loading="loading" class="review-detail">
+  <div v-loading="loading" class="review-detail" :class="{ 'draft-detail': draft }">
     <template v-if="detail">
       <div class="head">
         <el-descriptions :column="4" border size="small">
           <el-descriptions-item label="门店">{{ detail.task.storeCode }} {{ detail.task.storeName }}</el-descriptions-item>
           <el-descriptions-item label="承接人">{{ detail.task.visitorName || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="提交次数">{{ detail.task.submitCount }}</el-descriptions-item>
-          <el-descriptions-item label="当前总分">
+          <el-descriptions-item v-if="!draft" label="提交次数">{{ detail.task.submitCount }}</el-descriptions-item>
+          <el-descriptions-item v-if="!draft" label="当前总分">
             <b class="total">{{ scoreText(detail.total) }}</b>
             <span v-if="detail.missing.length" class="muted">（缺 {{ detail.missing.length }} 题判定）</span>
           </el-descriptions-item>
           <el-descriptions-item v-if="detail.task.returnReason" label="上次退回原因" :span="4">{{ detail.task.returnReason }}</el-descriptions-item>
         </el-descriptions>
-        <el-steps :active="activeStep" finish-status="success" align-center class="steps">
+        <el-button v-if="!draft" v-hasPermi="['gs:review:query']" class="mt-2" @click="historyOpen = true">提交历史</el-button>
+        <el-steps v-if="!draft" :active="activeStep" finish-status="success" align-center class="steps">
           <el-step v-for="s in steps" :key="s.key" :title="s.name" :description="s.state === 'current' ? '当前' : ''" />
         </el-steps>
-        <div class="module-scores">
+        <div v-if="!draft" class="module-scores">
           <el-tag v-for="m in detail.modules" :key="m.moduleKey" :type="m.skipped ? 'info' : 'primary'" effect="plain">
             {{ m.title }}：{{ m.skipped ? '已跳过' : scoreText(m.score) }}
           </el-tag>
         </div>
       </div>
 
-      <div class="cols header-row">
+      <div v-if="groups.length || !draft" class="cols header-row">
         <div>题目</div>
         <div>访问员作答</div>
-        <div>AI 判定</div>
-        <div>CK 判定</div>
-        <div>最终值与得分</div>
+        <template v-if="!draft">
+          <div>AI 判定</div>
+          <div>CK 判定</div>
+          <div>最终值与得分</div>
+        </template>
       </div>
-      <el-collapse v-model="openModules">
+      <el-collapse v-if="groups.length || !draft" v-model="openModules">
         <el-collapse-item v-for="g in groups" :key="g.module.moduleKey" :name="g.module.moduleKey">
           <template #title>
             <b>{{ g.module.title }}</b>
             <el-tag v-if="g.module.skipped" size="small" type="info" class="ml-2">已跳过</el-tag>
-            <span v-else class="muted ml-2">得分 {{ scoreText(g.module.score) }}</span>
+            <span v-else-if="!draft" class="muted ml-2">得分 {{ scoreText(g.module.score) }}</span>
           </template>
           <div
             v-for="q in g.questions"
             :key="q.questionKey"
             class="cols qrow"
-            :class="{ skipped: q.skipped, missing: q.needsJudge && !q.skipped && !isJudged(q) }"
+            :class="{ skipped: q.skipped, missing: !draft && q.needsJudge && !q.skipped && !isJudged(q) }"
           >
             <div class="qtitle">
               <div>{{ q.title }}</div>
-              <div class="tags">
+              <div v-if="!draft" class="tags">
                 <el-tag size="small" type="info">分值 {{ q.score }}</el-tag>
                 <el-tag size="small" effect="plain">{{ SOURCE_TEXT[q.scoreSource] || q.scoreSource }}</el-tag>
                 <el-tag v-if="q.hiddenFromVisitor" size="small" type="warning">访问员不可见</el-tag>
@@ -57,6 +60,7 @@
               <div>{{ answerText(q, q.visitor?.value) }}</div>
               <div v-for="a in q.attachments || []" :key="a.attachmentId" class="att">
                 <el-button v-if="a.cleared" size="small" disabled>已清理（超过保存期限）</el-button>
+                <span v-else-if="!a.previewUrl" class="muted">{{ a.fileName }}（暂无法预览）</span>
                 <template v-else-if="urls[String(a.attachmentId)]">
                   <el-image
                     v-if="mediaKind(a.contentType) === 'image'"
@@ -74,7 +78,7 @@
                 </template>
                 <span v-else class="muted">{{ a.fileName }}（加载中）</span>
               </div>
-              <el-collapse v-if="hasDictations(q)" class="dict">
+              <el-collapse v-if="!draft && hasDictations(q)" class="dict">
                 <el-collapse-item :name="q.questionKey">
                   <template #title><span class="muted">口述 {{ q.dictations?.length }} 条</span></template>
                   <div v-for="d in q.dictations" :key="String(d.dictationId)" class="dict-item">
@@ -109,7 +113,7 @@
               </el-collapse>
             </div>
 
-            <div>
+            <div v-if="!draft">
               <template v-if="q.ai">
                 <el-tag size="small" :type="AI_TAG[q.ai.status]?.type">{{ AI_TAG[q.ai.status]?.label || q.ai.status }}</el-tag>
                 <span v-if="q.ai.status === 'ok'" class="ml-2">{{ scoreText(q.ai.judged) }}</span>
@@ -118,7 +122,7 @@
               <span v-else class="muted">—</span>
             </div>
 
-            <div v-if="edits[q.questionKey]">
+            <div v-if="!draft && edits[q.questionKey]">
               <template v-if="q.scoreSource === 'visitor'">
                 <template v-if="canEdit(q) && !valueEditing[q.questionKey] && !edits[q.questionKey].valueDirty && !q.ck?.value">
                   <el-button link type="primary" @click="valueEditing[q.questionKey] = true">修改答案</el-button>
@@ -180,7 +184,7 @@
               <div v-if="q.ck?.operatorName" class="muted">{{ q.ck.operatorName }} {{ q.ck.time ? proxy?.parseTime(q.ck.time) : '' }}</div>
             </div>
 
-            <div>
+            <div v-if="!draft">
               <template v-if="q.final">
                 <div>{{ answerText(q, q.final.value) }}</div>
                 <el-tag v-if="q.final.layer" size="small" effect="plain">{{ LAYER_TEXT[q.final.layer] || q.final.layer }}</el-tag>
@@ -191,8 +195,8 @@
         </el-collapse-item>
       </el-collapse>
 
-      <div v-if="!actionable" class="footer"><span class="muted">任务当前状态为「{{ statusText }}」，不在审核步骤中，仅可查看</span></div>
-      <div v-else class="footer">
+      <div v-if="!draft && !actionable" class="footer"><span class="muted">任务当前状态为「{{ statusText }}」，不在审核步骤中，仅可查看</span></div>
+      <div v-else-if="actionable" class="footer">
         <span v-if="detail.missing.length" class="err">还有 {{ detail.missing.length }} 题缺判定</span>
         <span v-if="dirtyCount" class="muted">有 {{ dirtyCount }} 题未保存</span>
         <el-button v-if="!detail.isQcStep" v-hasPermi="['gs:review:judge']" type="primary" plain :loading="acting" :disabled="!dirtyCount" @click="handleSave">保存判定</el-button>
@@ -209,8 +213,13 @@
         </el-tooltip>
       </div>
     </template>
+    <el-empty v-if="draft && !loading && !groups.length" :description="loadFailed ? '草稿加载失败' : '暂无已保存的草稿'" />
 
-    <el-dialog v-model="returnDialog.visible" title="退回" width="460px" append-to-body>
+    <el-dialog v-if="!draft" v-model="historyOpen" title="提交历史" width="min(860px, 94vw)" append-to-body destroy-on-close>
+      <ReviewSubmissionHistory v-if="historyOpen" :task-id="taskId" />
+    </el-dialog>
+
+    <el-dialog v-if="!draft" v-model="returnDialog.visible" title="退回" width="460px" append-to-body>
       <el-form ref="returnFormRef" :model="returnDialog" :rules="returnRules" label-width="70px">
         <el-form-item label="退回到" prop="target">
           <el-select v-model="returnDialog.target" placeholder="请选择去向" style="width: 100%">
@@ -230,8 +239,9 @@
 </template>
 
 <script setup lang="ts">
-import { fetchAttachmentBlob, getReviewTask, passReview, releaseReview, returnReview, saveJudgements } from '@/api/gs/review';
+import { fetchAttachmentBlob, getReviewDraft, getReviewTask, passReview, releaseReview, returnReview, saveJudgements } from '@/api/gs/review';
 import type { ReviewDetail, ReviewDictation, ReviewQuestion } from '@/api/gs/review/types';
+import ReviewSubmissionHistory from './ReviewSubmissionHistory.vue';
 import { ask } from '../../common/confirm';
 import { reasonRule } from '../../visitor/status';
 import { TASK_STATUS, statusMeta } from '../../task/status';
@@ -256,7 +266,7 @@ import {
   validateJudged
 } from '../review';
 
-const props = defineProps<{ taskId: number | string }>();
+const props = defineProps<{ taskId: number | string; draft?: boolean }>();
 const emit = defineEmits<{ (e: 'done'): void; (e: 'loaded', d: ReviewDetail): void }>();
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
@@ -270,6 +280,8 @@ const AI_TAG: Record<string, { label: string; type: 'success' | 'danger' | 'info
 const LAYER_TEXT: Record<string, string> = { visitor: '访问员', ai: 'AI', ck: 'CK', appeal: '申诉调整' };
 
 const loading = ref(false);
+const loadFailed = ref(false);
+const historyOpen = ref(false);
 const acting = ref(false);
 const detail = ref<ReviewDetail>();
 const edits = reactive<Record<string, QuestionEdit>>({});
@@ -288,7 +300,13 @@ const activeStep = computed(() => {
   const i = steps.value.findIndex((s) => s.state === 'current');
   return i < 0 ? 0 : i;
 });
-const groups = computed(() => groupByModule(detail.value?.modules ?? [], detail.value?.questions ?? []));
+const groups = computed(() => {
+  const questions = detail.value?.questions ?? [];
+  const modules = detail.value?.modules ?? [];
+  if (!props.draft) return groupByModule(modules, questions);
+  const saved = questions.filter((q) => q.visitor?.value != null || q.attachments?.length);
+  return groupByModule(modules, saved).filter((g) => g.questions.length);
+});
 const nextName = computed(() => nextStepName(detail.value?.steps ?? [], detail.value?.currentStep));
 const dirtyCount = computed(() => (detail.value?.questions ?? []).filter((q) => editable(q, !!detail.value?.isQcStep) && isDirty(q, edits[q.questionKey])).length);
 const passBlock = computed(() => {
@@ -299,7 +317,7 @@ const passBlock = computed(() => {
 });
 const releaseBlock = computed(() => (detail.value?.missing.length ? `还有 ${detail.value.missing.length} 题缺判定` : ''));
 
-const actionable = computed(() => !!detail.value?.currentStep);
+const actionable = computed(() => !props.draft && !!detail.value?.currentStep);
 const canEdit = (q: ReviewQuestion) => actionable.value && editable(q, !!detail.value?.isQcStep);
 const statusText = computed(() => statusMeta(TASK_STATUS, detail.value?.task.status ?? '').label);
 const isJudged = (q: ReviewQuestion) => !detail.value?.missing.includes(q.questionKey);
@@ -368,7 +386,7 @@ const loadAttachments = (d: ReviewDetail, seq: number) => {
   for (const q of d.questions) {
     for (const a of q.attachments ?? []) {
       const id = String(a.attachmentId);
-      if (a.cleared) continue;
+      if (a.cleared || !a.previewUrl) continue;
       if (!needsAuthFetch(a.previewUrl)) {
         urls[id] = a.previewUrl;
         continue;
@@ -395,10 +413,10 @@ const onAttError = async () => {
   retried = true;
   const seq = loadSeq;
   try {
-    const res = await getReviewTask(props.taskId);
+    const res = await fetchDetail();
     if (seq !== loadSeq) return;
-    for (const q of res.data.questions)
-      for (const a of q.attachments ?? []) if (!a.cleared && !needsAuthFetch(a.previewUrl)) urls[String(a.attachmentId)] = a.previewUrl;
+    for (const q of res.data?.questions ?? [])
+      for (const a of q.attachments ?? []) if (!a.cleared && a.previewUrl && !needsAuthFetch(a.previewUrl)) urls[String(a.attachmentId)] = a.previewUrl;
   } catch {
     /* 静默 */
   }
@@ -408,8 +426,8 @@ const applyDetail = (d: ReviewDetail, reloadAttachments: boolean) => {
   detail.value = d;
   Object.keys(edits).forEach((k) => delete edits[k]);
   Object.keys(valueEditing).forEach((k) => delete valueEditing[k]);
-  for (const q of d.questions) edits[q.questionKey] = initEdit(q);
-  openModules.value = d.modules.filter((m) => !m.skipped).map((m) => m.moduleKey);
+  if (!props.draft) for (const q of d.questions) edits[q.questionKey] = initEdit(q);
+  openModules.value = d.modules.filter((m) => props.draft || !m.skipped).map((m) => m.moduleKey);
   if (reloadAttachments) {
     revokeAll();
     loadAttachments(d, loadSeq);
@@ -417,24 +435,31 @@ const applyDetail = (d: ReviewDetail, reloadAttachments: boolean) => {
   emit('loaded', d);
 };
 
+const fetchDetail = () => (props.draft ? getReviewDraft(props.taskId) : getReviewTask(props.taskId));
+
 const load = async () => {
+  historyOpen.value = false;
   const seq = ++loadSeq;
   retried = false;
   dictRetried = false;
   loading.value = true;
+  loadFailed.value = false;
   detail.value = undefined;
   revokeAll();
   try {
-    const res = await getReviewTask(props.taskId);
+    const res = await fetchDetail();
     if (seq !== loadSeq) return;
-    applyDetail(res.data, true);
+    if (res.data) applyDetail(res.data, true);
+  } catch (e) {
+    if (!props.draft) throw e;
+    if (seq === loadSeq) loadFailed.value = true;
   } finally {
     if (seq === loadSeq) loading.value = false;
   }
 };
 
 const handleSave = async () => {
-  if (!detail.value || !detail.value.currentStep) return;
+  if (!detail.value || !actionable.value) return;
   const err = firstEditError(detail.value.questions, edits, detail.value.isQcStep);
   if (err) {
     proxy?.$modal.msgError(err);
@@ -454,7 +479,7 @@ const handleSave = async () => {
 };
 
 const handlePass = async () => {
-  if (!detail.value) return;
+  if (!detail.value || !actionable.value) return;
   if (!(await ask(proxy?.$modal.confirm(`确认通过，进入「${nextName.value}」？`)))) return;
   acting.value = true;
   try {
@@ -467,7 +492,7 @@ const handlePass = async () => {
 };
 
 const handleRelease = async () => {
-  if (!detail.value) return;
+  if (!detail.value || !actionable.value) return;
   if (!(await ask(proxy?.$modal.confirm('放行后将生成报告版本与结算条目，不可撤销，确认放行？')))) return;
   acting.value = true;
   try {
@@ -487,6 +512,7 @@ const returnRules = {
   reason: [reasonRule('请输入退回原因')]
 };
 const openReturn = () => {
+  if (!actionable.value) return;
   returnDialog.target = '';
   returnDialog.reason = '';
   returnDialog.visible = true;
@@ -494,7 +520,7 @@ const openReturn = () => {
 };
 const submitReturn = () => {
   returnFormRef.value?.validate(async (valid: boolean) => {
-    if (!valid || !detail.value) return;
+    if (!valid || !detail.value || !actionable.value) return;
     returnDialog.submitting = true;
     try {
       await returnReview(props.taskId, detail.value.currentStep as string, returnDialog.target, returnDialog.reason.trim());
@@ -507,7 +533,7 @@ const submitReturn = () => {
   });
 };
 
-watch(() => props.taskId, load, { immediate: true });
+watch(() => [props.taskId, props.draft], load, { immediate: true });
 onBeforeUnmount(() => {
   loadSeq++;
   revokeAll();
@@ -522,6 +548,7 @@ onBeforeUnmount(() => {
 .muted { color: var(--el-text-color-secondary); font-size: 12px; }
 .err { color: var(--el-color-danger); font-size: 12px; }
 .cols { display: grid; grid-template-columns: 1.2fr 1.2fr 1fr 1.2fr 1fr; gap: 12px; align-items: start; }
+.draft-detail .cols { grid-template-columns: 1fr 2fr; }
 .header-row { padding: 8px 0; font-weight: 600; border-bottom: 1px solid var(--el-border-color); }
 .qrow { padding: 10px 0; border-bottom: 1px dashed var(--el-border-color-lighter); }
 .qrow.missing { background: var(--el-color-warning-light-9); }

@@ -8,6 +8,7 @@ import org.dromara.common.core.exception.ServiceException;
 import org.dromara.gs.answer.domain.GsAnswerSheet;
 import org.dromara.gs.answer.mapper.GsAnswerSheetMapper;
 import org.dromara.gs.answer.service.GsAppTaskAccess;
+import org.dromara.gs.answer.service.GsAnswerSubmissions;
 import org.dromara.gs.attachment.GsAttachmentRules;
 import org.dromara.gs.attachment.GsAttachmentStatus;
 import org.dromara.gs.attachment.domain.GsAttachment;
@@ -53,13 +54,15 @@ public class GsAttachmentService {
     private final GsAnswerSheetMapper sheetMapper;
     private final GsAppTaskAccess access;
     private final GsObjectStore store;
+    private final GsAnswerSubmissions submissions;
 
     public GsAttachmentService(GsAttachmentMapper attachmentMapper, GsAnswerSheetMapper sheetMapper,
-                               GsAppTaskAccess access, GsObjectStore store) {
+                               GsAppTaskAccess access, GsObjectStore store, GsAnswerSubmissions submissions) {
         this.attachmentMapper = attachmentMapper;
         this.sheetMapper = sheetMapper;
         this.access = access;
         this.store = store;
+        this.submissions = submissions;
     }
 
     /**
@@ -312,14 +315,18 @@ public class GsAttachmentService {
         GsAttachment owned = requireOwned(attachmentId);
         access.write(owned.getTaskId(), ctx -> {
             GsAttachment a = reload(attachmentId, ctx.visitorId());
-            if (GsAttachmentStatus.CLEARED.equals(a.getStatus())) {
+            if (!LIVE.contains(a.getStatus())) {
                 return null;
             }
             requireSheetWritable(a);
-            attachmentMapper.update(null, new LambdaUpdateWrapper<GsAttachment>()
+            boolean keepOriginal = GsAttachmentStatus.SAVED.equals(a.getStatus()) && submissions.references(a);
+            int updated = attachmentMapper.update(null, new LambdaUpdateWrapper<GsAttachment>()
                 .eq(GsAttachment::getAttachmentId, a.getAttachmentId())
-                .in(GsAttachment::getStatus, LIVE)
-                .set(GsAttachment::getStatus, GsAttachmentStatus.CLEARED));
+                .eq(GsAttachment::getStatus, a.getStatus())
+                .set(GsAttachment::getStatus, keepOriginal ? GsAttachmentStatus.ARCHIVED : GsAttachmentStatus.CLEARED));
+            if (updated == 0 || keepOriginal) {
+                return null;
+            }
             try {
                 if (GsAttachmentStatus.UPLOADING.equals(a.getStatus())) {
                     store.abort(a.getObjectKey(), a.getUploadId());

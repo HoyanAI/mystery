@@ -701,8 +701,9 @@ def b5():
     r, t = trial({"q_greet": "o2", "q_words": ["a"], "q_rate": 4})
     check("B5-8 选“否”跳到 q_rate，跳过 q_words，被跳过的作答不计分",
           set(r.get("skipped", [])) == {"q_words"} and r.get("questionScores", {}).get("q_words") is None, t[:300])
-    # 计入：q_greet 0/10，q_rate 8/10，q_ck 未判定计 0/10 -> 总分 8/30*100=26.67
-    check("B5-9 通过率模式总分（跳过的题不计入分母）", abs((r.get("total") or -1) - 26.67) < 0.02, t[:300])
+    # q_greet 0/10、q_rate 8/10，跳过的 q_words 与隐藏的 q_ck 不计分。
+    check("B5-9 通过率模式排除跳过题和隐藏题", abs((r.get("total") or -1) - 40) < 0.02
+          and r.get("questionScores", {}).get("q_ck") is None, t[:300])
     r, t = trial({"q_greet": "o1", "q_words": ["a", "b"], "q_rate": 5, "q_ck": {"judged": 10}})
     check("B5-10 多选得分封顶、全部满分时总分 100", r.get("questionScores", {}).get("q_words") == 10
           and abs((r.get("total") or 0) - 100) < 0.02, t[:300])
@@ -1635,10 +1636,12 @@ def b10():
     reports = data(rp) or []
     _, tr = ub.call("POST", f"/gs/questionnaire/{qid1}/trial", admin,
                     {"answers": {"q_greet": "o1", "q_words": ["a"], "q_rate": 4, "q_photo": {"judged": 8}, "q_ck": {"judged": 7}}}, headers=in_qa)
-    expect_total = (data(tr) or {}).get("total")
+    # q_greet 10、q_words 6、q_rate 8、q_photo 8，隐藏核对项 7 分不计入。
+    expect_total = 80
     check("B10-7 放行生成报告版本 1，总分与引擎试填一致；重复放行不重复生成",
           ub.body_code(t) == 200 and ub.body_code(t_again) != 200 and len(reports) == 1 and reports[0].get("versionNo") == 1
-          and float(reports[0].get("total")) == float(expect_total), f"{t[:80]} / {reports} / 期望 {expect_total}")
+          and (data(tr) or {}).get("total") == expect_total
+          and float(reports[0].get("total")) == expect_total, f"{t[:80]} / {reports} / 试填 {tr[:200]} / 期望 {expect_total}")
     out = dev_sql(f"select amount, status from gs_settlement_item where task_id = {t1['taskId']}")
     check("B10-8 放行生成结算条目，金额等于最终单价", "120" in out and "pending" in out, out[-200:])
     v = find_visitor(admin, mobile_a)

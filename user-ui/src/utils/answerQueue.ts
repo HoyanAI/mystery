@@ -12,6 +12,19 @@ export interface PendingState {
   currentModule: string | null
 }
 
+/** 每次只发送一批；发送时的再次请求共用同一个完成信号。 */
+export function createAnswerFlusher(sendPending: () => Promise<boolean>): () => Promise<void> {
+  let flushing: Promise<void> | null = null
+  return function flush() {
+    if (flushing) return flushing
+    // 先保存进行中的 Promise。空队列、离线和请求异常都在 finally 统一释放。
+    flushing = Promise.resolve().then(async () => {
+      while (await sendPending()) { /* 发送上一批期间新增的改动 */ }
+    }).finally(() => { flushing = null })
+    return flushing
+  }
+}
+
 /** 把 incoming 合并进 base：同一题取 clientTime 大的（相等时取 incoming），结果按 clientTime 升序（同时间保持先来后到） */
 export function mergeQueue(base: AnswerItem[], incoming: AnswerItem[]): AnswerItem[] {
   const map = new Map<string, AnswerItem>()

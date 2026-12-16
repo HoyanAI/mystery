@@ -1,12 +1,15 @@
 package org.dromara.gs.settlement.service;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.dromara.common.core.exception.ServiceException;
+import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.common.tenant.helper.TenantHelper;
 import org.dromara.gs.answer.domain.GsAnswerSheet;
 import org.dromara.gs.answer.mapper.GsAnswerSheetMapper;
 import org.dromara.gs.audit.service.GsAuditLogService;
 import org.dromara.gs.review.domain.GsSettlementItem;
 import org.dromara.gs.review.mapper.GsSettlementItemMapper;
+import org.dromara.gs.round.domain.GsRound;
 import org.dromara.gs.round.mapper.GsRoundMapper;
 import org.dromara.gs.settlement.domain.bo.GsBatchBo;
 import org.dromara.gs.settlement.domain.bo.GsCompensationBo;
@@ -25,8 +28,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -37,6 +42,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -63,6 +69,9 @@ class GsSettlementServiceTest {
         org.apache.ibatis.builder.MapperBuilderAssistant a = new org.apache.ibatis.builder.MapperBuilderAssistant(cfg, "");
         com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(a, GsSettlementItem.class);
         com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(a, GsAnswerSheet.class);
+        com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(a, GsRound.class);
+        com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(a, GsTask.class);
+        com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(a, GsVisitor.class);
     }
 
     @BeforeEach
@@ -105,54 +114,57 @@ class GsSettlementServiceTest {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Wrapper<GsSettlementItem> capturedItemQuery() {
         ArgumentCaptor<Wrapper> c = ArgumentCaptor.forClass(Wrapper.class);
-        verify(itemMapper).selectCount(c.capture());
+        verify(itemMapper).selectList(c.capture());
         return c.getValue();
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Wrapper<GsAnswerSheet> capturedSheetQuery() {
         ArgumentCaptor<Wrapper> c = ArgumentCaptor.forClass(Wrapper.class);
-        verify(sheetMapper).selectCount(c.capture());
+        verify(sheetMapper).selectList(c.capture());
         return c.getValue();
     }
 
     @Test
-    void taskItemQueryFiltersTaskVisitorAndKind() {
+    void taskItemQueryUsesOnlyTaskPaymentsForTheSelectedTask() {
         task(8L);
-        when(itemMapper.selectCount(any())).thenReturn(1L);
+        when(itemMapper.selectList(any())).thenReturn(List.of(itemFor(7L)));
         service.addCompensation(bo("20", "补拍"));
         java.util.Collection<Object> p = params(capturedItemQuery());
-        assertTrue(p.contains(10L) && p.contains(7L) && p.contains("task"), p.toString());
-        // 已有任务结算条目就不再查答卷
-        verify(sheetMapper, never()).selectCount(any());
+        assertTrue(p.contains(10L) && p.contains("task"), p.toString());
+        assertEquals(2, p.size());
     }
 
     @Test
-    void answerSheetQueryFiltersTaskAndVisitor() {
+    void answerSheetQueryUsesSheetsOnTheSelectedTaskEvenWithoutCurrentVisitor() {
         // 到店后被撤回、任务取消：没有结算条目，但有答卷
-        task(8L);
-        when(itemMapper.selectCount(any())).thenReturn(0L);
-        when(sheetMapper.selectCount(any())).thenReturn(1L);
+        task(null);
+        when(sheetMapper.selectList(any())).thenReturn(List.of(sheetFor(7L)));
         service.addCompensation(bo("20", "到店后任务取消"));
         java.util.Collection<Object> p = params(capturedSheetQuery());
-        assertTrue(p.contains(10L) && p.contains(7L), p.toString());
-        assertEquals(2, p.size());
+        assertEquals(List.of(10L), List.copyOf(p));
         verify(itemMapper).insert(any(GsSettlementItem.class));
     }
 
     @Test
-    void currentUndertakerNeedsNoQueryResult() {
+    void compensationPersonOptionsUseDeduplicatedUndertakersOfTheRequestedTask() {
         task(7L);
-        when(itemMapper.selectCount(any())).thenReturn(0L);
-        service.addCompensation(bo("20", "补拍"));
-        verify(sheetMapper, never()).selectCount(any());
+        when(itemMapper.selectList(any())).thenReturn(List.of(itemFor(7L), itemFor(8L)));
+        when(sheetMapper.selectList(any())).thenReturn(List.of(sheetFor(7L), sheetFor(9L)));
+        when(visitorMapper.selectPage(any(Page.class), any(Wrapper.class))).thenAnswer(call -> {
+            Wrapper<?> query = call.getArgument(1);
+            assertTrue(params(query).containsAll(List.of(7L, 8L, 9L, "%小王%")));
+            assertTrue(query.getSqlSelect().contains("real_name"));
+            assertFalse(query.getSqlSelect().contains("mobile"));
+            return call.getArgument(0);
+        });
+        service.compensationVisitorOptions(10L, "小王", new PageQuery(30, 1));
+        verify(visitorMapper).selectPage(any(Page.class), any(Wrapper.class));
     }
 
     @Test
     void rejectsVisitorWhoNeverUndertookTheTask() {
         task(8L);
-        when(itemMapper.selectCount(any())).thenReturn(0L);
-        when(sheetMapper.selectCount(any())).thenReturn(0L);
         ServiceException e = assertThrows(ServiceException.class, () -> service.addCompensation(bo("20", "补拍")));
         assertEquals("该访问员没有承接过这个任务，不能补偿", e.getMessage());
         verify(itemMapper, never()).insert(any(GsSettlementItem.class));
@@ -161,7 +173,6 @@ class GsSettlementServiceTest {
     @Test
     void acceptsCurrentUndertaker() {
         task(7L);
-        when(itemMapper.selectCount(any())).thenReturn(0L);
         service.addCompensation(bo("20", "补拍"));
         ArgumentCaptor<GsSettlementItem> c = ArgumentCaptor.forClass(GsSettlementItem.class);
         verify(itemMapper).insert(c.capture());
@@ -176,7 +187,7 @@ class GsSettlementServiceTest {
     void acceptsVisitorWithReleasedTaskItemAfterWithdraw() {
         // 任务已被撤回给别人，但这位访问员有放行的任务结算条目
         task(8L);
-        when(itemMapper.selectCount(any())).thenReturn(1L);
+        when(itemMapper.selectList(any())).thenReturn(List.of(itemFor(7L)));
         service.addCompensation(bo("20", "补拍"));
         verify(itemMapper).insert(any(GsSettlementItem.class));
     }
@@ -187,6 +198,59 @@ class GsSettlementServiceTest {
         assertEquals("补偿原因不能为空", assertThrows(ServiceException.class, () -> service.addCompensation(bo("20", " "))).getMessage());
         assertEquals("补偿金额必须大于 0", assertThrows(ServiceException.class, () -> service.addCompensation(bo("0", "x"))).getMessage());
         verify(itemMapper, never()).insert(any(GsSettlementItem.class));
+    }
+
+    @Test
+    void missingOrCrossBrandTaskCannotProvideCompensationVisitors() {
+        assertThrows(ServiceException.class, () -> service.compensationVisitorOptions(42L, "", new PageQuery(30, 1)));
+        verifyNoInteractions(itemMapper, sheetMapper, visitorMapper);
+    }
+
+    @Test
+    void taskSearchPagesAndIncludesEvidenceForPreviouslyAssignedCancelledTasks() {
+        when(taskMapper.selectPage(any(Page.class), any(Wrapper.class))).thenAnswer(call -> {
+            Page<GsTask> page = call.getArgument(0);
+            Wrapper<?> query = call.getArgument(1);
+            assertEquals(7, page.getCurrent());
+            assertEquals(30, page.getSize());
+            assertTrue(params(query).containsAll(List.of(5L, "%S201%")));
+            assertTrue(query.getSqlSegment().contains("gs_answer_sheet"));
+            assertTrue(query.getSqlSegment().contains("i.kind = 'task'"));
+            assertTrue(query.getSqlSegment().contains("gs_task.tenant_id"));
+            GsTask cancelled = new GsTask();
+            cancelled.setTaskId(201L);
+            cancelled.setStoreCode("S201");
+            cancelled.setStoreName("原到店");
+            return page.setRecords(List.of(cancelled)).setTotal(201);
+        });
+        var options = service.compensationTaskOptions(5L, "S201", new PageQuery(30, 7));
+        assertEquals(201, options.getTotal());
+        assertEquals("S201", options.getRows().getFirst().storeCode());
+    }
+
+    @Test
+    void itemPeopleSearchCannotReadVisitorsWithoutEntriesInTheActiveBrandAndRound() {
+        when(visitorMapper.selectPage(any(Page.class), any(Wrapper.class))).thenAnswer(call -> {
+            Wrapper<?> query = call.getArgument(1);
+            assertTrue(query.getSqlSegment().contains("i.tenant_id"));
+            assertTrue(query.getSqlSegment().contains("i.round_id"));
+            assertTrue(params(query).containsAll(List.of("123456", 5L, "%小王%")));
+            return call.getArgument(0);
+        });
+        service.itemVisitorOptions(5L, "小王", new PageQuery(30, 1));
+        verify(visitorMapper).selectPage(any(Page.class), any(Wrapper.class));
+    }
+
+    private static GsSettlementItem itemFor(long visitorId) {
+        GsSettlementItem item = new GsSettlementItem();
+        item.setVisitorId(visitorId);
+        return item;
+    }
+
+    private static GsAnswerSheet sheetFor(long visitorId) {
+        GsAnswerSheet sheet = new GsAnswerSheet();
+        sheet.setVisitorId(visitorId);
+        return sheet;
     }
 
     @Test

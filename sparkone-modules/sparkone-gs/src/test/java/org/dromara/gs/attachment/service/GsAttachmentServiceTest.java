@@ -1,10 +1,12 @@
 package org.dromara.gs.attachment.service;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.gs.answer.domain.GsAnswerSheet;
 import org.dromara.gs.answer.mapper.GsAnswerSheetMapper;
 import org.dromara.gs.answer.service.GsAppTaskAccess;
+import org.dromara.gs.answer.service.GsAnswerSubmissions;
 import org.dromara.gs.attachment.GsAttachmentRules;
 import org.dromara.gs.attachment.GsAttachmentStatus;
 import org.dromara.gs.attachment.domain.GsAttachment;
@@ -14,6 +16,7 @@ import org.dromara.gs.attachment.domain.vo.GsAttachmentInitVo;
 import org.dromara.gs.attachment.domain.vo.GsAttachmentVo;
 import org.dromara.gs.attachment.mapper.GsAttachmentMapper;
 import org.dromara.gs.attachment.store.GsObjectStore;
+import org.dromara.gs.dictation.mapper.GsDictationMapper;
 import org.dromara.gs.questionnaire.engine.QuestionnaireJson;
 import org.dromara.gs.questionnaire.engine.QuestionnaireSchemaParser;
 import org.dromara.gs.task.domain.GsTask;
@@ -22,6 +25,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 import java.util.function.Function;
@@ -63,13 +67,14 @@ class GsAttachmentServiceTest {
     private final GsAnswerSheetMapper sheetMapper = mock(GsAnswerSheetMapper.class);
     private final GsAppTaskAccess access = mock(GsAppTaskAccess.class);
     private final GsObjectStore store = mock(GsObjectStore.class);
+    private final GsAnswerSubmissions submissions = mock(GsAnswerSubmissions.class);
     private GsAttachmentService service;
     private final GsTask task = new GsTask();
 
     @BeforeEach
     @SuppressWarnings("unchecked")
     void setUp() {
-        service = spy(new GsAttachmentService(attachmentMapper, sheetMapper, access, store));
+        service = spy(new GsAttachmentService(attachmentMapper, sheetMapper, access, store, submissions));
         task.setTaskId(1L);
         task.setTenantId("000001");
         task.setVersionId(5L);
@@ -217,6 +222,35 @@ class GsAttachmentServiceTest {
         assertEquals(GsAttachmentStatus.SAVED, vo.getStatus());
         verify(store, never()).complete(anyString(), anyString(), any());
         verify(attachmentMapper, never()).update(any(), any(Wrapper.class));
+    }
+
+    @Test
+    void replacingAReferencedAttachmentRetainsItsOriginalObject() {
+        GsAttachment a = attachment(GsAttachmentStatus.SAVED, 1, 4);
+        stubOwned(a);
+        when(submissions.references(a)).thenReturn(true);
+        when(attachmentMapper.update(any(), any(Wrapper.class))).thenReturn(1);
+        service.delete(a.getAttachmentId());
+
+        verify(store, never()).delete(anyString());
+        assertUpdatedStatus(GsAttachmentStatus.ARCHIVED);
+    }
+
+    @Test
+    void archivedAttachmentExpiryRemovesObjectWithoutReturningToCurrentAttachments() {
+        GsAttachment a = attachment(GsAttachmentStatus.ARCHIVED, 1, 4);
+        when(attachmentMapper.update(any(), any(Wrapper.class))).thenReturn(1);
+        var cleanup = new GsRetentionCleanupService(attachmentMapper, mock(GsDictationMapper.class), store, 6);
+
+        assertEquals(1, (Integer) ReflectionTestUtils.invokeMethod(cleanup, "clearAttachment", a));
+        verify(store).delete(a.getObjectKey());
+        assertUpdatedStatus(GsAttachmentStatus.ARCHIVED_CLEARED);
+    }
+
+    private void assertUpdatedStatus(String status) {
+        ArgumentCaptor<LambdaUpdateWrapper<GsAttachment>> update = ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(attachmentMapper).update(any(), update.capture());
+        assertTrue(update.getValue().getParamNameValuePairs().containsValue(status));
     }
 
     // ------------------------------------------------------------ init

@@ -28,7 +28,7 @@ class FinalAnswerComposerTest {
 
     /**
      * q_a 单选（visitor 计分，满分 10，o2 跳到 q_c 即跳过 q_b）；q_b 文本 AI 计分 10；q_c 文本 CK 计分 20；
-     * q_h 对访问员隐藏、CK 计分 10。pass_rate：总分母 50
+     * q_h 对访问员隐藏，仍须 CK 判定。pass_rate：总分母 40
      */
     private static final String SCHEMA = """
         [{"type":"gsModule","field":"m_1","title":"模块","children":[
@@ -76,14 +76,14 @@ class FinalAnswerComposerTest {
         Result r = compose(base());
         assertTrue(r.complete());
         assertEquals(List.of(), r.missing());
-        // (10 + 8 + 15 + 5) / 50
-        assertEquals(76.0, r.total(), 1e-9);
+        // (10 + 8 + 15) / 40
+        assertEquals(82.5, r.total(), 1e-9);
         assertEquals(10.0, r.questions().get("q_a").earned(), 1e-9);
         assertEquals("ai", r.questions().get("q_b").layer());
         assertEquals(new BigDecimal("8"), r.questions().get("q_b").judged());
         assertEquals("visitor", r.questions().get("q_a").layer());
         assertNull(r.questions().get("q_a").judged());
-        assertEquals(76.0, r.moduleScores().get("m_1"), 1e-9);
+        assertEquals(82.5, r.moduleScores().get("m_1"), 1e-9);
     }
 
     @Test
@@ -99,8 +99,8 @@ class FinalAnswerComposerTest {
         Result r2 = compose(l);
         assertEquals("appeal", r2.questions().get("q_b").layer());
         assertEquals(9.0, r2.questions().get("q_b").earned(), 1e-9);
-        // (10 + 9 + 15 + 5) / 50
-        assertEquals(78.0, r2.total(), 1e-9);
+        // (10 + 9 + 15) / 40
+        assertEquals(85.0, r2.total(), 1e-9);
     }
 
     @Test
@@ -136,8 +136,8 @@ class FinalAnswerComposerTest {
         Result fixed = compose(l);
         assertTrue(fixed.complete());
         assertEquals("ck", fixed.questions().get("q_b").layer());
-        // (10 + 6 + 15 + 5) / 50
-        assertEquals(72.0, fixed.total(), 1e-9);
+        // (10 + 6 + 15) / 40
+        assertEquals(77.5, fixed.total(), 1e-9);
     }
 
     @Test
@@ -154,7 +154,7 @@ class FinalAnswerComposerTest {
         assertEquals(0.0, r.questions().get("q_a").earned(), 1e-9);
         assertTrue(r.questions().get("q_b").skipped());
         assertNull(r.questions().get("q_b").earned());
-        // (0 + 15 + 5) / (10 + 20 + 10)
+        // (0 + 15) / (10 + 20)
         assertEquals(50.0, r.total(), 1e-9);
     }
 
@@ -169,22 +169,23 @@ class FinalAnswerComposerTest {
         assertTrue(r.skipped().contains("q_b"));
         assertTrue(r.complete());
         assertFalse(r.questions().get("q_b").needsJudge());
-        // (0 + 20 + 10) / 40
-        assertEquals(75.0, r.total(), 1e-9);
+        // (0 + 20) / 30
+        assertEquals(66.67, r.total(), 1e-9);
     }
 
     @Test
-    void hiddenQuestionNeedsJudgementAndCounts() {
+    void hiddenQuestionStillNeedsJudgementButDoesNotCount() {
         Map<String, List<LayerItem>> l = base();
         l.remove("q_h");
         Result r = compose(l);
         assertEquals(List.of("q_h"), r.missing());
         assertTrue(r.questions().get("q_h").needsJudge());
-        // 判定后计入分母与得分
         l.put("q_h", List.of(ck(Map.of("judged", 10), 5)));
         Result done = compose(l);
         assertTrue(done.complete());
-        assertEquals(86.0, done.total(), 1e-9);
+        assertEquals(new BigDecimal("10"), done.questions().get("q_h").judged());
+        assertNull(done.questions().get("q_h").earned());
+        assertEquals(82.5, done.total(), 1e-9);
     }
 
     @Test
@@ -222,7 +223,7 @@ class FinalAnswerComposerTest {
     @Test
     void weightedModeUsesSameFinalValues() {
         Result r = FinalAnswerComposer.compose(schema, base(), "weighted");
-        // 各题权重 1：(10/10 + 8/10 + 15/20 + 5/10) / 4 = 0.7625
-        assertEquals(76.25, r.total(), 1e-9);
+        // 各题权重 1：(10/10 + 8/10 + 15/20) / 3
+        assertEquals(85.0, r.total(), 1e-9);
     }
 }

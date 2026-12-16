@@ -14,6 +14,7 @@ import org.dromara.gs.audit.mapper.GsAuditLogMapper;
 import org.dromara.gs.audit.service.GsAuditLogService;
 import org.dromara.gs.common.GsTenantGuard;
 import org.dromara.gs.questionnaire.engine.QuestionnaireJson;
+import org.dromara.gs.round.GsRoundStatus;
 import org.dromara.gs.round.domain.GsRound;
 import org.dromara.gs.round.mapper.GsRoundMapper;
 import org.dromara.gs.task.GsTaskStatus;
@@ -74,6 +75,25 @@ public class GsTaskServiceImpl implements IGsTaskService {
     @Override
     public TableDataInfo<GsTaskVo> selectPage(GsTaskBo bo, PageQuery pageQuery) {
         GsTenantGuard.requireBrandTenant();
+        return pageTasks(bo, pageQuery);
+    }
+
+    @Override
+    public TableDataInfo<GsTaskVo> selectDispatchPage(Long roundId, boolean onlyUnassigned, PageQuery pageQuery) {
+        GsTenantGuard.requireBrandTenant();
+        GsRound round = roundMapper.selectById(roundId);
+        if (round == null || !GsRoundStatus.RUNNING.equals(round.getStatus())) {
+            return TableDataInfo.build(List.of());
+        }
+        GsTaskBo bo = new GsTaskBo();
+        bo.setRoundId(roundId);
+        if (onlyUnassigned) {
+            bo.setStatus(GsTaskStatus.UNASSIGNED);
+        }
+        return pageTasks(bo, pageQuery);
+    }
+
+    private TableDataInfo<GsTaskVo> pageTasks(GsTaskBo bo, PageQuery pageQuery) {
         LambdaQueryWrapper<GsTask> lqw = new LambdaQueryWrapper<GsTask>()
             .eq(bo.getRoundId() != null, GsTask::getRoundId, bo.getRoundId())
             .eq(StrUtil.isNotBlank(bo.getStatus()), GsTask::getStatus, bo.getStatus())

@@ -76,8 +76,24 @@
               <el-button v-hasPermi="['gs:visitor:audit']" link type="danger" icon="Close" @click="handleReject(scope.row)">驳回</el-button>
             </template>
             <template v-if="scope.row.status !== '2'">
-              <el-button v-hasPermi="['gs:visitor:edit']" link type="primary" @click="handleStatus(scope.row)">
+              <el-button
+                v-hasPermi="['gs:visitor:edit']"
+                link
+                type="primary"
+                :disabled="statusSaving"
+                @click="handleStatus(scope.row)"
+              >
                 {{ scope.row.status === '0' ? '停用' : '启用' }}
+              </el-button>
+              <el-button
+                v-if="scope.row.status === '1' && cleanupRetries.has(scope.row.visitorId)"
+                v-hasPermi="['gs:visitor:edit']"
+                link
+                type="warning"
+                :disabled="statusSaving"
+                @click="updateVisitorStatus(scope.row, '1', true)"
+              >
+                重试收回
               </el-button>
               <el-button v-hasPermi="['gs:blacklist:add']" link type="danger" @click="handleBlacklist(scope.row)">拉黑</el-button>
             </template>
@@ -149,6 +165,7 @@ import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import { listVisitor, getVisitor, approveVisitor, rejectVisitor, changeVisitorStatus } from '@/api/gs/visitor';
 import { VisitorQuery, VisitorReasonForm, VisitorVO } from '@/api/gs/visitor/types';
 import { addBlacklist } from '@/api/gs/blacklist';
+import { ElMessageBox } from 'element-plus';
 import { ACCOUNT_STATUS, AUTH_STATUS, reasonRule, statusMeta, toOptions } from './status';
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
@@ -162,6 +179,8 @@ const showSearch = ref(true);
 const total = ref(0);
 const reasonFormRef = ref<ElFormInstance>();
 const queryFormRef = ref<ElFormInstance>();
+const statusSaving = ref(false);
+const cleanupRetries = reactive(new Set<VisitorVO['visitorId']>());
 
 /** 当前原因对话框的操作类型：驳回或拉黑 */
 const action = ref<'reject' | 'blacklist'>('reject');
@@ -271,10 +290,45 @@ const handleBlacklist = (row: VisitorVO) => {
 /** 停用或启用 */
 const handleStatus = async (row: VisitorVO) => {
   const text = row.status === '0' ? '停用' : '启用';
-  await proxy?.$modal.confirm('确认要' + text + '访问员"' + (row.realName || row.mobile) + '"吗？');
-  await changeVisitorStatus(row.visitorId, row.status === '0' ? '1' : '0');
-  await getList();
-  proxy?.$modal.msgSuccess(text + '成功');
+  const confirmed = await proxy?.$modal.confirm('确认要' + text + '访问员"' + (row.realName || row.mobile) + '"吗？').then(
+    () => true,
+    () => false
+  );
+  if (confirmed) {
+    await updateVisitorStatus(row, row.status === '0' ? '1' : '0');
+  }
+};
+
+const updateVisitorStatus = async (row: VisitorVO, status: '0' | '1', retry = false) => {
+  statusSaving.value = true;
+  try {
+    let { data } = await changeVisitorStatus(row.visitorId, status);
+    if (data.confirmationRequired) {
+      const confirmed = await ElMessageBox.confirm(
+        `这名访问员还有 ${data.returnedTaskCount} 个任务等待补正。继续停用后，系统会收回这些任务，保留原答卷和照片，由调度人员决定重新派人或取消任务。确定继续停用吗？`,
+        '收回待补正任务',
+        { type: 'warning', confirmButtonText: '仍然停用', cancelButtonText: '取消' }
+      ).then(
+        () => true,
+        () => false
+      );
+      if (!confirmed) return;
+      ({ data } = await changeVisitorStatus(row.visitorId, status, true));
+    }
+    const tasks = Number(data.remainingTaskCount);
+    const invitations = Number(data.remainingInvitationCount);
+    if (data.cleanupCheckFailed || tasks > 0 || invitations > 0) {
+      cleanupRetries.add(row.visitorId);
+      const pending = data.cleanupCheckFailed ? '收回结果暂未核实' : `还有 ${tasks} 项任务和 ${invitations} 份邀请待处理`;
+      proxy?.$modal.msgWarning(`账号已停用，${pending}。请重试收回。`);
+    } else {
+      cleanupRetries.delete(row.visitorId);
+      proxy?.$modal.msgSuccess(retry ? '收回完成' : status === '1' ? '停用成功' : '启用成功');
+    }
+    await getList();
+  } finally {
+    statusSaving.value = false;
+  }
 };
 
 /** 提交按钮 */

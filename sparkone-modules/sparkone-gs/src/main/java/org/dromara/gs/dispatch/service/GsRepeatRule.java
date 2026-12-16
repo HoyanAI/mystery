@@ -1,10 +1,23 @@
 package org.dromara.gs.dispatch.service;
 
 import cn.hutool.core.date.DateUtil;
+import cn.hutool.core.util.StrUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import lombok.RequiredArgsConstructor;
+import org.dromara.common.core.exception.ServiceException;
+import org.dromara.gs.questionnaire.engine.QuestionnaireJson;
+import org.dromara.gs.round.domain.GsRound;
 import org.dromara.gs.task.GsTaskStatus;
+import org.dromara.gs.task.domain.GsTask;
+import org.dromara.gs.task.mapper.GsTaskMapper;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * “N 个月内做过本项目”的重复限制判断（N 取轮次快照里的 repeatLimitMonths，0 表示不限制）。
@@ -13,6 +26,8 @@ import java.util.List;
  *
  * @author jin
  */
+@Component
+@RequiredArgsConstructor
 public final class GsRepeatRule {
 
     /** 算作“已选中或已放行”的任务状态 */
@@ -23,7 +38,46 @@ public final class GsRepeatRule {
     /** 默认限制月数（轮次没有快照时） */
     public static final int DEFAULT_MONTHS = 6;
 
-    private GsRepeatRule() {
+    private final GsTaskMapper taskMapper;
+
+    /** 重复限制月数取轮次发布快照，兼容历史快照缺项。 */
+    public static int monthsOf(GsRound round) {
+        if (round != null && StrUtil.isNotBlank(round.getConfigSnapshot())) {
+            JsonNode node = QuestionnaireJson.read(round.getConfigSnapshot()).path("repeatLimitMonths");
+            if (node.isNumber()) {
+                return node.asInt();
+            }
+        }
+        return DEFAULT_MONTHS;
+    }
+
+    /** 在当前品牌中按项目查询，范围覆盖各轮次，排除当前任务。 */
+    public Set<Long> recentAssignees(GsTask task, Collection<Long> visitorIds, int months, Date now) {
+        Date cutoff = cutoff(now, months);
+        if (cutoff == null || visitorIds.isEmpty()) {
+            return Set.of();
+        }
+        return taskMapper.selectList(new LambdaQueryWrapper<GsTask>()
+                .select(GsTask::getVisitorId)
+                .eq(GsTask::getProjectId, task.getProjectId())
+                .ne(GsTask::getTaskId, task.getTaskId())
+                .in(GsTask::getVisitorId, visitorIds)
+                .in(GsTask::getStatus, COUNTED_STATUSES)
+                .ge(GsTask::getAssignedTime, cutoff))
+            .stream().map(GsTask::getVisitorId).collect(Collectors.toSet());
+    }
+
+    /** 调用方在业务事务内、锁定任务行前取得项目承接锁。 */
+    public void lockAssignment(String tenantId, GsTask task, Long visitorId) {
+        taskMapper.lockProjectAssignment(tenantId + ":" + task.getProjectId() + ":" + visitorId);
+    }
+
+    /** 在项目承接锁内复查，避免读到尚未更新的承接记录。 */
+    public void requireEligible(GsTask task, GsRound round, Long visitorId, Date now) {
+        int months = monthsOf(round);
+        if (blocked(months, recentAssignees(task, List.of(visitorId), months, now).contains(visitorId))) {
+            throw new ServiceException(reason(months));
+        }
     }
 
     /**

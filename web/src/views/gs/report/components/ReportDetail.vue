@@ -244,7 +244,9 @@ const loadAtt = async (a: ReportAttachment) => {
   att[id] = { loading: true };
   try {
     const res = await getReportAttachmentUrl(a.attachmentId);
-    att[id] = { url: await resolveUrl(res.data.url, my) };
+    if (my !== seq) return;
+    const url = await resolveUrl(res.data.url, my);
+    if (my === seq) att[id] = { url };
   } catch (e: any) {
     if (my !== seq) return;
     att[id] = { error: e instanceof Error ? e.message : undefined };

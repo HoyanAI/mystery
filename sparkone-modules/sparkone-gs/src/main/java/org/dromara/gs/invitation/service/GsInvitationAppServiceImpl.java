@@ -7,6 +7,7 @@ import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.tenant.helper.TenantHelper;
 import org.dromara.gs.audit.service.GsAuditLogService;
 import org.dromara.gs.common.VisitorScope;
+import org.dromara.gs.dispatch.service.GsRepeatRule;
 import org.dromara.gs.invitation.GsInvitationStatus;
 import org.dromara.gs.invitation.domain.GsInvitation;
 import org.dromara.gs.invitation.domain.vo.GsInvitationAppVo;
@@ -50,18 +51,20 @@ public class GsInvitationAppServiceImpl implements IGsInvitationAppService {
     private final GsVisitorMapper visitorMapper;
     private final SysTenantMapper tenantMapper;
     private final GsAuditLogService auditLogService;
+    private final GsRepeatRule repeatRule;
     private final TransactionTemplate tx;
 
     public GsInvitationAppServiceImpl(GsInvitationMapper invitationMapper, GsTaskMapper taskMapper,
                                       GsRoundMapper roundMapper, GsVisitorMapper visitorMapper,
                                       SysTenantMapper tenantMapper, GsAuditLogService auditLogService,
-                                      PlatformTransactionManager transactionManager) {
+                                      GsRepeatRule repeatRule, PlatformTransactionManager transactionManager) {
         this.invitationMapper = invitationMapper;
         this.taskMapper = taskMapper;
         this.roundMapper = roundMapper;
         this.visitorMapper = visitorMapper;
         this.tenantMapper = tenantMapper;
         this.auditLogService = auditLogService;
+        this.repeatRule = repeatRule;
         this.tx = new TransactionTemplate(transactionManager);
     }
 
@@ -163,11 +166,18 @@ public class GsInvitationAppServiceImpl implements IGsInvitationAppService {
             throw new ServiceException("邀请已过期");
         }
         GsInvitationStateMachine.transit(inv.getStatus(), target);
-        if (GsInvitationStatus.ACCEPTED.equals(target)) {
+        boolean accepting = GsInvitationStatus.ACCEPTED.equals(target);
+        GsTask task = null;
+        if (accepting) {
             GsVisitor self = visitorMapper.selectById(visitorId);
             if (self == null || !GsVisitorConstants.STATUS_NORMAL.equals(self.getStatus())) {
                 throw new ServiceException("账号已停用或被拉黑，不能接受邀请");
             }
+            task = taskMapper.selectById(inv.getTaskId());
+            if (task == null) {
+                throw new ServiceException("任务已被分配或已取消，邀请已失效");
+            }
+            repeatRule.lockAssignment(inv.getTenantId(), task, visitorId);
         }
         // 锁任务行并确认仍是待分配（与前台确认承接人、取消、撤回串行）
         int locked = taskMapper.update(null, new LambdaUpdateWrapper<GsTask>()
@@ -176,6 +186,13 @@ public class GsInvitationAppServiceImpl implements IGsInvitationAppService {
             .setSql("status = status"));
         if (locked == 0) {
             throw new ServiceException("任务已被分配或已取消，邀请已失效");
+        }
+        now = new Date();
+        if (inv.getExpireTime() != null && !inv.getExpireTime().after(now)) {
+            throw new ServiceException("邀请已过期");
+        }
+        if (accepting) {
+            repeatRule.requireEligible(task, roundMapper.selectById(task.getRoundId()), visitorId, now);
         }
         int rows = invitationMapper.update(null, new LambdaUpdateWrapper<GsInvitation>()
             .eq(GsInvitation::getInvitationId, invitationId)

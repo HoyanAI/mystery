@@ -18,6 +18,9 @@ public interface IGsTaskService {
     /** 任务分页列表 */
     TableDataInfo<GsTaskVo> selectPage(GsTaskBo bo, PageQuery pageQuery);
 
+    /** 派店工作台的执行中轮次任务。 */
+    TableDataInfo<GsTaskVo> selectDispatchPage(Long roundId, boolean onlyUnassigned, PageQuery pageQuery);
+
     /** 任务详情（含调价记录与审计日志） */
     GsTaskDetailVo selectById(Long taskId);
 

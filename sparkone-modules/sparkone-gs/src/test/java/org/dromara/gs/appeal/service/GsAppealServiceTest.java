@@ -1,6 +1,7 @@
 package org.dromara.gs.appeal.service;
 
 import cn.dev33.satoken.stp.StpUtil;
+import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.core.service.UserService;
 import org.dromara.common.satoken.utils.LoginHelper;
@@ -33,6 +34,7 @@ import org.dromara.gs.review.mapper.GsReportVersionMapper;
 import org.dromara.gs.review.service.GsReportVersionWriter;
 import org.dromara.gs.review.service.GsReviewData;
 import org.dromara.gs.round.domain.GsRound;
+import org.dromara.gs.round.domain.vo.GsRoundOptionVo;
 import org.dromara.gs.task.GsTaskStatus;
 import org.dromara.gs.task.domain.GsTask;
 import org.junit.jupiter.api.AfterEach;
@@ -60,6 +62,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -111,6 +114,20 @@ class GsAppealServiceTest {
     private MockedStatic<StpUtil> stp;
     private MockedStatic<TenantHelper> tenant;
 
+    @Test
+    void appealRoundOptionsUseTheSameStoreScopeAsAppealsAndShortCircuitEmptyScope() {
+        when(access.scope()).thenReturn(CLIENT);
+        when(appealMapper.selectRoundOptions(any(), eq(Set.of(1L)), eq("%甲%"))).thenAnswer(invocation -> {
+            com.baomidou.mybatisplus.extension.plugins.pagination.Page<GsRoundOptionVo> page = invocation.getArgument(0);
+            return page.setRecords(List.of(new GsRoundOptionVo(5L, "甲轮"))).setTotal(1);
+        });
+        assertEquals(List.of(new GsRoundOptionVo(5L, "甲轮")), service.roundOptions("甲", new PageQuery(10, 1)).getRows());
+
+        when(access.scope()).thenReturn(new GsReportAccess.Scope(Set.of(), false, false));
+        assertTrue(service.roundOptions(null, new PageQuery(10, 1)).getRows().isEmpty());
+        verify(appealMapper, never()).selectRoundOptions(any(), eq(Set.of()), any());
+    }
+
     @BeforeEach
     void setUp() {
         login = org.mockito.Mockito.mockStatic(LoginHelper.class);
@@ -147,6 +164,10 @@ class GsAppealServiceTest {
         });
         GsReportVersion v1 = new GsReportVersion();
         v1.setVersionNo(1);
+        v1.setTotal(new BigDecimal("80"));
+        v1.setModuleScores("{\"m_1\":80}");
+        v1.setQuestionScores("{\"q_a\":10,\"q_b\":7,\"q_c\":15}");
+        when(reportMapper.selectOne(any(), eq(false))).thenReturn(v1);
         when(reportMapper.selectList(any())).thenReturn(List.of(v1));
         when(auditLogMapper.selectList(any())).thenReturn(List.of());
         when(access.scope()).thenReturn(STAFF);
@@ -399,15 +420,16 @@ class GsAppealServiceTest {
     void previewComputesNewScoreWithoutWriting() {
         givenAppeal("pending_am");
         GsAppealPreviewVo vo = service.preview(500L, adjustBo(null, "q_b", "10", null));
-        // 当前 (10 + 8 + 15) / 40，调整后 (10 + 10 + 15) / 40
-        assertEquals(0, new BigDecimal("82.5").compareTo(vo.getCurrentTotal()));
+        // 原分取已发布报告，调整后的分数按当前规则计算。
+        assertEquals(0, new BigDecimal("80").compareTo(vo.getCurrentTotal()));
         assertEquals(0, new BigDecimal("87.5").compareTo(vo.getTotal()));
         assertTrue(vo.getPassed());
         GsAppealPreviewVo.QuestionRow b = vo.getQuestions().stream().filter(q -> "q_b".equals(q.getQuestionKey())).findFirst().orElseThrow();
-        assertEquals(8.0, b.getCurrentEarned(), 1e-9);
+        assertEquals(7.0, b.getCurrentEarned(), 1e-9);
         assertEquals(10.0, b.getEarned(), 1e-9);
         assertTrue(b.getChanged());
         assertEquals(1, vo.getModules().size());
+        assertEquals(0, new BigDecimal("80").compareTo(vo.getModules().getFirst().getCurrentScore()));
         verify(itemMapper, never()).insert(any(GsAnswerItem.class));
         verify(itemMapper, never()).update(any(), any());
         verify(reportMapper, never()).insert(any(GsReportVersion.class));

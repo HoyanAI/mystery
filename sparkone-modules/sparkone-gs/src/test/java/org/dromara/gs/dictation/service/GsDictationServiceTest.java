@@ -3,13 +3,18 @@ package org.dromara.gs.dictation.service;
 import com.baomidou.mybatisplus.core.conditions.AbstractWrapper;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import org.dromara.common.core.exception.ServiceException;
+import org.dromara.gs.answer.GsAnswerLayer;
+import org.dromara.gs.answer.domain.GsAnswerItem;
+import org.dromara.gs.answer.domain.GsAnswerSheet;
 import org.dromara.gs.answer.service.GsAppTaskAccess;
 import org.dromara.gs.attachment.store.GsObjectStore;
+import org.dromara.gs.common.VisitorScope;
 import org.dromara.gs.dictation.domain.GsDictation;
 import org.dromara.gs.dictation.mapper.GsDictationMapper;
 import org.dromara.gs.questionnaire.engine.QuestionnaireJson;
 import org.dromara.gs.questionnaire.engine.QuestionnaireSchemaParser;
 import org.dromara.gs.review.service.GsReviewData;
+import org.dromara.gs.task.GsTaskStatus;
 import org.dromara.gs.task.domain.GsTask;
 import org.dromara.gs.task.mapper.GsTaskMapper;
 import org.junit.jupiter.api.BeforeAll;
@@ -20,8 +25,11 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.mock.web.MockMultipartFile;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -32,6 +40,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -46,7 +55,10 @@ class GsDictationServiceTest {
 
     private static final String SCHEMA = """
         [{"type":"gsModule","field":"m_1","title":"模块","children":[
-          {"type":"input","field":"q_a","title":"总体评价","gs":{"kind":"textarea","transcribe":true}}
+          {"type":"radio","field":"q_visit","title":"是否观察","gs":{"kind":"single","jumps":{"no":"q_end"}},
+            "options":[{"value":"yes","label":"是"},{"value":"no","label":"否"}]},
+          {"type":"input","field":"q_a","title":"总体评价","gs":{"kind":"textarea","transcribe":true}},
+          {"type":"input","field":"q_end","title":"备注","gs":{"kind":"textarea"}}
         ]}]
         """;
 
@@ -110,6 +122,80 @@ class GsDictationServiceTest {
         assertThrows(ServiceException.class, () -> svc.organize(5L, null));
         verify(store, never()).put(anyString(), any(), anyLong(), anyString());
         verify(mapper, never()).insert(any(GsDictation.class));
+    }
+
+    @Test
+    void skippedQuestionWithSavedAnswerIsRejectedBeforeStorage() {
+        GsTask task = prepareUpload();
+        when(reviewData.itemsBySheet(List.of(11L))).thenReturn(savedChoice("no"));
+        try (var visitor = mockStatic(VisitorScope.class)) {
+            visitor.when(VisitorScope::requireVisitorId).thenReturn(3L);
+            ServiceException failure = assertThrows(ServiceException.class, () -> uploadObservation(task));
+            assertEquals("当前作答已跳过该题，不能新增口述", failure.getMessage());
+        }
+        verify(store, never()).put(anyString(), any(), anyLong(), anyString());
+        verify(mapper, never()).insert(any(GsDictation.class));
+        assertEquals(0, executed.get());
+    }
+
+    @Test
+    void skipSavedAfterPrecheckDiscardsObjectWithoutCreatingRecordOrJob() {
+        GsTask task = prepareUpload();
+        when(reviewData.itemsBySheet(List.of(11L))).thenReturn(savedChoice("yes"), savedChoice("no"));
+        try (var visitor = mockStatic(VisitorScope.class)) {
+            visitor.when(VisitorScope::requireVisitorId).thenReturn(3L);
+            assertThrows(ServiceException.class, () -> uploadObservation(task));
+        }
+        ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
+        verify(store).put(key.capture(), any(), anyLong(), anyString());
+        verify(store).delete(key.getValue());
+        verify(mapper, never()).insert(any(GsDictation.class));
+        assertEquals(0, executed.get());
+    }
+
+    @Test
+    void visibleQuestionWithSavedAnswerAcceptsRecording() {
+        GsTask task = prepareUpload();
+        when(reviewData.itemsBySheet(List.of(11L))).thenReturn(savedChoice("yes"));
+        when(store.mode()).thenReturn("local");
+        GsAnswerSheet sheet = access.findSheet(100L, 3L);
+        when(access.ensureSheet(any())).thenReturn(sheet);
+        try (var visitor = mockStatic(VisitorScope.class)) {
+            visitor.when(VisitorScope::requireVisitorId).thenReturn(3L);
+            uploadObservation(task);
+        }
+        verify(mapper).insert(any(GsDictation.class));
+        assertEquals(1, executed.get());
+    }
+
+    private GsTask prepareUpload() {
+        GsTask task = taskMapper.selectById(100L);
+        task.setTenantId("100001");
+        task.setStatus(GsTaskStatus.DOING);
+        var schema = reviewData.version(7L).schema();
+        when(access.visibleSchema(7L)).thenReturn(new GsAppTaskAccess.Visible(7L, null, schema, schema));
+        when(access.requireOwnedTask(100L)).thenReturn(task);
+        when(access.read(any(), any())).thenAnswer(inv -> inv.<Supplier<Object>>getArgument(1).get());
+        when(access.write(anyLong(), any())).thenAnswer(inv ->
+            inv.<Function<GsAppTaskAccess.Locked, Object>>getArgument(1).apply(new GsAppTaskAccess.Locked(task, 3L)));
+        GsAnswerSheet sheet = new GsAnswerSheet();
+        sheet.setSheetId(11L);
+        when(access.findSheet(100L, 3L)).thenReturn(sheet);
+        return task;
+    }
+
+    private static Map<Long, List<GsAnswerItem>> savedChoice(String choice) {
+        GsAnswerItem answer = new GsAnswerItem();
+        answer.setLayer(GsAnswerLayer.VISITOR);
+        answer.setQuestionKey("q_visit");
+        answer.setValue("\"" + choice + "\"");
+        return Map.of(11L, List.of(answer));
+    }
+
+    private void uploadObservation(GsTask task) {
+        byte[] webmHeader = {0x1A, 0x45, (byte) 0xDF, (byte) 0xA3};
+        service("mock", speech).upload(task.getTaskId(), "q_a", 10,
+            new MockMultipartFile("file", "a.webm", "audio/webm", webmHeader));
     }
 
     @Test

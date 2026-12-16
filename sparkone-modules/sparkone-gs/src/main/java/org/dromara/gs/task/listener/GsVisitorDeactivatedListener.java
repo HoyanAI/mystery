@@ -26,8 +26,8 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 /**
- * 访问员停用或拉黑后：先撤销其在所有租户还没确定承接的有效邀请（已发出、已接受），
- * 再撤回其在所有租户未完成（待准入、待执行、执行中）的任务。
+ * 访问员停用或拉黑后，先撤销各品牌未确定承接的邀请，再收回未完成的任务。
+ * 停用还收回待补正任务，保留答卷和已保存附件。
  * 先在忽略租户的范围里只读查出 (租户, 任务)，再按租户切换上下文逐个撤回并写审计；
  * 一个租户或一个任务失败只记日志，不影响其他租户与任务。
  * 停用事务提交后才执行；没有事务时（例如直接发布事件）也立即执行。
@@ -39,6 +39,8 @@ import java.util.function.Supplier;
 public class GsVisitorDeactivatedListener {
 
     static final List<String> WITHDRAWABLE = List.of(GsTaskStatus.GATED, GsTaskStatus.READY, GsTaskStatus.DOING);
+    private static final List<String> WITHDRAWABLE_AFTER_DISABLE =
+        List.of(GsTaskStatus.GATED, GsTaskStatus.READY, GsTaskStatus.DOING, GsTaskStatus.RETURNED);
 
     private final GsTaskMapper taskMapper;
     private final GsTaskTransitionService transitionService;
@@ -70,12 +72,40 @@ public class GsVisitorDeactivatedListener {
      * 撤回该访问员在所有租户的未完成任务
      */
     public void withdrawAll(Long visitorId, String reason) {
+        withdrawAll(visitorId, reason, false);
+    }
+
+    /** 停用前的提示数量，按各品牌仍归该访问员的待补正任务统计。 */
+    public long countReturnedTasks(Long visitorId) {
+        return countTasks(visitorId, List.of(GsTaskStatus.RETURNED));
+    }
+
+    /** 停用提交后执行及复核，允许再次请求处理仍归该访问员的未完成事项。 */
+    public PendingCleanup withdrawAfterDisable(Long visitorId) {
+        withdrawAll(visitorId, "访问员停用", true);
+        long invitations = TenantHelper.ignore(() -> invitationMapper.selectCount(new LambdaQueryWrapper<GsInvitation>()
+            .eq(GsInvitation::getVisitorId, visitorId)
+            .in(GsInvitation::getStatus, GsInvitationStatus.OPEN)));
+        return new PendingCleanup(countTasks(visitorId, WITHDRAWABLE_AFTER_DISABLE), invitations);
+    }
+
+    public record PendingCleanup(long tasks, long invitations) {
+    }
+
+    private long countTasks(Long visitorId, List<String> statuses) {
+        return TenantHelper.ignore(() -> taskMapper.selectCount(new LambdaQueryWrapper<GsTask>()
+            .eq(GsTask::getVisitorId, visitorId)
+            .in(GsTask::getStatus, statuses)));
+    }
+
+    private void withdrawAll(Long visitorId, String reason, boolean disabled) {
         revokeInvitations(visitorId, reason);
+        List<String> statuses = disabled ? WITHDRAWABLE_AFTER_DISABLE : WITHDRAWABLE;
         // 只读：忽略租户查出 (tenant_id, task_id)，不在这个范围里做任何写入
         Supplier<List<GsTask>> query = () -> taskMapper.selectList(new LambdaQueryWrapper<GsTask>()
             .select(GsTask::getTenantId, GsTask::getTaskId)
             .eq(GsTask::getVisitorId, visitorId)
-            .in(GsTask::getStatus, WITHDRAWABLE));
+            .in(GsTask::getStatus, statuses));
         List<GsTask> found = TenantHelper.ignore(query);
         Map<String, List<Long>> byTenant = new LinkedHashMap<>();
         for (GsTask t : found) {
@@ -83,7 +113,7 @@ public class GsVisitorDeactivatedListener {
         }
         for (Map.Entry<String, List<Long>> e : byTenant.entrySet()) {
             try {
-                TenantHelper.dynamic(e.getKey(), () -> withdrawInTenant(visitorId, e.getValue(), reason));
+                TenantHelper.dynamic(e.getKey(), () -> withdrawInTenant(visitorId, e.getValue(), reason, statuses, disabled));
             } catch (Exception ex) {
                 log.error("访问员 {} 停用后撤回租户 {} 的任务失败", visitorId, e.getKey(), ex);
             }
@@ -113,18 +143,23 @@ public class GsVisitorDeactivatedListener {
         }
     }
 
-    private void withdrawInTenant(Long visitorId, List<Long> taskIds, String reason) {
+    private void withdrawInTenant(Long visitorId, List<Long> taskIds, String reason,
+                                  List<String> statuses, boolean disabled) {
         for (Long taskId : taskIds) {
-            // 在租户上下文里重新读取，状态以此刻为准，不符合的直接跳过（不靠异常）
-            GsTask task = taskMapper.selectById(taskId);
-            if (task == null || !visitorId.equals(task.getVisitorId()) || !WITHDRAWABLE.contains(task.getStatus())) {
-                continue;
-            }
             try {
-                // 每个任务一个独立事务：单条失败只回滚自己，不影响同租户其他任务
-                tx.executeWithoutResult(status -> transitionService.withdraw(task, reason));
+                tx.executeWithoutResult(status -> {
+                    GsTask task = taskMapper.selectById(taskId);
+                    if (task == null || !visitorId.equals(task.getVisitorId()) || !statuses.contains(task.getStatus())) {
+                        return;
+                    }
+                    if (disabled) {
+                        transitionService.withdrawAfterDeactivation(task, reason);
+                    } else {
+                        transitionService.withdraw(task, reason);
+                    }
+                });
             } catch (Exception ex) {
-                log.warn("撤回任务 {} 失败：{}", taskId, ex.getMessage());
+                log.warn("收回访问员 {} 的任务 {} 失败", visitorId, taskId, ex);
             }
         }
     }

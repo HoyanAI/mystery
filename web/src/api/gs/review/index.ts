@@ -1,15 +1,28 @@
 import request from '@/utils/request';
 import { AxiosPromise } from 'axios';
-import { BatchReleaseResult, JudgementItem, ReportVersionVO, ReviewActionResult, ReviewDetail, ReviewQuery, ReviewTaskVO } from './types';
+import type { OptionPage, OptionQuery, RoundOptionVO } from '../round/types';
+import { BatchReleaseResult, JudgementItem, ReportVersionVO, ReviewActionResult, ReviewDetail, ReviewQuery, ReviewSubmission, ReviewTaskVO } from './types';
 
 // 审核列表
 export function listReviewTasks(query: Partial<ReviewQuery>): AxiosPromise<ReviewTaskVO[]> {
   return request({ url: '/gs/review/tasks', method: 'get', params: query });
 }
 
+export function listReviewRoundOptions(params: OptionQuery) {
+  return request<unknown, OptionPage<RoundOptionVO>>({ url: '/gs/review/round-options', method: 'get', params });
+}
+
 // 审核详情
 export function getReviewTask(taskId: string | number): AxiosPromise<ReviewDetail> {
   return request({ url: '/gs/review/tasks/' + taskId, method: 'get' });
+}
+
+export function getReviewDraft(taskId: string | number): AxiosPromise<ReviewDetail | null> {
+  return request({ url: '/gs/review/tasks/' + taskId, method: 'get', params: { draft: true } });
+}
+
+export function listReviewSubmissions(taskId: string | number): AxiosPromise<ReviewSubmission[]> {
+  return request({ url: '/gs/review/tasks/' + taskId + '/submissions', method: 'get', headers: { silentError: true } });
 }
 
 // 保存判定（返回最新详情）
@@ -43,6 +56,11 @@ export function listReviewReports(taskId: string | number): AxiosPromise<ReportV
 }
 
 // 取附件二进制（本地模式的预览地址需要令牌）
-export function fetchAttachmentBlob(url: string): Promise<Blob> {
-  return request({ url, method: 'get', responseType: 'blob' }) as unknown as Promise<Blob>;
+export function fetchAttachmentBlob(url: string, silentError = false): Promise<Blob> {
+  return request({
+    url,
+    method: 'get',
+    responseType: 'blob',
+    headers: silentError ? { silentError: true } : undefined
+  }) as unknown as Promise<Blob>;
 }

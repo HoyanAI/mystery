@@ -6,10 +6,10 @@
       <div class="panel">
         <div class="title">口述转写</div>
 
-        <div v-if="unavailable" class="unavail">口述转写暂不可用，请手工填写</div>
+        <div v-if="uploadError" class="unavail">{{ uploadError }}</div>
 
         <!-- 录音区：当前没有进行中的结果时显示 -->
-        <section v-if="!current" class="rec">
+        <section v-if="!current && !unavailable" class="rec">
           <template v-if="recSupported && !fallback">
             <div class="clock" :class="{ live: recState === 'recording' }">{{ formatClock(elapsed) }}</div>
             <div class="hint">最长 {{ MAX_RECORD_SEC / 60 }} 分钟</div>
@@ -31,12 +31,12 @@
         </section>
 
         <!-- 当前结果 -->
-        <section v-else class="result">
+        <section v-else-if="current" class="result">
           <div v-if="current.status === 'transcribing'" class="state">
             <van-loading size="20" /> 转写中…
           </div>
           <div v-else-if="current.status === 'failed'" class="state err">
-            转写失败：{{ current.error || '请重试' }}，可手工填写
+            {{ dictationError(current.error, '转写失败') }}
           </div>
           <template v-else>
             <div class="label">转写原文（可修改）</div>
@@ -67,8 +67,8 @@
                   <van-button size="mini" plain type="primary" @click="fill(h.organized || h.transcript || '')">填入</van-button>
                 </div>
               </template>
-              <div v-else-if="h.status === 'failed'" class="h-text err">{{ h.error || '转写失败' }}</div>
-              <van-button v-else size="mini" plain @click="view(h)">刷新</van-button>
+              <div v-else-if="h.status === 'failed' && h.dictationId !== current?.dictationId" class="h-text err">{{ h.error || '转写失败' }}</div>
+              <van-button v-else-if="h.status === 'transcribing'" size="mini" plain @click="view(h)">刷新</van-button>
             </li>
           </ul>
         </section>
@@ -86,7 +86,7 @@ import {
   createDictation, getDictation, listDictations, organizeDictation, type DictationVo
 } from '@/api/dictation'
 import {
-  MAX_RECORD_SEC, POLL_INTERVAL_MS, POLL_MAX_MS, elapsedSec, extForType, formatClock, normalizeDuration,
+  MAX_RECORD_SEC, POLL_INTERVAL_MS, POLL_MAX_MS, DICTATION_UNAVAILABLE, dictationError, elapsedSec, extForType, formatClock, normalizeDuration,
   pickRecordType, pollDecision, reachedLimit
 } from '@/utils/dictation'
 
@@ -95,12 +95,15 @@ const props = defineProps<{
   questionKey: string
   /** 读该题当前答案，用于判断是否要确认覆盖 */
   getValue?: () => unknown
+  /** 上传前同步影响显隐的作答；返回提示时停止请求 */
+  beforeUpload?: () => Promise<string | null>
   /** 把文本写入该题并走填写页的保存路径 */
   onFill?: (text: string) => void
 }>()
 
 const show = ref(false)
-const unavailable = ref(false)
+const uploadError = ref('')
+const unavailable = computed(() => uploadError.value === DICTATION_UNAVAILABLE)
 const current = ref<DictationVo | null>(null)
 const draft = ref('')
 const history = ref<DictationVo[]>([])
@@ -140,7 +143,7 @@ function statusText(s: string) {
 
 async function open() {
   show.value = true
-  unavailable.value = false
+  uploadError.value = ''
   loadHistory()
 }
 
@@ -292,7 +295,14 @@ function audioDuration(f: Blob): Promise<number> {
 async function upload(file: Blob, name: string, durationSec: number) {
   uploading.value = true
   timedOut.value = false
+  uploadError.value = ''
   try {
+    const syncError = await props.beforeUpload?.()
+    if (!show.value) return
+    if (syncError) {
+      uploadError.value = syncError
+      return
+    }
     const res = await createDictation({ taskId: props.taskId, questionKey: props.questionKey, durationSec, file, fileName: name })
     const d = res?.data as DictationVo
     current.value = { ...d, questionKey: props.questionKey, status: d?.status || 'transcribing' }
@@ -300,12 +310,10 @@ async function upload(file: Blob, name: string, durationSec: number) {
     poll(d.dictationId)
   } catch (e: any) {
     const msg: string = e?.message || ''
-    if (/未开通/.test(msg)) {
-      unavailable.value = true
-    } else if (e?.response?.status === 413 || /status code 413/.test(msg)) {
-      showToast('录音文件过大（不超过 20 MB）')
+    if (e?.response?.status === 413 || /status code 413/.test(msg)) {
+      uploadError.value = '录音文件过大（不超过 20 MB）'
     } else {
-      showToast(msg || '上传失败，请重试')
+      uploadError.value = dictationError(msg, '口述上传失败')
     }
   } finally {
     uploading.value = false
@@ -359,7 +367,7 @@ async function reorganize() {
     // 只更新整理结果，保留访问员编辑的原文
     current.value = { ...current.value, organized: (res?.data as DictationVo)?.organized ?? null }
   } catch (e: any) {
-    showToast(e?.message || '口述转写暂不可用，请手工填写')
+    showToast(dictationError(e?.message, '整理失败'))
   } finally {
     organizing.value = false
   }
@@ -425,6 +433,7 @@ function requestClose() {
 function reset() {
   stopPoll()
   current.value = null
+  uploadError.value = ''
   timedOut.value = false
   draft.value = ''
 }

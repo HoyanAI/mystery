@@ -2,19 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import * as Vue from 'vue';
 import ElementPlus, { ElSelect } from 'element-plus';
-import { addRound, listRound, updateRound } from '@/api/gs/round';
+import { addRound, finishRound, listRound, listRoundFormProjectOptions, listRoundProjectOptions, updateRound } from '@/api/gs/round';
 import { listQuestionnaire, listQuestionnaireVersions } from '@/api/gs/questionnaire';
+import { listProject } from '@/api/gs/project';
 import Round from '../index.vue';
 
-vi.mock('@/api/gs/round', () => ({ listRound: vi.fn(), addRound: vi.fn(), updateRound: vi.fn() }));
-vi.mock('@/api/gs/project', () => ({
-  listProject: async () => ({
-    rows: [
-      { projectId: 'A', projectName: '甲' },
-      { projectId: 'B', projectName: '乙' }
-    ]
-  })
+vi.mock('@/api/gs/round', () => ({
+  listRound: vi.fn(), listRoundProjectOptions: vi.fn(), listRoundFormProjectOptions: vi.fn(), addRound: vi.fn(), updateRound: vi.fn(), finishRound: vi.fn()
 }));
+vi.mock('@/api/gs/project', () => ({ listProject: vi.fn() }));
 vi.mock('@/api/gs/questionnaire', () => ({ listQuestionnaire: vi.fn(), listQuestionnaireVersions: vi.fn() }));
 vi.mock('@/api/gs/store', () => ({}));
 vi.mock('@/utils/request', () => ({ globalHeaders: () => ({}) }));
@@ -27,6 +23,8 @@ vi.mock('async-validator', async (original) => {
 enableAutoUnmount(afterEach);
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(listRoundProjectOptions).mockResolvedValue({ rows: [{ projectId: 'A', projectName: '甲' }], total: 1 });
+  vi.mocked(listRoundFormProjectOptions).mockResolvedValue({ rows: [{ projectId: 'A', projectName: '甲' }, { projectId: 'B', projectName: '乙' }], total: 2 });
   for (const name of ['getCurrentInstance', 'ref', 'reactive', 'toRefs', 'onMounted', 'computed'] as const) vi.stubGlobal(name, Vue[name]);
 });
 afterEach(() => {
@@ -64,11 +62,28 @@ async function openDialog(count = 101, action = '修改', versionId = draft.vers
       { versionId: 'v2', versionNo: 2, status: '1' }
     ]
   } as any);
+  const { wrapper, click } = await openRoundPage();
+  expect(listRoundProjectOptions).toHaveBeenCalledWith({ pageNum: 1, pageSize: 30, keyword: '' });
+  expect(listRoundFormProjectOptions).not.toHaveBeenCalled();
+  await click(action);
+  expect(listRoundFormProjectOptions).toHaveBeenCalledWith({ pageNum: 1, pageSize: 30, keyword: '' });
+  expect(listProject).not.toHaveBeenCalled();
+  const selects = () => wrapper.get('.dialog').findAllComponents(ElSelect);
+  const choose = async (index: number, id: string) => {
+    const select = selects()[index];
+    select.vm.$emit('update:modelValue', id);
+    select.vm.$emit('change', id);
+    await flushPromises();
+  };
+  return { wrapper, click, selects, choose };
+}
+
+async function openRoundPage(permissions?: string[]) {
   const wrapper = mount(Round, {
     global: {
       plugins: [ElementPlus],
-      directives: { hasPermi: () => {} },
-      config: { globalProperties: { animate: { searchAnimate: {} }, parseTime: () => '', $modal: { msgSuccess: vi.fn() } } },
+      directives: { hasPermi: { mounted: (el, { value }) => { if (permissions && !value.some((code: string) => permissions.includes(code))) el.remove(); } } },
+      config: { globalProperties: { animate: { searchAnimate: {} }, parseTime: () => '', $modal: { msgSuccess: vi.fn(), confirm: async () => true } } },
       stubs: {
         ElDialog: {
           name: 'ElDialog',
@@ -91,18 +106,21 @@ async function openDialog(count = 101, action = '修改', versionId = draft.vers
     await flushPromises();
   };
   await flushPromises();
-  await click(action);
-  const selects = () => wrapper.get('.dialog').findAllComponents(ElSelect);
-  const choose = async (index: number, id: string) => {
-    const select = selects()[index];
-    select.vm.$emit('update:modelValue', id);
-    select.vm.$emit('change', id);
-    await flushPromises();
-  };
-  return { wrapper, click, selects, choose };
+  return { wrapper, click };
 }
 
 describe('轮次问卷选版', () => {
+  it('轮次列表及完结岗位可按关联项目筛选并完结，无需项目列表或轮次表单权限', async () => {
+    vi.mocked(listRound).mockResolvedValue({ rows: [{ ...draft, status: 'closing' }], total: 1 } as any);
+    const { wrapper, click } = await openRoundPage(['gs:round:list', 'gs:round:status']);
+    wrapper.getComponent(ElSelect).vm.$emit('update:modelValue', 'A');
+    await click('搜索');
+    expect(listRound).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 'A' }));
+    await click('完结');
+    expect(finishRound).toHaveBeenCalledWith('1');
+    expect(listProject).not.toHaveBeenCalled();
+    expect(listRoundFormProjectOptions).not.toHaveBeenCalled();
+  });
   it.each([0, 100, 101, 201])('按项目取齐 %i 份启用问卷并回显可用版本', async (count) => {
     const { selects } = await openDialog(count);
     const pages = Math.max(1, Math.ceil(count / 100));

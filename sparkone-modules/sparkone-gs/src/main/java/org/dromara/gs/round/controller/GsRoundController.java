@@ -1,6 +1,7 @@
 package org.dromara.gs.round.controller;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
+import cn.dev33.satoken.annotation.SaMode;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.dromara.common.core.domain.R;
@@ -14,11 +15,13 @@ import org.dromara.common.web.core.BaseController;
 import org.dromara.gs.round.domain.bo.GsRoundBo;
 import org.dromara.gs.round.domain.bo.GsRoundStoresBo;
 import org.dromara.gs.round.domain.vo.GsRoundImportVo;
+import org.dromara.gs.round.domain.vo.GsRoundProjectOptionVo;
 import org.dromara.gs.round.domain.vo.GsRoundPublishVo;
 import org.dromara.gs.round.domain.vo.GsRoundStoreVo;
 import org.dromara.gs.round.domain.vo.GsRoundVo;
 import org.dromara.gs.round.importer.GsRoundStoreImportVo;
 import org.dromara.gs.round.service.IGsRoundService;
+import org.dromara.gs.round.service.GsRoundOptionsService;
 import org.springframework.http.MediaType;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -41,6 +44,7 @@ import java.util.List;
 public class GsRoundController extends BaseController {
 
     private final IGsRoundService roundService;
+    private final GsRoundOptionsService optionsService;
 
     /**
      * 轮次分页列表（按项目、名称、状态）
@@ -49,6 +53,20 @@ public class GsRoundController extends BaseController {
     @GetMapping("/list")
     public TableDataInfo<GsRoundVo> list(GsRoundBo bo, PageQuery pageQuery) {
         return roundService.selectPage(bo, pageQuery);
+    }
+
+    /** 轮次列表只筛选已关联到轮次的项目。 */
+    @SaCheckPermission("gs:round:list")
+    @GetMapping("/project-options")
+    public TableDataInfo<GsRoundProjectOptionVo> projectOptions(@RequestParam(required = false) String keyword, PageQuery pageQuery) {
+        return optionsService.projects(keyword, true, pageQuery);
+    }
+
+    /** 轮次新增和编辑需要能选尚未建轮的项目。 */
+    @SaCheckPermission(value = {"gs:round:add", "gs:round:edit"}, mode = SaMode.OR)
+    @GetMapping("/form-project-options")
+    public TableDataInfo<GsRoundProjectOptionVo> formProjectOptions(@RequestParam(required = false) String keyword, PageQuery pageQuery) {
+        return optionsService.projects(keyword, false, pageQuery);
     }
 
     /**

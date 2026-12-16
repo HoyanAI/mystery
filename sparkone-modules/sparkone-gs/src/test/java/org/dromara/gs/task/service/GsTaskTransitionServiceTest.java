@@ -19,6 +19,9 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -84,6 +87,24 @@ class GsTaskTransitionServiceTest {
         assertThrows(ServiceException.class, () -> service().withdraw(task(GsTaskStatus.READY), "x"));
         verify(invitationService, never()).revokeActiveOfTask(any(), any(), anyString());
         verify(visitorMapper, never()).update(any(), any(Wrapper.class));
+    }
+
+    @Test
+    void onlyDeactivationCanWithdrawReturnedTaskAndItClearsQcState() {
+        GsTask task = task(GsTaskStatus.RETURNED);
+        task.setQcSampled(true);
+        assertThrows(ServiceException.class, () -> service().withdraw(task, "手工收回"));
+        when(taskMapper.update(any(), any(Wrapper.class))).thenAnswer(call -> {
+            var update = call.<com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<GsTask>>getArgument(1);
+            assertTrue(update.getSqlSet().contains("qc_sampled="));
+            assertTrue(update.getSqlSegment().contains("visitor_id ="));
+            assertTrue(update.getParamNameValuePairs().containsValue(Boolean.FALSE));
+            return 1;
+        });
+        service().withdrawAfterDeactivation(task, "访问员停用");
+        assertEquals(GsTaskStatus.UNASSIGNED, task.getStatus());
+        assertNull(task.getVisitorId());
+        verify(uploadCleanup).clearUploadingOf(1L, 7L);
     }
 
     @Test

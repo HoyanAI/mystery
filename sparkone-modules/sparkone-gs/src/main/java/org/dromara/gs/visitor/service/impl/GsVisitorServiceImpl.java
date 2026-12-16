@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.core.utils.DateUtils;
 import org.dromara.common.core.utils.StringUtils;
@@ -12,11 +13,12 @@ import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.common.mybatis.core.page.TableDataInfo;
 import org.dromara.common.satoken.utils.LoginHelper;
 import org.dromara.gs.common.GsStaffGuard;
+import org.dromara.gs.task.listener.GsVisitorDeactivatedListener;
 import org.dromara.gs.visitor.GsVisitorConstants;
 import org.dromara.gs.visitor.domain.GsVisitor;
 import org.dromara.gs.visitor.domain.bo.GsVisitorBo;
+import org.dromara.gs.visitor.domain.vo.GsVisitorStatusResultVo;
 import org.dromara.gs.visitor.domain.vo.GsVisitorVo;
-import org.dromara.gs.visitor.event.GsVisitorDeactivatedEvent;
 import org.dromara.gs.visitor.event.GsVisitorVerifiedEvent;
 import org.dromara.gs.visitor.mapper.GsVisitorMapper;
 import org.dromara.gs.visitor.service.GsVisitorAuthStateMachine;
@@ -24,7 +26,9 @@ import org.dromara.gs.visitor.service.IGsVisitorService;
 import org.dromara.gs.visitor.util.GsVisitorSessionUtil;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 
@@ -35,10 +39,13 @@ import java.util.List;
  */
 @RequiredArgsConstructor
 @Service
+@Slf4j
 public class GsVisitorServiceImpl implements IGsVisitorService {
 
     private final GsVisitorMapper baseMapper;
     private final ApplicationEventPublisher eventPublisher;
+    private final GsVisitorDeactivatedListener deactivatedListener;
+    private final PlatformTransactionManager transactionManager;
 
     @Override
     public TableDataInfo<GsVisitorVo> selectPage(GsVisitorBo bo, PageQuery pageQuery) {
@@ -83,18 +90,43 @@ public class GsVisitorServiceImpl implements IGsVisitorService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
-    public void changeStatus(Long visitorId, String status) {
+    public GsVisitorStatusResultVo changeStatus(Long visitorId, String status, boolean confirmReturnedTasks) {
         GsStaffGuard.requireInternalStaff();
         if (!GsVisitorConstants.STATUS_NORMAL.equals(status) && !GsVisitorConstants.STATUS_DISABLED.equals(status)) {
             throw new ServiceException("状态只能在正常和停用之间切换");
         }
+        boolean disabling = GsVisitorConstants.STATUS_DISABLED.equals(status);
+        long returnedTasks = new TransactionTemplate(transactionManager).execute(
+            transaction -> prepareStatusChange(visitorId, status, disabling, confirmReturnedTasks));
+        if (returnedTasks > 0) {
+            return new GsVisitorStatusResultVo(true, returnedTasks, 0, 0, false);
+        }
+        if (!disabling) {
+            return new GsVisitorStatusResultVo(false, 0, 0, 0, false);
+        }
+        try {
+            var pending = deactivatedListener.withdrawAfterDisable(visitorId);
+            return new GsVisitorStatusResultVo(false, 0, pending.tasks(), pending.invitations(), false);
+        } catch (RuntimeException ex) {
+            log.error("访问员 {} 已停用，但收回及核对未完成", visitorId, ex);
+            return new GsVisitorStatusResultVo(false, 0, 0, 0, true);
+        }
+    }
+
+    /** 先确认并提交账户状态，再收回各品牌的任务。 */
+    private long prepareStatusChange(Long visitorId, String status, boolean disabling, boolean confirmReturnedTasks) {
         GsVisitor visitor = require(visitorId);
         if (GsVisitorConstants.STATUS_BLACKLISTED.equals(visitor.getStatus())) {
             throw new ServiceException("该访问员已被拉黑，请在黑名单中解除");
         }
+        if (disabling && !confirmReturnedTasks) {
+            long returnedTasks = deactivatedListener.countReturnedTasks(visitorId);
+            if (returnedTasks > 0) {
+                return returnedTasks;
+            }
+        }
         if (status.equals(visitor.getStatus())) {
-            return;
+            return 0;
         }
         int rows = baseMapper.update(null, new LambdaUpdateWrapper<GsVisitor>()
             .eq(GsVisitor::getVisitorId, visitorId)
@@ -103,10 +135,10 @@ public class GsVisitorServiceImpl implements IGsVisitorService {
         if (rows == 0) {
             throw new ServiceException("账号状态已变化，请刷新后重试");
         }
-        if (GsVisitorConstants.STATUS_DISABLED.equals(status)) {
-            eventPublisher.publishEvent(new GsVisitorDeactivatedEvent(visitorId, "停用"));
+        if (disabling) {
             GsVisitorSessionUtil.logoutAfterCommit(visitorId);
         }
+        return 0;
     }
 
     /** 审核：状态转移经过状态机，写审核人和审核时间 */

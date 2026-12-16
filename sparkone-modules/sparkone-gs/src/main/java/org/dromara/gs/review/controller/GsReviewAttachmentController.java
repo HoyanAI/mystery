@@ -9,6 +9,7 @@ import org.dromara.gs.attachment.GsRetentionRules;
 import org.dromara.gs.attachment.domain.GsAttachment;
 import org.dromara.gs.attachment.mapper.GsAttachmentMapper;
 import org.dromara.gs.attachment.store.GsLocalObjectStore;
+import org.dromara.gs.common.GsStaffGuard;
 import org.dromara.gs.common.GsTenantGuard;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.FileSystemResource;
@@ -51,10 +52,13 @@ public class GsReviewAttachmentController {
         GsTenantGuard.requireBrandTenant();
         GsAttachment a = attachmentMapper.selectOne(new LambdaQueryWrapper<GsAttachment>()
             .eq(GsAttachment::getAttachmentId, id), false);
-        if (a != null && GsAttachmentStatus.CLEARED.equals(a.getStatus())) {
+        if (a != null && (GsAttachmentStatus.ARCHIVED.equals(a.getStatus()) || GsAttachmentStatus.ARCHIVED_CLEARED.equals(a.getStatus()))) {
+            GsStaffGuard.requireInternalStaff();
+        }
+        if (a != null && (GsAttachmentStatus.CLEARED.equals(a.getStatus()) || GsAttachmentStatus.ARCHIVED_CLEARED.equals(a.getStatus()))) {
             throw new ServiceException(GsRetentionRules.CLEARED_MESSAGE);
         }
-        if (a == null || !GsAttachmentStatus.SAVED.equals(a.getStatus())
+        if (a == null || (!GsAttachmentStatus.SAVED.equals(a.getStatus()) && !GsAttachmentStatus.ARCHIVED.equals(a.getStatus()))
             || !GsAttachmentStatus.STORE_LOCAL.equals(a.getStore())) {
             throw new ServiceException("附件不存在");
         }

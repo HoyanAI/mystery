@@ -49,6 +49,7 @@ import org.dromara.gs.task.domain.GsTask;
 import org.dromara.gs.task.mapper.GsTaskMapper;
 import org.dromara.gs.task.service.GsTaskTransitionService;
 import org.dromara.gs.task.service.impl.GsTaskServiceImpl;
+import org.dromara.gs.visitor.GsVisitorConstants;
 import org.dromara.gs.visitor.domain.GsVisitor;
 import org.dromara.gs.visitor.mapper.GsVisitorMapper;
 import org.springframework.stereotype.Service;
@@ -194,13 +195,32 @@ public class GsReviewService {
         return buildDetail(context(task));
     }
 
+    /** 单店任务查看承接人仍在填写或补正的作答。尚无草稿时返回空。 */
+    public GsReviewDetailVo draftDetail(Long taskId) {
+        GsTenantGuard.requireBrandTenant();
+        GsTask task = data.requireTask(taskId);
+        String status = task.getStatus();
+        if (!GsTaskStatus.READY.equals(status) && !GsTaskStatus.DOING.equals(status) && !GsTaskStatus.RETURNED.equals(status)) {
+            return null;
+        }
+        GsAnswerSheet sheet = data.sheetOf(task);
+        if (sheet == null || (!GsSheetStatus.DRAFT.equals(sheet.getStatus()) && !GsSheetStatus.RETURNED.equals(sheet.getStatus()))) {
+            return null;
+        }
+        return buildDetail(context(task, sheet));
+    }
+
     private Ctx context(GsTask task) {
-        GsRound round = data.roundOf(task);
-        List<GsAuditStep> steps = GsAuditFlow.parseSteps(round == null ? null : round.getConfigSnapshot());
         GsAnswerSheet sheet = data.sheetOf(task);
         if (sheet == null) {
             throw new ServiceException("任务尚未提交作答");
         }
+        return context(task, sheet);
+    }
+
+    private Ctx context(GsTask task, GsAnswerSheet sheet) {
+        GsRound round = data.roundOf(task);
+        List<GsAuditStep> steps = GsAuditFlow.parseSteps(round == null ? null : round.getConfigSnapshot());
         GsReviewData.VersionInfo version = data.version(task.getVersionId());
         List<GsAnswerItem> items = data.itemsBySheet(List.of(sheet.getSheetId())).getOrDefault(sheet.getSheetId(), List.of());
         FinalAnswerComposer.Result composed = FinalAnswerComposer.compose(version.schema(), GsReviewData.layers(items), version.scoreMode());
@@ -575,7 +595,13 @@ public class GsReviewService {
             .setSql("returned_count = returned_count + 1"));
         auditLogService.record(GsAuditLogService.BIZ_SHEET, sheet.getSheetId(), "return",
             Map.of("status", GsSheetStatus.SUBMITTED), Map.of("status", GsSheetStatus.RETURNED), reason);
-        notifyService.taskReturned(visitorMapper.selectById(task.getVisitorId()), task, reason);
+        GsVisitor visitor = visitorMapper.selectById(task.getVisitorId());
+        if (visitor != null && GsVisitorConstants.STATUS_DISABLED.equals(visitor.getStatus())) {
+            // 仍保留退回应答和原因，但停用账号不能补正，直接交回调度。
+            transitionService.withdrawAfterDeactivation(task, "退回访问员时账号已停用：" + reason);
+        } else {
+            notifyService.taskReturned(visitor, task, reason);
+        }
     }
 
     /** 移到某审核步骤：状态按步骤口径重算；进入 QC 步骤时按快照比例抽样，离开 QC 时清除抽中标记 */

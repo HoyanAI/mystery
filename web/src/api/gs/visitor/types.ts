@@ -40,3 +40,10 @@ export interface VisitorReasonForm {
 export interface VisitorStatusForm {
   status: string;
 }
+export interface VisitorStatusResult {
+  confirmationRequired: boolean;
+  returnedTaskCount: number | string;
+  remainingTaskCount: number | string;
+  remainingInvitationCount: number | string;
+  cleanupCheckFailed: boolean;
+}

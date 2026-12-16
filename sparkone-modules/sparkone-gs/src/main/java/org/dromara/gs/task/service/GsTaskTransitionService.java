@@ -53,14 +53,35 @@ public class GsTaskTransitionService {
     @Transactional(rollbackFor = Exception.class)
     public void withdraw(GsTask task, String reason) {
         GsTaskStateMachine.transit(task.getStatus(), GsTaskStatus.UNASSIGNED);
-        int rows = taskMapper.update(null, new LambdaUpdateWrapper<GsTask>()
+        withdrawTask(task, reason, false);
+    }
+
+    /** 停用收回允许清空待补正任务的承接关系，并保留原访问员答卷。 */
+    @Transactional(rollbackFor = Exception.class)
+    public void withdrawAfterDeactivation(GsTask task, String reason) {
+        GsTaskStateMachine.requireDeactivationWithdrawal(task.getStatus());
+        withdrawTask(task, reason, true);
+        task.setStatus(GsTaskStatus.UNASSIGNED);
+        task.setCurrentStep(null);
+        task.setVisitorId(null);
+    }
+
+    private void withdrawTask(GsTask task, String reason, boolean deactivation) {
+        LambdaUpdateWrapper<GsTask> change = new LambdaUpdateWrapper<GsTask>()
             .eq(GsTask::getTaskId, task.getTaskId())
             .eq(GsTask::getStatus, task.getStatus())
             .set(GsTask::getStatus, GsTaskStatus.UNASSIGNED)
             .set(GsTask::getVisitorId, null)
             .set(GsTask::getCurrentStep, null)
             .set(GsTask::getReadyTime, null)
-            .set(GsTask::getAssignedTime, null));
+            .set(GsTask::getAssignedTime, null)
+            .set(deactivation, GsTask::getQcSampled, false);
+        if (task.getVisitorId() != null) {
+            change.eq(GsTask::getVisitorId, task.getVisitorId());
+        } else {
+            change.isNull(GsTask::getVisitorId);
+        }
+        int rows = taskMapper.update(null, change);
         if (rows == 0) {
             throw new ServiceException(STALE);
         }

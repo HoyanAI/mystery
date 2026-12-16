@@ -48,6 +48,7 @@ import org.dromara.gs.review.mapper.GsReportVersionMapper;
 import org.dromara.gs.review.service.GsReviewData;
 import org.dromara.gs.review.service.GsReportVersionWriter;
 import org.dromara.gs.round.domain.GsRound;
+import org.dromara.gs.round.domain.vo.GsRoundOptionVo;
 import org.dromara.gs.task.domain.GsTask;
 import org.dromara.gs.task.service.GsTaskTransitionService;
 import org.springframework.dao.DuplicateKeyException;
@@ -251,7 +252,7 @@ public class GsAppealService {
         GsReportVersionWriter.Source src = versionWriter.load(task);
         QuestionnaireSchema schema = src.version().schema();
         List<GsAppealAdjuster.Change> changes = GsAppealAdjuster.validate(schema, bo.getItems());
-        FinalAnswerComposer.Result current = versionWriter.compose(src);
+        GsReportVersion current = originalReport(a);
         Map<String, List<FinalAnswerComposer.LayerItem>> layers = GsAppealAdjuster.overlay(GsReviewData.layers(src.items()),
             GsAppealAdjuster.existingAppealValues(src.items()), changes, System.currentTimeMillis());
         FinalAnswerComposer.Result next = FinalAnswerComposer.compose(schema, layers, src.version().scoreMode());
@@ -259,32 +260,45 @@ public class GsAppealService {
         return buildPreview(schema, current, next, changes, GsReportRules.passLineOf(roundSnapshot(task)));
     }
 
-    static GsAppealPreviewVo buildPreview(QuestionnaireSchema schema, FinalAnswerComposer.Result current,
+    private GsReportVersion originalReport(GsAppeal appeal) {
+        GsReportVersion report = reportMapper.selectOne(new LambdaQueryWrapper<GsReportVersion>()
+            .eq(GsReportVersion::getTaskId, appeal.getTaskId())
+            .eq(GsReportVersion::getVersionNo, appeal.getReportVersionNo()), false);
+        if (report == null) {
+            throw new ServiceException("申诉对应的报告版本不存在");
+        }
+        return report;
+    }
+
+    static GsAppealPreviewVo buildPreview(QuestionnaireSchema schema, GsReportVersion current,
                                           FinalAnswerComposer.Result next, List<GsAppealAdjuster.Change> changes,
                                           BigDecimal passLine) {
         GsAppealPreviewVo vo = new GsAppealPreviewVo();
         vo.setPassLine(passLine);
-        vo.setCurrentTotal(decimal(current.total()));
+        vo.setCurrentTotal(current.getTotal());
         vo.setTotal(decimal(next.total()));
         vo.setCurrentPassed(GsReportRules.isPassed(vo.getCurrentTotal(), passLine));
         vo.setPassed(GsReportRules.isPassed(vo.getTotal(), passLine));
         Set<String> changed = new java.util.HashSet<>();
         changes.forEach(c -> changed.add(c.questionKey()));
+        var previousModules = QuestionnaireJson.read(current.getModuleScores());
+        var previousQuestions = QuestionnaireJson.read(current.getQuestionScores());
         for (QuestionnaireSchema.Module m : schema.modules()) {
             GsAppealPreviewVo.ModuleRow mr = new GsAppealPreviewVo.ModuleRow();
             mr.setModuleKey(m.key);
             mr.setTitle(m.title);
-            mr.setCurrentScore(decimal(current.moduleScores().get(m.key)));
+            var previousModule = previousModules == null ? null : previousModules.path(m.key);
+            mr.setCurrentScore(previousModule != null && previousModule.isNumber() ? previousModule.decimalValue() : null);
             mr.setScore(decimal(next.moduleScores().get(m.key)));
             vo.getModules().add(mr);
             for (QuestionnaireSchema.Question q : m.questions) {
-                FinalAnswerComposer.Final cf = current.questions().get(q.key);
                 FinalAnswerComposer.Final nf = next.questions().get(q.key);
                 GsAppealPreviewVo.QuestionRow qr = new GsAppealPreviewVo.QuestionRow();
                 qr.setQuestionKey(q.key);
                 qr.setTitle(q.title);
                 qr.setMaxScore(q.score);
-                qr.setCurrentEarned(cf == null ? null : cf.earned());
+                var previousQuestion = previousQuestions == null ? null : previousQuestions.path(q.key);
+                qr.setCurrentEarned(previousQuestion != null && previousQuestion.isNumber() ? previousQuestion.doubleValue() : null);
                 qr.setEarned(nf == null ? null : nf.earned());
                 qr.setAnswer(nf == null ? null : nf.answer());
                 qr.setJudged(nf == null ? null : nf.judged());
@@ -315,7 +329,7 @@ public class GsAppealService {
         GsReportVersionWriter.Source before = versionWriter.load(task);
         QuestionnaireSchema schema = before.version().schema();
         List<GsAppealAdjuster.Change> changes = GsAppealAdjuster.validate(schema, bo.getItems());
-        FinalAnswerComposer.Result previous = versionWriter.compose(before);
+        GsReportVersion previous = originalReport(a);
 
         Long operator = LoginHelper.getUserId();
         Date now = new Date();
@@ -335,7 +349,7 @@ public class GsAppealService {
             .set(GsAppeal::getDecidedTime, now).set(GsAppeal::getNewVersionNo, newVersionNo));
         Map<String, Object> extra = new LinkedHashMap<>();
         extra.put("newVersionNo", newVersionNo);
-        extra.put("previousTotal", previous.total());
+        extra.put("previousTotal", previous.getTotal());
         extra.put("total", c.total());
         extra.put("questions", changes.stream().map(GsAppealAdjuster.Change::questionKey).toList());
         audit(a, "adjust", GsAppealStatus.ADJUSTED, note, extra);
@@ -392,6 +406,15 @@ public class GsAppealService {
     // ---------------------------------------------------------------- 查询
 
     /** 分页列表：员工不限门店，客户只看授权门店 */
+    public TableDataInfo<GsRoundOptionVo> roundOptions(String keyword, PageQuery pageQuery) {
+        GsReportAccess.Scope scope = access.scope();
+        if (scope.empty()) {
+            return TableDataInfo.build(List.of());
+        }
+        String namePattern = StrUtil.isBlank(keyword) ? null : "%" + keyword + "%";
+        return TableDataInfo.build(appealMapper.selectRoundOptions(pageQuery.build(), scope.storeIds(), namePattern));
+    }
+
     public TableDataInfo<GsAppealVo> list(GsAppealQueryBo bo, PageQuery pageQuery) {
         GsReportAccess.Scope scope = access.scope();
         if (scope.empty()) {

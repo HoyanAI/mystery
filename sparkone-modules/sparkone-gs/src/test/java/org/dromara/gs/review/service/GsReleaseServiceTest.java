@@ -128,8 +128,8 @@ class GsReleaseServiceTest {
         assertEquals(1, report.getValue().getVersionNo());
         assertEquals("release", report.getValue().getSource());
         assertEquals(7L, report.getValue().getVersionId());
-        // (10 + 8 + 5) / 30
-        assertEquals(0, new BigDecimal("76.67").compareTo(report.getValue().getTotal()));
+        // (10 + 8) / 20
+        assertEquals(0, new BigDecimal("90").compareTo(report.getValue().getTotal()));
         assertEquals("pass_rate", report.getValue().getScoreMode());
         assertTrue(report.getValue().getAnswers().contains("q_h"));
         ArgumentCaptor<GsSettlementItem> st = ArgumentCaptor.forClass(GsSettlementItem.class);

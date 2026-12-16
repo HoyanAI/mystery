@@ -20,6 +20,8 @@ import org.dromara.gs.review.domain.vo.GsReviewResultVo;
 import org.dromara.gs.review.domain.vo.GsReviewTaskVo;
 import org.dromara.gs.review.service.GsReleaseService;
 import org.dromara.gs.review.service.GsReviewService;
+import org.dromara.gs.round.domain.vo.GsRoundOptionVo;
+import org.dromara.gs.round.service.GsRoundOptionsService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,6 +29,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -44,6 +47,7 @@ public class GsReviewController extends BaseController {
 
     private final GsReviewService reviewService;
     private final GsReleaseService releaseService;
+    private final GsRoundOptionsService optionsService;
 
     /**
      * 审核列表：评分中与待 QC 的任务
@@ -54,15 +58,23 @@ public class GsReviewController extends BaseController {
         return reviewService.list(bo, pageQuery);
     }
 
+    /** 审核工作台和 QC 的轮次筛选。 */
+    @SaCheckPermission("gs:review:list")
+    @GetMapping("/round-options")
+    public TableDataInfo<GsRoundOptionVo> roundOptions(@RequestParam(required = false) String keyword, PageQuery pageQuery) {
+        return optionsService.reviewRounds(keyword, pageQuery);
+    }
+
     /**
      * 审核详情
      *
      * @param taskId 任务编号
+     * @param draft  仅查看当前承接人的草稿
      */
     @SaCheckPermission("gs:review:query")
     @GetMapping("/tasks/{taskId}")
-    public R<GsReviewDetailVo> detail(@PathVariable Long taskId) {
-        return R.ok(reviewService.detail(taskId));
+    public R<GsReviewDetailVo> detail(@PathVariable Long taskId, @RequestParam(defaultValue = "false") boolean draft) {
+        return R.ok(draft ? reviewService.draftDetail(taskId) : reviewService.detail(taskId));
     }
 
     /**

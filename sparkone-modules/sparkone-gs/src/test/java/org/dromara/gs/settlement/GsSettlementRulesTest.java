@@ -7,9 +7,9 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -51,13 +51,10 @@ class GsSettlementRulesTest {
     }
 
     @Test
-    void undertookByCurrentVisitorOrTaskItem() {
-        assertTrue(GsSettlementRules.undertook(1L, 1L, false));
-        assertTrue(GsSettlementRules.undertook(1L, null, true));
-        assertTrue(GsSettlementRules.undertook(1L, 2L, true));
-        assertFalse(GsSettlementRules.undertook(1L, 2L, false));
-        assertFalse(GsSettlementRules.undertook(1L, null, false));
-        assertFalse(GsSettlementRules.undertook(null, null, true));
+    void undertakersIncludeCurrentVisitorAndDistinctTaskItemAndAnswerSheetOwners() {
+        assertEquals(Set.of(1L, 2L, 3L), GsSettlementRules.undertakers(1L, List.of(2L, 1L), List.of(2L, 3L)));
+        assertEquals(Set.of(2L), GsSettlementRules.undertakers(null, List.of(), List.of(2L)));
+        assertTrue(GsSettlementRules.undertakers(null, List.of(), List.of()).isEmpty());
     }
 
     @Test

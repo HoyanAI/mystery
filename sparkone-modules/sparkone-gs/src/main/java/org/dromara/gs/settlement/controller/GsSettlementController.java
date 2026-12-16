@@ -11,14 +11,17 @@ import org.dromara.common.log.enums.BusinessType;
 import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.common.mybatis.core.page.TableDataInfo;
 import org.dromara.common.web.core.BaseController;
+import org.dromara.gs.round.domain.vo.GsRoundOptionVo;
 import org.dromara.gs.settlement.domain.bo.GsBatchBo;
 import org.dromara.gs.settlement.domain.bo.GsCompensationBo;
 import org.dromara.gs.settlement.domain.bo.GsSettlementQueryBo;
+import org.dromara.gs.settlement.domain.vo.GsCompensationTaskOptionVo;
 import org.dromara.gs.settlement.domain.vo.GsSettlementBatchDetailVo;
 import org.dromara.gs.settlement.domain.vo.GsSettlementBatchVo;
 import org.dromara.gs.settlement.domain.vo.GsSettlementExportData;
 import org.dromara.gs.settlement.domain.vo.GsSettlementItemVo;
 import org.dromara.gs.settlement.domain.vo.GsSettlementPendingVo;
+import org.dromara.gs.settlement.domain.vo.GsSettlementVisitorOptionVo;
 import org.dromara.gs.settlement.service.GsSettlementExcel;
 import org.dromara.gs.settlement.service.GsSettlementService;
 import org.springframework.validation.annotation.Validated;
@@ -54,6 +57,47 @@ public class GsSettlementController extends BaseController {
     @GetMapping("/items")
     public TableDataInfo<GsSettlementItemVo> items(GsSettlementQueryBo bo, PageQuery pageQuery) {
         return settlementService.items(bo, pageQuery);
+    }
+
+    /** 按本品牌已有结算条目搜索轮次。 */
+    @SaCheckPermission("gs:settlement:list")
+    @GetMapping("/items/roundOptions")
+    public TableDataInfo<GsRoundOptionVo> itemRoundOptions(@RequestParam(required = false) String keyword, PageQuery pageQuery) {
+        return settlementService.itemRoundOptions(keyword, pageQuery);
+    }
+
+    /** 按本品牌已有结算条目搜索访问员。 */
+    @SaCheckPermission("gs:settlement:list")
+    @GetMapping("/items/visitorOptions")
+    public TableDataInfo<GsSettlementVisitorOptionVo> itemVisitorOptions(@RequestParam(required = false) Long roundId,
+                                                                         @RequestParam(required = false) String keyword,
+                                                                         PageQuery pageQuery) {
+        return settlementService.itemVisitorOptions(roundId, keyword, pageQuery);
+    }
+
+    /** 搜索有可补偿任务的本品牌轮次。 */
+    @SaCheckPermission("gs:settlement:add")
+    @GetMapping("/compensations/roundOptions")
+    public TableDataInfo<GsRoundOptionVo> compensationRoundOptions(@RequestParam(required = false) String keyword, PageQuery pageQuery) {
+        return settlementService.compensationRoundOptions(keyword, pageQuery);
+    }
+
+    /** 按店码或店名分页搜索指定轮次的可补偿任务。 */
+    @SaCheckPermission("gs:settlement:add")
+    @GetMapping("/compensations/taskOptions")
+    public TableDataInfo<GsCompensationTaskOptionVo> compensationTaskOptions(@RequestParam Long roundId,
+                                                                             @RequestParam(required = false) String keyword,
+                                                                             PageQuery pageQuery) {
+        return settlementService.compensationTaskOptions(roundId, keyword, pageQuery);
+    }
+
+    /** 搜索该任务可补偿的访问员。 */
+    @SaCheckPermission("gs:settlement:add")
+    @GetMapping("/compensations/visitorOptions")
+    public TableDataInfo<GsSettlementVisitorOptionVo> compensationVisitorOptions(@RequestParam Long taskId,
+                                                                                 @RequestParam(required = false) String keyword,
+                                                                                 PageQuery pageQuery) {
+        return settlementService.compensationVisitorOptions(taskId, keyword, pageQuery);
     }
 
     /**

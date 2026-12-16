@@ -220,4 +220,26 @@ class GsVisitorDeactivatedListenerTest {
         }
         verify(transition).withdraw(any(GsTask.class), eq("停用"));
     }
+
+    @Test
+    void confirmedDisableWithdrawsReturnedAcrossBrandsAndOnlyReportsRemainingWork() {
+        GsTask failed = full(11, 7, GsTaskStatus.RETURNED);
+        GsTask withdrawn = full(21, 7, GsTaskStatus.RETURNED);
+        when(taskMapper.selectList(any(Wrapper.class))).thenReturn(List.of(found("T1", 11), found("T2", 21)));
+        when(taskMapper.selectById(11L)).thenReturn(failed);
+        when(taskMapper.selectById(21L)).thenReturn(withdrawn);
+        when(taskMapper.selectCount(any(Wrapper.class))).thenReturn(1L);
+        when(invitationMapper.selectCount(any(Wrapper.class))).thenReturn(0L);
+        doThrow(new ServiceException("撤回失败")).when(transition).withdrawAfterDeactivation(eq(failed), anyString());
+
+        List<String> tenants = new ArrayList<>();
+        try (MockedStatic<TenantHelper> ignored = tenantHelper(tenants, new ArrayList<>())) {
+            var pending = listener().withdrawAfterDisable(7L);
+            assertEquals(1, pending.tasks());
+            assertEquals(0, pending.invitations());
+        }
+        assertEquals(List.of("T1", "T2"), tenants);
+        verify(transition).withdrawAfterDeactivation(eq(withdrawn), eq("访问员停用"));
+        verify(transition, never()).withdraw(any(), anyString());
+    }
 }

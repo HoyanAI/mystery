@@ -71,3 +71,14 @@ export interface RoundImportResult {
   failCount: number;
   rows: RoundImportRow[];
 }
+export type RoundOptionVO = Pick<RoundVO, 'roundId' | 'roundName'>;
+export type RoundProjectOptionVO = Pick<RoundVO, 'projectId' | 'projectName'>;
+
+export interface OptionQuery extends Partial<PageQuery> {
+  keyword?: string;
+}
+
+export interface OptionPage<T> {
+  rows: T[];
+  total: number;
+}

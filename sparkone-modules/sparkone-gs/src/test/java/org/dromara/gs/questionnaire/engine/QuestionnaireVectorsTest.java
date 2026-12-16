@@ -6,6 +6,7 @@ import tools.jackson.databind.JsonNode;
 
 import java.io.InputStream;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -53,6 +54,36 @@ class QuestionnaireVectorsTest {
                 assertScore(en.getValue(), r.moduleScores().get(en.getKey()), name + "：模块 " + en.getKey());
             }
         }
+    }
+
+    @Test
+    void customerHiddenQuestionContributesNeitherPointsNorWeight() {
+        var schema = TestSchemas.schema(
+            TestSchemas.module("m_visible",
+                TestSchemas.single("q_full", "\"score\":10,\"weight\":3,\"scoreSource\":\"visitor\""),
+                TestSchemas.single("q_zero", "\"score\":10,\"weight\":1,\"scoreSource\":\"visitor\"")),
+            TestSchemas.module("m_hidden",
+                TestSchemas.single("q_internal",
+                    "\"score\":10,\"weight\":9,\"scoreSource\":\"visitor\",\"hiddenFromClient\":true")));
+        Map<String, Object> answers = Map.of("q_full", "o1", "q_zero", "o2", "q_internal", "o1");
+        var weighted = ScoreEngine.compute(schema, answers, ScoreEngine.WEIGHTED);
+        assertEquals(75.0, weighted.total());
+        assertEquals(75.0, weighted.moduleScores().get("m_visible"));
+        assertNull(weighted.moduleScores().get("m_hidden"));
+        assertNull(weighted.questionScores().get("q_internal"));
+        assertEquals(0.0, weighted.questionScores().get("q_zero"));
+        assertEquals(List.of(), weighted.skipped());
+        assertEquals(50.0, ScoreEngine.compute(schema, answers, ScoreEngine.PASS_RATE).total());
+    }
+
+    @Test
+    void allHiddenLeavesTotalEmpty() {
+        var schema = TestSchemas.schema(TestSchemas.module("m_hidden",
+            TestSchemas.text("q_h", "\"score\":10,\"scoreSource\":\"ck\",\"hiddenFromVisitor\":true")));
+        var result = ScoreEngine.compute(schema, Map.of("q_h", Map.of("judged", 8)), ScoreEngine.PASS_RATE);
+        assertNull(result.total());
+        assertNull(result.moduleScores().get("m_hidden"));
+        assertEquals(List.of(), result.skipped());
     }
 
     private static Set<String> set(JsonNode arr) {

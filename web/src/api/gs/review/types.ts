@@ -59,9 +59,36 @@ export interface ReviewAttachment {
   fileName: string;
   contentType: string;
   fileSize: number;
-  previewUrl: string;
+  previewUrl: string | null;
   /** 超过保存期限已清理 */
   cleared?: boolean;
+}
+
+export interface ReviewSubmissionAnswer {
+  questionKey: string;
+  title: string;
+  value: unknown;
+  kind?: string;
+  options?: QuestionOption[] | null;
+  maxRating?: number | null;
+}
+
+export interface ReviewSubmissionAttachment extends ReviewAttachment {
+  questionKey: string;
+}
+
+export interface ReviewSubmission {
+  sheetId: number | string;
+  visitorId: number | string;
+  visitorName?: string | null;
+  versionId: number | string;
+  submitNo: number;
+  submittedAt?: string | null;
+  returnedAt?: string | null;
+  returnReason?: string | null;
+  available: boolean;
+  answers: ReviewSubmissionAnswer[];
+  attachments: ReviewSubmissionAttachment[];
 }
 
 export interface ReviewDictation {

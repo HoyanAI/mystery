@@ -24,6 +24,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.dromara.gs.round.domain.vo.GsRoundOptionVo;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -57,6 +59,13 @@ public class GsAppealController extends BaseController {
     @GetMapping("/list")
     public TableDataInfo<GsAppealVo> list(GsAppealQueryBo bo, PageQuery pageQuery) {
         return appealService.list(bo, pageQuery);
+    }
+
+    /** 仅列出有当前账号可见工单的轮次。 */
+    @SaCheckPermission("gs:appeal:list")
+    @GetMapping("/round-options")
+    public TableDataInfo<GsRoundOptionVo> roundOptions(@RequestParam(required = false) String keyword, PageQuery pageQuery) {
+        return appealService.roundOptions(keyword, pageQuery);
     }
 
     /**

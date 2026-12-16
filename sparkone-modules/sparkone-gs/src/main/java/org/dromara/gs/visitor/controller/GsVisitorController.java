@@ -14,6 +14,7 @@ import org.dromara.gs.visitor.domain.bo.GsVisitorBo;
 import org.dromara.gs.visitor.domain.bo.GsVisitorRejectBo;
 import org.dromara.gs.visitor.domain.bo.GsVisitorStatusBo;
 import org.dromara.gs.visitor.domain.vo.GsVisitorVo;
+import org.dromara.gs.visitor.domain.vo.GsVisitorStatusResultVo;
 import org.dromara.gs.visitor.service.IGsVisitorService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -98,8 +99,7 @@ public class GsVisitorController extends BaseController {
     @SaCheckPermission("gs:visitor:edit")
     @Log(title = "访问员管理", businessType = BusinessType.UPDATE)
     @PutMapping("/{visitorId}/status")
-    public R<Void> changeStatus(@PathVariable Long visitorId, @Validated @RequestBody GsVisitorStatusBo bo) {
-        visitorService.changeStatus(visitorId, bo.getStatus());
-        return R.ok();
+    public R<GsVisitorStatusResultVo> changeStatus(@PathVariable Long visitorId, @Validated @RequestBody GsVisitorStatusBo bo) {
+        return R.ok(visitorService.changeStatus(visitorId, bo.getStatus(), bo.isConfirmReturnedTasks()));
     }
 }

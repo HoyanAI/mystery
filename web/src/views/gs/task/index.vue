@@ -106,6 +106,8 @@
             <el-descriptions-item label="当前步骤">{{ detail.data.currentStep || '-' }}</el-descriptions-item>
             <el-descriptions-item v-if="detail.data.cancelReason" label="取消原因" :span="2">{{ detail.data.cancelReason }}</el-descriptions-item>
           </el-descriptions>
+          <el-button v-if="canViewDraft" class="mt-4" plain type="primary" @click="openDraft">查看草稿</el-button>
+          <el-button v-if="canQueryReview" class="mt-4" plain @click="openSubmissionHistory">查看提交历史</el-button>
           <el-descriptions title="价格" :column="2" border class="mt-4">
             <el-descriptions-item label="基准价">{{ detail.data.basePrice }}</el-descriptions-item>
             <el-descriptions-item label="最终单价">{{ detail.data.finalPrice }}</el-descriptions-item>
@@ -158,6 +160,13 @@
           </el-table>
         </template>
       </div>
+    </el-drawer>
+
+    <el-drawer v-model="draft.visible" title="查看草稿" size="720px" append-to-body>
+      <ReviewDetail v-if="draft.visible && canViewDraft && draft.taskId != null" :key="draft.taskId" :task-id="draft.taskId" draft />
+    </el-drawer>
+    <el-drawer v-model="history.visible" title="查看提交历史" size="720px" append-to-body>
+      <ReviewSubmissionHistory v-if="history.visible && canQueryReview && history.taskId != null" :key="history.taskId" :task-id="history.taskId" />
     </el-drawer>
 
     <!-- 调价 -->
@@ -213,7 +222,10 @@ import { listTask, getTask, adjustTaskPrice, approvePrice, rejectPrice, cancelTa
 import { PriceAdjustVO, PriceForm, TaskDetail, TaskQuery, TaskVO } from '@/api/gs/task/types';
 import { listRound } from '@/api/gs/round';
 import { RoundVO } from '@/api/gs/round/types';
+import auth from '@/plugins/auth';
 import { BRAND_TENANT_TIP_ROUND, isDefaultTenant } from '../common/tenant';
+import ReviewDetail from '../review/components/ReviewDetail.vue';
+import ReviewSubmissionHistory from '../review/components/ReviewSubmissionHistory.vue';
 import { formatChanges } from './auditFormat';
 import { reasonRule } from '../visitor/status';
 import { PRICE_ADJUST_STATUS, TASK_STATUS, canCancel, canWithdraw, priceRatio, statusMeta, taskStatusOptions } from './status';
@@ -272,6 +284,29 @@ const resetQuery = () => {
 
 // ---- 详情
 const detail = reactive({ visible: false, loading: false, data: undefined as TaskDetail | undefined });
+const draft = reactive({ visible: false, taskId: undefined as TaskVO['taskId'] | undefined });
+const history = reactive({ visible: false, taskId: undefined as TaskVO['taskId'] | undefined });
+const canQueryReview = computed(() => auth.hasPermiAnd(['gs:task:query', 'gs:review:query']));
+const canViewDraft = computed(() => {
+  const row = detail.data;
+  return (
+    !!row &&
+    ['unassigned', 'gated', 'ready', 'doing', 'returned'].includes(row.status) &&
+    canQueryReview.value
+  );
+});
+
+const openDraft = () => {
+  if (!canViewDraft.value || !detail.data) return;
+  draft.taskId = detail.data.taskId;
+  draft.visible = true;
+};
+
+const openSubmissionHistory = () => {
+  if (!canQueryReview.value || !detail.data) return;
+  history.taskId = detail.data.taskId;
+  history.visible = true;
+};
 
 const loadDetail = async (taskId: number | string) => {
   detail.loading = true;

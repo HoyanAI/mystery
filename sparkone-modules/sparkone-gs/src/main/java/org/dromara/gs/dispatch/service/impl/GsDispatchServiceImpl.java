@@ -6,16 +6,16 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.common.mybatis.core.page.TableDataInfo;
 import org.dromara.common.satoken.utils.LoginHelper;
+import org.dromara.gs.answer.GsSheetStatus;
+import org.dromara.gs.answer.domain.GsAnswerSheet;
+import org.dromara.gs.answer.mapper.GsAnswerSheetMapper;
 import org.dromara.gs.audit.service.GsAuditLogService;
 import org.dromara.gs.common.GsTenantGuard;
-import org.dromara.gs.config.domain.GsTenantConfig;
-import org.dromara.gs.config.mapper.GsTenantConfigMapper;
 import org.dromara.gs.dispatch.domain.bo.GsAdmissionBo;
 import org.dromara.gs.dispatch.domain.bo.GsCandidateBo;
 import org.dromara.gs.dispatch.domain.bo.GsInviteBo;
@@ -88,7 +88,8 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
     private final GsVisitorMapper visitorMapper;
     private final GsInvitationMapper invitationMapper;
     private final GsAdmissionMapper admissionMapper;
-    private final GsTenantConfigMapper configMapper;
+    private final GsRepeatRule repeatRule;
+    private final GsAnswerSheetMapper answerSheetMapper;
     private final GsInvitationService invitationService;
     private final GsTaskOpenService openService;
     private final GsAuditLogService auditLogService;
@@ -97,7 +98,7 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
 
     public GsDispatchServiceImpl(GsTaskMapper taskMapper, GsRoundMapper roundMapper, GsVisitorMapper visitorMapper,
                                  GsInvitationMapper invitationMapper, GsAdmissionMapper admissionMapper,
-                                 GsTenantConfigMapper configMapper, GsInvitationService invitationService,
+                                 GsRepeatRule repeatRule, GsAnswerSheetMapper answerSheetMapper, GsInvitationService invitationService,
                                  GsTaskOpenService openService, GsAuditLogService auditLogService,
                                  GsNotifyService notifyService, PlatformTransactionManager transactionManager) {
         this.taskMapper = taskMapper;
@@ -105,7 +106,8 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
         this.visitorMapper = visitorMapper;
         this.invitationMapper = invitationMapper;
         this.admissionMapper = admissionMapper;
-        this.configMapper = configMapper;
+        this.repeatRule = repeatRule;
+        this.answerSheetMapper = answerSheetMapper;
         this.invitationService = invitationService;
         this.openService = openService;
         this.auditLogService = auditLogService;
@@ -138,8 +140,7 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
         Map<Long, BigDecimal> avgPrice = new HashMap<>();
         Map<Long, Date> lastAssigned = new HashMap<>();
         Set<Long> visited = new HashSet<>();
-        Set<Long> recent = new HashSet<>();
-        int months = repeatMonths(round);
+        int months = GsRepeatRule.monthsOf(round);
         if (!ids.isEmpty()) {
             // 本租户内历史平均单价、最近承接时间：一条分组查询
             List<Map<String, Object>> stats = taskMapper.selectMaps(new QueryWrapper<GsTask>()
@@ -161,8 +162,8 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
                     .in(GsTask::getVisitorId, ids)
                     .in(GsTask::getStatus, VISITED_STATUSES))
                 .forEach(t -> visited.add(t.getVisitorId()));
-            recent.addAll(recentAssignees(task, ids, months));
         }
+        Set<Long> recent = repeatRule.recentAssignees(task, ids, months, new Date());
         List<GsCandidateVo> rows = new ArrayList<>(visitors.size());
         for (GsVisitor v : visitors) {
             GsCandidateVo vo = new GsCandidateVo();
@@ -184,24 +185,6 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
         TableDataInfo<GsCandidateVo> info = TableDataInfo.build(rows);
         info.setTotal(page.getTotal());
         return info;
-    }
-
-    /** 窗口内在本项目承接过任务（排除当前任务）的访问员，一条查询 */
-    private Set<Long> recentAssignees(GsTask task, Collection<Long> visitorIds, int months) {
-        Date cutoff = GsRepeatRule.cutoff(new Date(), months);
-        Set<Long> result = new HashSet<>();
-        if (cutoff == null || visitorIds.isEmpty()) {
-            return result;
-        }
-        taskMapper.selectList(new LambdaQueryWrapper<GsTask>()
-                .select(GsTask::getVisitorId)
-                .eq(GsTask::getProjectId, task.getProjectId())
-                .ne(GsTask::getTaskId, task.getTaskId())
-                .in(GsTask::getVisitorId, visitorIds)
-                .in(GsTask::getStatus, GsRepeatRule.COUNTED_STATUSES)
-                .ge(GsTask::getAssignedTime, cutoff))
-            .forEach(t -> result.add(t.getVisitorId()));
-        return result;
     }
 
     // ---------------------------------------------------------------- 发送邀请
@@ -227,9 +210,9 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
                 .in(GsInvitation::getVisitorId, ids)
                 .in(GsInvitation::getStatus, GsInvitationStatus.ACTIVE))
             .stream().map(GsInvitation::getVisitorId).collect(Collectors.toSet());
-        int months = repeatMonths(round);
-        Set<Long> recent = recentAssignees(task, ids, months);
-        int hours = expireHours();
+        int months = GsRepeatRule.monthsOf(round);
+        Set<Long> recent = repeatRule.recentAssignees(task, ids, months, new Date());
+        int hours = expireHours(round);
         Long sender = LoginHelper.getUserId();
 
         List<GsInviteResultVo> results = new ArrayList<>(ids.size());
@@ -317,11 +300,12 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void select(Long invitationId) {
-        GsTenantGuard.requireBrandTenant();
+        String tenantId = GsTenantGuard.requireBrandTenant();
         GsInvitation inv = invitationService.require(invitationId);
-        // 先拿与 markAdmission 相同的 (轮次, 访问员) 咨询锁，两者串行：
+        repeatRule.lockAssignment(tenantId, requireTask(inv.getTaskId()), inv.getVisitorId());
+        // 再拿与 markAdmission 相同的 (轮次, 访问员) 咨询锁，两者串行：
         // 否则准入标记未提交时确认承接，tryOpen 读不到准入，任务会永久停在待准入。
-        // 加锁顺序统一为：咨询锁 再 任务行，与 markAdmission 一致，避免死锁
+        // 保持准入锁在任务行锁之前，与 markAdmission 一致，避免死锁。
         admissionMapper.lockKey(inv.getRoundId() + ":" + inv.getVisitorId());
         // 锁任务行并确认仍是待分配（与发邀请、接受、撤回并发时串行）
         int rows = taskMapper.update(null, new LambdaUpdateWrapper<GsTask>()
@@ -340,11 +324,19 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
         if (visitor == null || !GsVisitorConstants.STATUS_NORMAL.equals(visitor.getStatus())) {
             throw new ServiceException("访问员已停用或被拉黑，不能确认");
         }
+        GsRound round = roundMapper.selectById(task.getRoundId());
+        Date now = new Date();
+        repeatRule.requireEligible(task, round, inv.getVisitorId(), now);
+        if (answerSheetMapper.exists(new LambdaQueryWrapper<GsAnswerSheet>()
+            .eq(GsAnswerSheet::getTaskId, task.getTaskId())
+            .eq(GsAnswerSheet::getVisitorId, inv.getVisitorId())
+            .eq(GsAnswerSheet::getStatus, GsSheetStatus.RETURNED))) {
+            throw new ServiceException("该访问员在此任务有已收回的补正答卷，请另派访问员");
+        }
         GsTaskStateMachine.transit(task.getStatus(), GsTaskStatus.GATED);
         if (!invitationService.transit(inv, GsInvitationStatus.SELECTED, null)) {
             throw new ServiceException(STALE);
         }
-        Date now = new Date();
         int updated = taskMapper.update(null, new LambdaUpdateWrapper<GsTask>()
             .eq(GsTask::getTaskId, task.getTaskId())
             .eq(GsTask::getStatus, GsTaskStatus.UNASSIGNED)
@@ -366,7 +358,6 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
             .ne(GsInvitation::getInvitationId, inv.getInvitationId())
             .in(GsInvitation::getStatus, GsInvitationStatus.OPEN));
         if (!others.isEmpty()) {
-            GsRound round = roundMapper.selectById(task.getRoundId());
             Map<Long, GsVisitor> visitors = loadVisitors(others.stream().map(GsInvitation::getVisitorId).toList());
             for (GsInvitation o : others) {
                 if (invitationService.transit(o, GsInvitationStatus.UNSELECTED, null)) {
@@ -502,20 +493,19 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
             .stream().collect(Collectors.toMap(GsVisitor::getVisitorId, Function.identity()));
     }
 
-    private int expireHours() {
-        GsTenantConfig c = configMapper.selectOne(new LambdaQueryWrapper<>(), false);
-        return c == null || c.getInvitationExpireHours() == null ? DEFAULT_EXPIRE_HOURS : c.getInvitationExpireHours();
-    }
-
-    /** 重复限制月数取轮次快照 */
-    private static int repeatMonths(GsRound round) {
-        if (round != null && StrUtil.isNotBlank(round.getConfigSnapshot())) {
-            JsonNode node = QuestionnaireJson.read(round.getConfigSnapshot()).path("repeatLimitMonths");
-            if (node.isNumber()) {
-                return node.asInt();
-            }
+    /** 邀请时限随轮次发布固定。旧轮次快照缺项时使用默认时限。 */
+    static int expireHours(GsRound round) {
+        if (StrUtil.isBlank(round.getConfigSnapshot())) {
+            return DEFAULT_EXPIRE_HOURS;
         }
-        return GsRepeatRule.DEFAULT_MONTHS;
+        JsonNode node = QuestionnaireJson.read(round.getConfigSnapshot()).get("invitationExpireHours");
+        if (node == null) {
+            return DEFAULT_EXPIRE_HOURS;
+        }
+        if (!node.isIntegralNumber() || !node.canConvertToInt()) {
+            throw new ServiceException("轮次配置中的邀请有效期不正确");
+        }
+        return node.asInt();
     }
 
     /** 转义 LIKE 通配符与转义符本身 */

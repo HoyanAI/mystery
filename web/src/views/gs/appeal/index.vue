@@ -11,7 +11,7 @@
             </el-select>
           </el-form-item>
           <el-form-item label="轮次" prop="roundId">
-            <el-select v-model="queryParams.roundId" clearable filterable placeholder="全部" style="width: 240px">
+            <el-select v-model="queryParams.roundId" clearable filterable remote :remote-method="loadRounds" :loading="roundLoading" placeholder="全部" style="width: 240px">
               <el-option v-for="r in rounds" :key="r.roundId" :label="r.roundName" :value="r.roundId" />
             </el-select>
           </el-form-item>
@@ -121,13 +121,12 @@
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import AppealAdjust from './components/AppealAdjust.vue';
-import { acceptAppeal, checkAppeal, closeAppeal, confirmAppeal, getAppeal, listAppeals, rejectAppeal, withdrawAppeal } from '@/api/gs/appeal';
+import { acceptAppeal, checkAppeal, closeAppeal, confirmAppeal, getAppeal, listAppealRoundOptions, listAppeals, rejectAppeal, withdrawAppeal } from '@/api/gs/appeal';
 import type { AppealDetail, AppealQuery, AppealRow } from '@/api/gs/appeal/types';
-import { listReportRounds } from '@/api/gs/report';
-import type { ReportRound } from '@/api/gs/report/types';
 import { checkPermi } from '@/utils/permission';
 import { ask } from '../common/confirm';
 import { BRAND_TENANT_TIP_REPORT, isDefaultTenant } from '../common/tenant';
+import { useRemoteOptions } from '../common/remoteOptions';
 import { ACTION_LABEL, APPEAL_STATUS_OPTIONS, APPEAL_STEPS, availableActions, logActionText, noteLabel, noteRequired, statusMeta, stepIndex, validateNote } from './appeal';
 import type { AppealAction } from './appeal';
 
@@ -138,9 +137,11 @@ const defaultTenant = computed(() => isDefaultTenant());
 const list = ref<AppealRow[]>([]);
 const loading = ref(false);
 const total = ref(0);
-const rounds = ref<ReportRound[]>([]);
 const queryFormRef = ref<ElFormInstance>();
 const queryParams = ref<AppealQuery>({ pageNum: 1, pageSize: 10, status: undefined, roundId: undefined, storeCode: '' });
+const { options: rounds, loading: roundLoading, search: loadRounds } = useRemoteOptions(
+  listAppealRoundOptions, (r) => r.roundId, computed(() => queryParams.value.roundId)
+);
 
 const drawer = reactive<{ visible: boolean; title: string }>({ visible: false, title: '申诉详情' });
 const detail = ref<AppealDetail>();
@@ -185,6 +186,7 @@ const loadDetail = async (id: number | string) => {
   }
 };
 const openDetail = (row: { appealId: number | string }) => {
+  if (!checkPermi(['gs:appeal:query'])) return;
   detail.value = undefined;
   adjusting.value = false;
   drawer.visible = true;
@@ -248,7 +250,7 @@ const submitNote = async () => {
 
 onMounted(async () => {
   if (defaultTenant.value) return;
-  listReportRounds().then((r) => (rounds.value = r.data ?? []), () => {});
+  loadRounds();
   await getList();
   const id = route.query.appealId;
   if (id) openDetail({ appealId: String(Array.isArray(id) ? id[0] : id) });

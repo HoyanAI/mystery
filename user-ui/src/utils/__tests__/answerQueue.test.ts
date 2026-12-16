@@ -1,6 +1,39 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { applySaveResult, classifyError, mergeQueue, removeSent, loadPending, savePending, type StorageLike } from '../answerQueue.ts'
+import { applySaveResult, classifyError, createAnswerFlusher, mergeQueue, removeSent, loadPending, savePending, type StorageLike } from '../answerQueue.ts'
+
+test('进页空队列后，首次编辑仍会发送', async () => {
+  let pending = ''
+  const sent: string[] = []
+  const flush = createAnswerFlusher(async () => {
+    if (pending) sent.push(pending)
+    return false
+  })
+  await flush()
+  pending = '第一次输入'
+  await flush()
+  assert.deepEqual(sent, ['第一次输入'])
+})
+
+test('发送中的新改动继续发送，提交与保存共用同一个等待信号', async () => {
+  let pending = '第一次输入'
+  const sent: string[] = []
+  let finishFirst!: () => void
+  const firstResponse = new Promise<void>(resolve => { finishFirst = resolve })
+  const flush = createAnswerFlusher(async () => {
+    const value = pending
+    sent.push(value)
+    if (sent.length === 1) await firstResponse
+    return pending !== value
+  })
+  const saving = flush()
+  await Promise.resolve()
+  pending = '第二次输入'
+  assert.equal(flush(), saving)
+  finishFirst()
+  await saving
+  assert.deepEqual(sent, ['第一次输入', '第二次输入'])
+})
 
 test('同一题取 clientTime 较新的', () => {
   const r = mergeQueue([{ questionKey: 'q1', value: 'a', clientTime: 10 }], [{ questionKey: 'q1', value: 'b', clientTime: 5 }])
