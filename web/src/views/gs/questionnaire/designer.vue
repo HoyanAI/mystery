@@ -347,6 +347,8 @@ onBeforeUnmount(() => {
 .toolbar__tip { margin-top: 8px; font-size: 12px; color: var(--el-text-color-secondary); }
 .designer-wrap { flex: 1; min-height: 320px; border: 1px solid var(--el-border-color-light); border-radius: 8px; overflow: hidden; }
 .designer-wrap :deep(._fc-designer) { min-height: 0; }
+/* 覆盖拖拽容器的 break-all，保留短英文和括号，超长单词才在行内拆分。 */
+.designer-wrap :deep(.gs-module__body .fc-form-title) { word-break: normal; overflow-wrap: anywhere; }
 /* 去掉后台全局 aside 留白，让配置列按扣除滚动条后的实际宽度布局。 */
 .designer-wrap :deep(.el-aside) { padding: 0; margin-bottom: 0; }
 .designer-wrap :deep(._fc-r-config) { grid-template-columns: minmax(0, 1fr); }
