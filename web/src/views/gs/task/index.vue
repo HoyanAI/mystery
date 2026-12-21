@@ -1,12 +1,12 @@
 <template>
-  <div class="app-container p-2">
-    <PageHeader title="单店任务" subtitle="查看各轮次生成的单店任务，调价、审批价格、取消与撤回" />
+  <div :class="{ 'app-container p-2': !round }">
+    <PageHeader v-if="!round" title="单店任务" subtitle="查看各轮次生成的单店任务，调价、审批价格、取消与撤回" />
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_ROUND" type="warning" show-icon :closable="false" class="mb-2" />
     <template v-else>
       <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
         <SurfaceCard v-show="showSearch" tier="lowest" class="filter-card">
           <el-form ref="queryFormRef" :model="queryParams" :inline="true">
-            <el-form-item label="轮次" prop="roundId">
+            <el-form-item v-if="!round" label="轮次" prop="roundId">
               <el-select
                 v-model="queryParams.roundId"
                 placeholder="全部轮次（输入名称搜索）"
@@ -50,14 +50,14 @@
           </el-row>
         </div>
         <el-table v-loading="loading" border :data="taskList">
-          <el-table-column label="轮次" align="center" prop="roundName" show-overflow-tooltip />
+          <el-table-column v-if="!round" label="轮次" align="center" prop="roundName" show-overflow-tooltip />
           <el-table-column label="门店编码" align="center" prop="storeCode" width="130" />
-          <el-table-column label="门店名称" align="center" prop="storeName" show-overflow-tooltip />
+          <el-table-column label="门店名称" :min-width="round ? 150 : undefined" align="center" prop="storeName" show-overflow-tooltip />
           <el-table-column label="城市" align="center" prop="city" width="90" />
           <el-table-column label="大区" align="center" prop="region" width="90" />
           <el-table-column label="基准价" align="right" prop="basePrice" width="90" />
           <el-table-column label="最终单价" align="right" prop="finalPrice" width="100" />
-          <el-table-column label="承接人" align="center" prop="visitorName" width="100" />
+          <el-table-column label="承接人" align="center" prop="visitorName" :width="round ? 138 : 100" :show-overflow-tooltip="!!round" />
           <el-table-column label="状态" align="center" width="90">
             <template #default="scope">
               <el-tag :type="statusMeta(TASK_STATUS, scope.row.status).type">{{ statusMeta(TASK_STATUS, scope.row.status).label }}</el-tag>
@@ -232,6 +232,7 @@ import { PRICE_ADJUST_STATUS, TASK_STATUS, canCancel, canWithdraw, priceRatio, s
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 
+const props = defineProps<{ round?: RoundVO }>();
 const defaultTenant = computed(() => isDefaultTenant());
 
 const taskList = ref<TaskVO[]>([]);
@@ -263,7 +264,7 @@ const getList = async () => {
   if (defaultTenant.value) return;
   loading.value = true;
   try {
-    const res = await listTask(queryParams.value);
+    const res = await listTask(props.round ? { ...queryParams.value, roundId: props.round.roundId } : queryParams.value);
     taskList.value = res.rows;
     total.value = res.total;
   } finally {
@@ -403,7 +404,7 @@ const submitReason = () => {
 
 onMounted(() => {
   getList();
-  searchRounds('');
+  if (!props.round) searchRounds('');
 });
 </script>
 

@@ -1,11 +1,18 @@
 <template>
   <div class="app-container p-2">
-    <PageHeader title="项目" subtitle="维护品牌租户下的项目，问卷挂在项目下" />
+    <PageHeader v-if="!projectId" title="项目" subtitle="管理项目问卷、审查轮次和门店任务" />
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_QUESTIONNAIRE" type="warning" show-icon :closable="false" class="mb-2" />
+    <ProjectWorkspace
+      v-else-if="projectId"
+      :key="projectId"
+      :project-id="projectId"
+      :initial-project="projectList.find((p) => String(p.projectId) === projectId)"
+      @back="router.push({ path: projectPath })"
+    />
     <template v-else>
       <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
         <SurfaceCard v-show="showSearch" tier="lowest" class="filter-card">
-          <el-form ref="queryFormRef" :model="queryParams" :inline="true">
+          <el-form :model="queryParams" :inline="true">
             <el-form-item label="项目名称" prop="projectName">
               <el-input v-model="queryParams.projectName" placeholder="请输入项目名称" clearable @keyup.enter="handleQuery" />
             </el-form-item>
@@ -36,7 +43,7 @@
         </div>
         <el-table v-loading="loading" border :data="projectList" @selection-change="handleSelectionChange">
           <el-table-column type="selection" width="55" align="center" />
-          <el-table-column label="项目名称" align="center" prop="projectName" show-overflow-tooltip />
+          <el-table-column label="项目名称" min-width="160" align="center" prop="projectName" show-overflow-tooltip />
           <el-table-column label="合同信息" align="center" prop="contractInfo" show-overflow-tooltip />
           <el-table-column label="状态" align="center" width="90">
             <template #default="scope">
@@ -49,8 +56,10 @@
               <span>{{ proxy?.parseTime(scope.row.createTime) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="240" align="center" class-name="small-padding fixed-width" fixed="right">
+          <el-table-column label="操作" width="360" align="center" class-name="small-padding fixed-width" fixed="right">
             <template #default="scope">
+              <el-button v-hasPermi="['gs:questionnaire:list']" link type="primary" @click="enter(scope.row, 'questionnaires')">问卷管理</el-button>
+              <el-button v-hasPermi="['gs:round:list']" link type="primary" @click="enter(scope.row, 'rounds')">轮次与任务</el-button>
               <el-button v-hasPermi="['gs:project:edit']" link type="primary" icon="Edit" @click="handleUpdate(scope.row)">修改</el-button>
               <el-button v-hasPermi="['gs:project:edit']" link type="primary" @click="handleStatus(scope.row)">
                 {{ scope.row.status === '0' ? '归档' : '恢复' }}
@@ -101,6 +110,7 @@
 </template>
 
 <script setup name="GsProject" lang="ts">
+import ProjectWorkspace from './ProjectWorkspace.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import { listProject, getProject, addProject, updateProject, delProject, changeProjectStatus } from '@/api/gs/project';
@@ -110,6 +120,14 @@ import { PROJECT_STATUS, projectStatusOptions, statusMeta } from './status';
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 
+const route = useRoute();
+const router = useRouter();
+const projectPath = route.path;
+const projectId = computed(() => route.path === projectPath && typeof route.query.projectId === 'string' ? route.query.projectId : '');
+const enter = (project: ProjectVO, tab: string) => {
+  router.push({ path: projectPath, query: { projectId: String(project.projectId), tab } });
+};
+
 const defaultTenant = computed(() => isDefaultTenant());
 
 const projectList = ref<ProjectVO[]>([]);
@@ -118,7 +136,6 @@ const showSearch = ref(true);
 const ids = ref<Array<number | string>>([]);
 const multiple = ref(true);
 const total = ref(0);
-const queryFormRef = ref<ElFormInstance>();
 const projectFormRef = ref<ElFormInstance>();
 
 const dialog = reactive<DialogOption>({
@@ -178,7 +195,9 @@ const handleQuery = () => {
 };
 
 const resetQuery = () => {
-  queryFormRef.value?.resetFields();
+  // 从项目内返回后筛选表单会重新挂载，重置应清空条件。
+  queryParams.value.projectName = '';
+  queryParams.value.status = '';
   handleQuery();
 };
 
@@ -234,9 +253,13 @@ const handleDelete = async (row?: ProjectVO) => {
   proxy?.$modal.msgSuccess('删除成功');
 };
 
-onMounted(() => {
-  getList();
-});
+watch([() => route.path, projectId], () => {
+  if (route.path === projectPath && !projectId.value) {
+    ids.value = [];
+    multiple.value = true;
+    getList();
+  }
+}, { immediate: true });
 </script>
 
 <style scoped>

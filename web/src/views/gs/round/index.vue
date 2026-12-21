@@ -1,12 +1,12 @@
 <template>
-  <div class="app-container p-2">
-    <PageHeader title="轮次" subtitle="按项目创建轮次，维护当轮门店名单，发布后按名单生成单店任务" />
+  <div :class="{ 'app-container p-2': !project }">
+    <PageHeader v-if="!project" title="轮次" subtitle="按项目创建轮次，维护当轮门店名单，发布后按名单生成单店任务" />
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_ROUND" type="warning" show-icon :closable="false" class="mb-2" />
     <template v-else>
       <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
         <SurfaceCard v-show="showSearch" tier="lowest" class="filter-card">
           <el-form ref="queryFormRef" :model="queryParams" :inline="true">
-            <el-form-item label="项目" prop="projectId">
+            <el-form-item v-if="!project" label="项目" prop="projectId">
               <el-select
                 v-model="queryParams.projectId"
                 placeholder="全部项目（输入名称搜索）"
@@ -41,16 +41,19 @@
         <div class="table-actions">
           <el-row :gutter="10" class="mb8">
             <el-col :span="1.5">
-              <el-button v-hasPermi="['gs:round:add']" type="primary" plain icon="Plus" @click="handleAdd">新增</el-button>
+              <el-button v-if="canChooseVersion" v-hasPermi="['gs:round:add']" type="primary" plain icon="Plus" @click="handleAdd">{{ project ? '创建轮次' : '新增' }}</el-button>
             </el-col>
             <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
           </el-row>
         </div>
-        <el-table v-loading="loading" border :data="roundList">
-          <el-table-column label="项目" align="center" prop="projectName" show-overflow-tooltip />
-          <el-table-column label="轮次名称" align="center" prop="roundName" show-overflow-tooltip />
-          <el-table-column label="问卷版本" align="center" show-overflow-tooltip>
+        <el-table v-loading="loading" border :data="roundList" :empty-text="project ? '当前项目下没有符合条件的轮次' : undefined">
+          <el-table-column v-if="!project" label="项目" align="center" prop="projectName" show-overflow-tooltip />
+          <el-table-column label="轮次名称" :min-width="project ? 140 : undefined" align="center" prop="roundName" show-overflow-tooltip />
+          <el-table-column label="问卷版本" :min-width="project ? 170 : undefined" align="center" show-overflow-tooltip>
             <template #default="scope">{{ scope.row.questionnaireName }} v{{ scope.row.versionNo }}</template>
+          </el-table-column>
+          <el-table-column v-if="project" label="门店与任务" align="center" width="156">
+            <template #default="{ row }">{{ row.storeCount }} 家店 · {{ row.taskCount }} 个任务</template>
           </el-table-column>
           <el-table-column label="起止日期" align="center" width="200">
             <template #default="scope">{{ scope.row.startDate }} ~ {{ scope.row.endDate }}</template>
@@ -63,17 +66,18 @@
               <el-tag :type="statusMeta(ROUND_STATUS, scope.row.status).type">{{ statusMeta(ROUND_STATUS, scope.row.status).label }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="名单店数" align="center" prop="storeCount" width="90" />
-          <el-table-column label="任务数" align="center" prop="taskCount" width="80" />
+          <el-table-column v-if="!project" label="名单店数" align="center" prop="storeCount" width="90" />
+          <el-table-column v-if="!project" label="任务数" align="center" prop="taskCount" width="80" />
           <el-table-column label="发布时间" align="center" width="170">
             <template #default="scope">{{ proxy?.parseTime(scope.row.publishedTime) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="360" align="center" class-name="small-padding fixed-width" fixed="right">
+          <el-table-column label="操作" :width="project ? 300 : 360" align="center" class-name="small-padding fixed-width" fixed="right">
             <template #default="scope">
               <el-button v-hasPermi="['gs:round:query']" link type="primary" @click="handleStores(scope.row)">名单</el-button>
+              <slot name="actions" :round="scope.row" />
               <template v-if="scope.row.status === 'draft'">
-                <el-button v-hasPermi="['gs:round:edit']" link type="primary" icon="Edit" @click="handleUpdate(scope.row)">修改</el-button>
-                <el-button v-hasPermi="['gs:round:publish']" link type="success" @click="handlePublish(scope.row)">发布</el-button>
+                <el-button v-if="canChooseVersion" v-hasPermi="['gs:round:edit']" link type="primary" icon="Edit" @click="handleUpdate(scope.row)">修改</el-button>
+                <el-button v-if="!project || project.status === '0'" v-hasPermi="['gs:round:publish']" link type="success" @click="handlePublish(scope.row)">发布</el-button>
                 <el-button v-hasPermi="['gs:round:remove']" link type="danger" icon="Delete" @click="handleDelete(scope.row)">删除</el-button>
               </template>
               <el-button v-if="scope.row.status === 'running'" v-hasPermi="['gs:round:status']" link type="warning" @click="handleClosing(scope.row)">收尾</el-button>
@@ -98,7 +102,9 @@
     <el-dialog v-model="dialog.visible" :title="dialog.title" width="560px" append-to-body destroy-on-close>
       <el-form ref="roundFormRef" :model="form" :rules="rules" label-width="100px">
         <el-form-item label="项目" prop="projectId">
+          <span v-if="project">{{ project.projectName }}</span>
           <el-select
+            v-else
             v-model="form.projectId"
             placeholder="输入名称搜索项目"
             filterable
@@ -115,7 +121,8 @@
         <el-form-item label="问卷" prop="questionnaireId">
           <el-select
             v-model="questionnaireId"
-            placeholder="先选择项目，可输入问卷名称搜索"
+            :placeholder="project ? '请选择已发布的问卷' : '先选择项目，可输入问卷名称搜索'"
+            :no-data-text="project ? '暂无可用问卷，请检查发布和启用状态' : undefined"
             filterable
             :loading="questionnaireLoading"
             :disabled="!form.projectId"
@@ -126,7 +133,7 @@
           </el-select>
         </el-form-item>
         <el-form-item label="问卷版本" prop="versionId">
-          <el-select v-model="form.versionId" placeholder="选择可用版本" :disabled="!questionnaireId" style="width: 100%">
+          <el-select v-model="form.versionId" placeholder="选择可用版本" :no-data-text="project ? '暂无可用版本' : undefined" :disabled="!questionnaireId" style="width: 100%">
             <el-option v-for="v in versions" :key="v.versionId" :label="'v' + v.versionNo" :value="v.versionId" />
           </el-select>
         </el-form-item>
@@ -296,6 +303,8 @@
 </template>
 
 <script setup name="GsRound" lang="ts">
+import type { ProjectVO } from '@/api/gs/project/types';
+import { checkPermi } from '@/utils/permission';
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import { listRound, listRoundProjectOptions, listRoundFormProjectOptions, addRound, updateRound, delRound, publishRound, closingRound, finishRound, listRoundStores, addRoundStores, delRoundStores, roundStoresImportUrl } from '@/api/gs/round';
@@ -313,6 +322,10 @@ import { ROUND_STATUS, roundStatusOptions, statusMeta } from './status';
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 
+const props = defineProps<{ project?: ProjectVO }>();
+const canChooseVersion = computed(() => !props.project || (
+  props.project.status === '0' && checkPermi(['gs:questionnaire:list']) && checkPermi(['gs:questionnaire:query'])
+));
 const defaultTenant = computed(() => isDefaultTenant());
 
 const roundList = ref<RoundVO[]>([]);
@@ -327,7 +340,7 @@ const dialog = reactive<DialogOption>({ visible: false, title: '' });
 
 const initFormData: RoundForm = {
   roundId: undefined,
-  projectId: undefined,
+  projectId: props.project?.projectId,
   roundName: '',
   versionId: undefined,
   startDate: '',
@@ -337,7 +350,7 @@ const initFormData: RoundForm = {
 
 const data = reactive<PageData<RoundForm, RoundQuery>>({
   form: { ...initFormData },
-  queryParams: { pageNum: 1, pageSize: 10, projectId: undefined, roundName: '', status: '' },
+  queryParams: { pageNum: 1, pageSize: 10, projectId: props.project?.projectId, roundName: '', status: '' },
   rules: {
     projectId: [{ required: true, message: '请选择项目', trigger: 'change' }],
     versionId: [{ required: true, message: '请选择问卷版本', trigger: 'change' }],
@@ -366,7 +379,12 @@ const loadVersions = async (qid: number | string, versionId?: number | string) =
   const seq = ++selectionSeq;
   const res = await listQuestionnaireVersions(qid);
   if (seq !== selectionSeq) return;
-  versions.value = (res.data ?? []).filter((v) => v.status === '0');
+  versions.value = (res.data ?? []).filter((v) => v.status === '0' && (!props.project || String(v.questionnaireId) === String(qid)));
+  if (props.project && !versions.value.length) {
+    questionnaireId.value = undefined;
+    questionnaires.value = questionnaires.value.filter((q) => q.questionnaireId !== qid);
+    proxy?.$modal.msgWarning('该问卷暂无可用版本，请重新选择');
+  }
   // 仅回显仍可用的原版本，已停用时让用户重新选。
   form.value.versionId = versions.value.find((v) => String(v.versionId) === String(versionId))?.versionId;
 };
@@ -382,12 +400,14 @@ const loadQuestionnaires = async (projectId: number | string, draft?: RoundVO) =
       options.push(...res.rows);
       if (!res.rows.length || options.length >= res.total) break;
     }
-    questionnaires.value = options;
+    questionnaires.value = props.project
+      ? options.filter((q) => q.latestVersionNo > 0 && q.status === '0' && String(q.projectId) === String(projectId))
+      : options;
   } finally {
     if (seq === selectionSeq) questionnaireLoading.value = false;
   }
   if (draft) {
-    questionnaireId.value = options.find((q) => String(q.questionnaireId) === String(draft.questionnaireId))?.questionnaireId;
+    questionnaireId.value = questionnaires.value.find((q) => String(q.questionnaireId) === String(draft.questionnaireId))?.questionnaireId;
     if (questionnaireId.value) await loadVersions(questionnaireId.value, draft.versionId);
   }
 };
@@ -458,7 +478,8 @@ const handleAdd = () => {
   reset();
   dialog.visible = true;
   dialog.title = '新增轮次';
-  searchProjects('');
+  if (props.project) handleProjectChange();
+  else searchProjects('');
 };
 
 const handleUpdate = async (row: RoundVO) => {
@@ -473,6 +494,7 @@ const handleUpdate = async (row: RoundVO) => {
   });
   dialog.visible = true;
   dialog.title = '修改轮次';
+  if (props.project) return loadQuestionnaires(props.project.projectId, row);
   if (!projects.value.some((p) => String(p.projectId) === String(row.projectId))) {
     projects.value = [{ projectId: row.projectId, projectName: row.projectName }, ...projects.value];
   }
@@ -490,6 +512,11 @@ const submitForm = () => {
     else await addRound(form.value);
     proxy?.$modal.msgSuccess('操作成功');
     dialog.visible = false;
+    if (props.project && !form.value.roundId) {
+      queryParams.value.roundName = '';
+      queryParams.value.status = '';
+      queryParams.value.pageNum = 1;
+    }
     await getList();
   });
 };
@@ -660,7 +687,7 @@ const submitAddStores = async () => {
 onMounted(() => {
   if (defaultTenant.value) return;
   getList();
-  searchFilterProjects();
+  if (!props.project) searchFilterProjects();
 });
 </script>
 

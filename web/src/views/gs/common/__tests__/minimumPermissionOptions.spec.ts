@@ -3,18 +3,23 @@ import ElementPlus, { ElRadioGroup, ElSelect, ElTable } from 'element-plus';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Vue from 'vue';
 import { getAppeal, listAppeals, listAppealRoundOptions } from '@/api/gs/appeal';
-import { listCandidates, listDispatchRoundOptions, listDispatchTasks, listInvitations } from '@/api/gs/dispatch';
+import { listAdmissions, listCandidates, listDispatchRoundOptions, listDispatchTasks, listInvitations } from '@/api/gs/dispatch';
+import { listRound } from '@/api/gs/round';
+import type { RoundVO } from '@/api/gs/round/types';
+import { listTask } from '@/api/gs/task';
 import { getReviewTask, listReviewRoundOptions, listReviewTasks } from '@/api/gs/review';
 import Dispatch from '../../dispatch/index.vue';
+import Task from '../../task/index.vue';
 import Review from '../../review/index.vue';
 import Qc from '../../review/qc.vue';
 import Appeal from '../../appeal/index.vue';
 
 const { permissions } = vi.hoisted(() => ({ permissions: new Set<string>() }));
 vi.mock('@/utils/permission', () => ({ checkPermi: (codes: string[]) => codes.some((code) => permissions.has(code)) }));
+vi.mock('@/plugins/auth', () => ({ default: { hasPermiAnd: (codes: string[]) => codes.every((code) => permissions.has(code)) } }));
 vi.mock('../tenant', () => ({ isDefaultTenant: () => false }));
 vi.mock('@/api/gs/dispatch', () => ({
-  listDispatchRoundOptions: vi.fn(), listDispatchTasks: vi.fn(), listCandidates: vi.fn(), listInvitations: vi.fn()
+  listDispatchRoundOptions: vi.fn(), listDispatchTasks: vi.fn(), listCandidates: vi.fn(), listInvitations: vi.fn(), listAdmissions: vi.fn()
 }));
 vi.mock('@/api/gs/review', () => ({
   listReviewRoundOptions: vi.fn(), listReviewTasks: vi.fn(), getReviewTask: vi.fn()
@@ -23,8 +28,8 @@ vi.mock('@/api/gs/appeal', () => ({
   listAppealRoundOptions: vi.fn(), listAppeals: vi.fn(), getAppeal: vi.fn()
 }));
 vi.mock('@/api/gs/report', () => ({}));
-vi.mock('@/api/gs/task', () => ({}));
-vi.mock('@/api/gs/round', () => ({}));
+vi.mock('@/api/gs/task', () => ({ listTask: vi.fn() }));
+vi.mock('@/api/gs/round', () => ({ listRound: vi.fn() }));
 vi.mock('async-validator', async (original) => {
   const module = await original<any>();
   return { ...module, default: typeof module.default === 'function' ? module.default : module.default.default };
@@ -42,6 +47,8 @@ beforeEach(() => {
   vi.stubGlobal('useRoute', () => ({ query: {} }));
   vi.mocked(listDispatchRoundOptions).mockResolvedValue(rounds);
   vi.mocked(listDispatchTasks).mockResolvedValue({ rows: [task], total: 1 } as any);
+  vi.mocked(listAdmissions).mockResolvedValue({ data: [] } as any);
+  vi.mocked(listTask).mockResolvedValue({ rows: [{ ...task, visitorName: '访员甲', status: 'gated' }], total: 1 } as any);
   vi.mocked(listCandidates).mockResolvedValue({ rows: [], total: 0 } as any);
   vi.mocked(listInvitations).mockResolvedValue({ data: [{ invitationId: 'I1', visitorName: '访员', status: 'accepted' }] } as any);
   vi.mocked(listReviewRoundOptions).mockResolvedValue(rounds);
@@ -63,10 +70,11 @@ async function open(page: Vue.Component, ...granted: string[]) {
       directives: {
         hasPermi: { mounted: (el, { value }) => { if (!value.some((code: string) => permissions.has(code))) el.remove(); } }
       },
-      config: { globalProperties: { parseTime: () => '' } },
+      config: { globalProperties: { parseTime: () => '', animate: { searchAnimate: {} } } },
       stubs: {
         ElDrawer: { props: { modelValue: Boolean }, template: '<section v-if="modelValue"><slot /></section>' },
         ElDialog: true,
+        RightToolbar: true,
         AppealAdjust: true,
         Pagination: true
       }
@@ -88,6 +96,54 @@ async function open(page: Vue.Component, ...granted: string[]) {
 }
 
 describe('最小岗位权限的筛选选项', () => {
+  const round = { roundId: '9876543210987654321', roundName: '指定轮次', status: 'running' } as RoundVO;
+
+  it('项目内查看任务锁定指定轮次，重置后仍展示本轮门店、承接人与状态', async () => {
+    const { wrapper, click } = await open(() => Vue.h(Task, { round }), 'gs:round:list', 'gs:task:list');
+    expect(listRound).not.toHaveBeenCalled();
+    expect(listTask).toHaveBeenCalledWith(expect.objectContaining({ roundId: round.roundId }));
+    expect(wrapper.findAllComponents(ElSelect)).toHaveLength(1);
+    expect(wrapper.text()).toContain('甲店');
+    expect(wrapper.text()).toContain('访员甲');
+    expect(wrapper.text()).toContain('待准入');
+    expect(wrapper.text()).not.toContain('详情');
+    await wrapper.get('input[placeholder="请输入门店编码"]').setValue('A01');
+    await click('搜索');
+    expect(listTask).toHaveBeenLastCalledWith(expect.objectContaining({ roundId: round.roundId, storeCode: 'A01' }));
+    await click('重置');
+    expect(listTask).toHaveBeenLastCalledWith(expect.objectContaining({ roundId: round.roundId, storeCode: '' }));
+  });
+
+  it('项目内直接进入本轮派店和准入，列表权限不能发邀请或确认承接人', async () => {
+    const { wrapper, click } = await open(() => Vue.h(Dispatch, { round }), 'gs:dispatch:list');
+    expect(listDispatchRoundOptions).not.toHaveBeenCalled();
+    expect(listDispatchTasks).toHaveBeenCalledWith(expect.objectContaining({ roundId: round.roundId, onlyUnassigned: true }));
+    await wrapper.get('#tab-admission').trigger('click');
+    await flushPromises();
+    expect(listAdmissions).toHaveBeenCalledWith(round.roundId);
+    await wrapper.get('#tab-dispatch').trigger('click');
+    await flushPromises();
+    await click('派店');
+    expect(listInvitations).toHaveBeenCalledWith('T1');
+    expect(wrapper.text()).toContain('已接受');
+    expect(wrapper.text()).not.toContain('发送邀请');
+    expect(wrapper.text()).not.toContain('确认承接人');
+  });
+
+  it('待分配列表为空时提示切换全部，有确认权的员工能从本轮邀请看到确认入口', async () => {
+    vi.mocked(listDispatchTasks).mockResolvedValueOnce({ rows: [], total: 0 });
+    const { wrapper, click } = await open(() => Vue.h(Dispatch, { round }), 'gs:dispatch:list', 'gs:dispatch:select');
+    expect(wrapper.text()).toContain('本轮暂无待分配任务');
+    const filter = wrapper.getComponent(ElRadioGroup);
+    filter.vm.$emit('update:modelValue', false);
+    filter.vm.$emit('change', false);
+    await flushPromises();
+    expect(listDispatchTasks).toHaveBeenLastCalledWith(expect.objectContaining({ roundId: round.roundId, onlyUnassigned: false }));
+    await click('派店');
+    expect(wrapper.text()).toContain('确认承接人');
+    expect(wrapper.text()).not.toContain('发送邀请');
+  });
+
   it('派店列表岗位可看执行中轮次任务、候选与邀请，保留待分配筛选', async () => {
     const { wrapper, changeRound, click } = await open(Dispatch, 'gs:dispatch:list');
     expect(listDispatchRoundOptions).toHaveBeenCalledWith({ pageNum: 1, pageSize: 30, keyword: '' });

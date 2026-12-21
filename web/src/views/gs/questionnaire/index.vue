@@ -1,12 +1,12 @@
 <template>
-  <div class="app-container p-2">
-    <PageHeader title="问卷" subtitle="按项目管理问卷：新建、设计、克隆、发布版本与批量导入题目" />
+  <div :class="{ 'app-container p-2': !project }">
+    <PageHeader v-if="!project" title="问卷" subtitle="按项目管理问卷：新建、设计、克隆、发布版本与批量导入题目" />
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_QUESTIONNAIRE" type="warning" show-icon :closable="false" class="mb-2" />
     <template v-else>
       <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
         <SurfaceCard v-show="showSearch" tier="lowest" class="filter-card">
           <el-form ref="queryFormRef" :model="queryParams" :inline="true">
-            <el-form-item label="项目" prop="projectId">
+            <el-form-item v-if="!project" label="项目" prop="projectId">
               <el-select
                 v-model="queryParams.projectId"
                 placeholder="全部项目（输入名称搜索）"
@@ -41,7 +41,7 @@
         <div class="table-actions">
           <el-row :gutter="10" class="mb8">
             <el-col :span="1.5">
-              <el-button v-hasPermi="['gs:questionnaire:add']" type="primary" plain icon="Plus" @click="handleAdd">新增</el-button>
+              <el-button v-hasPermi="['gs:questionnaire:add']" type="primary" plain icon="Plus" :disabled="project?.status === '1'" @click="handleAdd">新增</el-button>
             </el-col>
             <el-col :span="1.5">
               <el-button v-hasPermi="['gs:questionnaire:remove']" type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete()">删除</el-button>
@@ -52,10 +52,10 @@
             <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
           </el-row>
         </div>
-        <el-table v-loading="loading" border :data="questionnaireList" @selection-change="handleSelectionChange">
+        <el-table v-loading="loading" border :data="questionnaireList" :empty-text="project ? '当前项目下没有符合条件的问卷' : undefined" @selection-change="handleSelectionChange">
           <el-table-column type="selection" width="55" align="center" />
           <el-table-column label="问卷名称" align="center" prop="questionnaireName" show-overflow-tooltip />
-          <el-table-column label="所属项目" align="center" show-overflow-tooltip>
+          <el-table-column v-if="!project" label="所属项目" align="center" show-overflow-tooltip>
             <template #default="scope">{{ projectName(scope.row.projectId) }}</template>
           </el-table-column>
           <el-table-column label="计分模式" align="center" width="100">
@@ -105,7 +105,9 @@
     <el-dialog v-model="dialog.visible" :title="dialog.title" width="560px" append-to-body>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
         <el-form-item label="所属项目" prop="projectId">
+          <span v-if="project">{{ project.projectName }}</span>
           <el-select
+            v-else
             v-model="form.projectId"
             :disabled="!!form.questionnaireId"
             placeholder="输入项目名称搜索"
@@ -301,18 +303,20 @@ import {
   VersionVO
 } from '@/api/gs/questionnaire/types';
 import { globalHeaders } from '@/utils/request';
+import { checkPermi } from '@/utils/permission';
 import { BRAND_TENANT_TIP_QUESTIONNAIRE, isDefaultTenant } from '../common/tenant';
 import { QUESTIONNAIRE_STATUS, SCORE_MODES, VERSION_STATUS, questionnaireStatusOptions, scoreModeLabel, statusMeta } from './status';
 import { KIND_LABELS, Kind, SCORE_SOURCE_LABELS, ScoreSource } from './schema/convert';
 import { DESIGNER_PATH } from './designerPath';
 
+const props = defineProps<{ project?: ProjectVO }>();
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const router = useRouter();
 
 const defaultTenant = computed(() => isDefaultTenant());
 
 const questionnaireList = ref<QuestionnaireVO[]>([]);
-const projects = ref<ProjectVO[]>([]);
+const projects = ref<ProjectVO[]>(props.project ? [props.project] : []);
 const loading = ref(false);
 const showSearch = ref(true);
 const ids = ref<Array<number | string>>([]);
@@ -347,7 +351,7 @@ const detailDialog = reactive({
 
 const initFormData: QuestionnaireForm = {
   questionnaireId: undefined,
-  projectId: undefined,
+  projectId: props.project?.projectId,
   questionnaireName: '',
   scoreMode: 'pass_rate'
 };
@@ -357,7 +361,7 @@ const data = reactive<PageData<QuestionnaireForm, QuestionnaireQuery>>({
   queryParams: {
     pageNum: 1,
     pageSize: 10,
-    projectId: undefined,
+    projectId: props.project?.projectId,
     questionnaireName: '',
     status: ''
   },
@@ -415,7 +419,7 @@ const getList = async () => {
     const res = await listQuestionnaire(queryParams.value);
     questionnaireList.value = res.rows;
     total.value = res.total;
-    await ensureProjects(res.rows.map((r) => r.projectId));
+    if (!props.project) await ensureProjects(res.rows.map((r) => r.projectId));
   } finally {
     loading.value = false;
   }
@@ -462,7 +466,7 @@ const handleUpdate = async (row: QuestionnaireVO) => {
     questionnaireName: d.questionnaireName,
     scoreMode: d.scoreMode
   });
-  await ensureProjects([d.projectId]);
+  if (!props.project) await ensureProjects([d.projectId]);
   dialog.visible = true;
   dialog.title = '修改问卷';
 };
@@ -480,8 +484,8 @@ const submitForm = () => {
         proxy?.$modal.msgSuccess('操作成功');
         dialog.visible = false;
         await getList();
-        // 新建后直接进入设计器
-        if (res.data) {
+        // 项目页只有新增权限时留在列表；切走项目后忽略迟到的跳转。
+        if (res.data && (!props.project || (active && checkPermi(['gs:questionnaire:edit'])))) {
           router.push({ path: DESIGNER_PATH, query: { id: String(res.data) } });
         }
       }
@@ -497,7 +501,8 @@ const handleClone = (row: QuestionnaireVO) => {
   cloneDialog.sourceId = row.questionnaireId;
   cloneForm.projectId = row.projectId;
   cloneForm.questionnaireName = row.questionnaireName + '（副本）';
-  ensureProjects([row.projectId]);
+  if (props.project) searchProjects('', [row.projectId]);
+  else ensureProjects([row.projectId]);
   cloneFormRef.value?.clearValidate();
   cloneDialog.visible = true;
 };
@@ -634,9 +639,16 @@ const optionSummary = (q: VersionQuestionRow) => {
     .join('；');
 };
 
+let active = true;
 onMounted(async () => {
-  await searchProjects();
+  if (!props.project) await searchProjects();
   getList();
+});
+onDeactivated(() => { active = false; });
+onBeforeUnmount(() => { active = false; });
+onActivated(() => {
+  if (!active && props.project) getList();
+  active = true;
 });
 </script>
 

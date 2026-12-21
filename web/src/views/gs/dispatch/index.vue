@@ -1,9 +1,9 @@
 <template>
-  <div class="app-container p-2">
-    <PageHeader title="派店" subtitle="给待分配的单店任务邀请访问员、确认承接人，并维护本轮准入记录" />
+  <div :class="{ 'app-container p-2': !round }">
+    <PageHeader v-if="!round" title="派店" subtitle="给待分配的单店任务邀请访问员、确认承接人，并维护本轮准入记录" />
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_ROUND" type="warning" show-icon :closable="false" class="mb-2" />
     <template v-else>
-      <SurfaceCard tier="lowest" class="filter-card">
+      <SurfaceCard v-if="!round" tier="lowest" class="filter-card">
         <el-form :inline="true" @submit.prevent>
           <el-form-item label="轮次">
             <el-select
@@ -37,7 +37,12 @@
             </el-form>
             <el-empty v-if="!roundId" description="请先选择轮次" />
             <template v-else>
-              <el-table v-loading="taskLoading" border :data="taskList">
+              <el-table
+                v-loading="taskLoading"
+                border
+                :data="taskList"
+                :empty-text="round && onlyUnassigned ? '本轮暂无待分配任务，可切换到「全部」查看已派门店' : undefined"
+              >
                 <el-table-column label="门店编码" align="center" prop="storeCode" width="140" show-overflow-tooltip />
                 <el-table-column label="门店" align="center" prop="storeName" show-overflow-tooltip />
                 <el-table-column label="城市" align="center" prop="city" width="100" />
@@ -185,6 +190,7 @@
 <script setup name="GsDispatch" lang="ts">
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
+import type { RoundVO } from '@/api/gs/round/types';
 import type { TaskVO } from '@/api/gs/task/types';
 import { inviteVisitors, listAdmissions, listCandidates, listDispatchRoundOptions, listDispatchTasks, listInvitations, markAdmission, revokeInvitation, selectInvitation } from '@/api/gs/dispatch';
 import { AdmissionVO, CandidateQuery, CandidateVO, InvitationVO } from '@/api/gs/dispatch/types';
@@ -198,8 +204,9 @@ import { AUTH_STATUS, INVITATION_STATUS, admissionMeta, authStatusOptions, canIn
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const defaultTenant = computed(() => isDefaultTenant());
 
+const props = defineProps<{ round?: RoundVO }>();
 const activeTab = ref('dispatch');
-const roundId = ref<number | string>();
+const roundId = ref(props.round?.roundId);
 
 // ---- 轮次远程搜索（只列执行中）
 const { options: rounds, loading: roundLoading, search: searchRounds } = useRemoteOptions(listDispatchRoundOptions, (r) => r.roundId, roundId);
@@ -351,7 +358,9 @@ const handleRevoke = async (row: InvitationVO) => {
 };
 
 onMounted(() => {
-  if (!defaultTenant.value) searchRounds();
+  if (defaultTenant.value) return;
+  if (props.round) getTasks();
+  else searchRounds();
 });
 </script>
 

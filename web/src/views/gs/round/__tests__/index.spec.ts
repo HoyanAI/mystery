@@ -5,8 +5,10 @@ import ElementPlus, { ElSelect } from 'element-plus';
 import { addRound, finishRound, listRound, listRoundFormProjectOptions, listRoundProjectOptions, updateRound } from '@/api/gs/round';
 import { listQuestionnaire, listQuestionnaireVersions } from '@/api/gs/questionnaire';
 import { listProject } from '@/api/gs/project';
+import { checkPermi } from '@/utils/permission';
 import Round from '../index.vue';
 
+vi.mock('@/utils/permission', () => ({ checkPermi: vi.fn() }));
 vi.mock('@/api/gs/round', () => ({
   listRound: vi.fn(), listRoundProjectOptions: vi.fn(), listRoundFormProjectOptions: vi.fn(), addRound: vi.fn(), updateRound: vi.fn(), finishRound: vi.fn()
 }));
@@ -78,12 +80,15 @@ async function openDialog(count = 101, action = '修改', versionId = draft.vers
   return { wrapper, click, selects, choose };
 }
 
-async function openRoundPage(permissions?: string[]) {
+const project = { projectId: 'A', projectName: '当前项目', status: '0', contractInfo: '', remark: '' };
+
+async function openRoundPage(permissions?: string[], currentProject?: typeof project) {
   const wrapper = mount(Round, {
+    props: { project: currentProject },
     global: {
       plugins: [ElementPlus],
       directives: { hasPermi: { mounted: (el, { value }) => { if (permissions && !value.some((code: string) => permissions.includes(code))) el.remove(); } } },
-      config: { globalProperties: { animate: { searchAnimate: {} }, parseTime: () => '', $modal: { msgSuccess: vi.fn(), confirm: async () => true } } },
+      config: { globalProperties: { animate: { searchAnimate: {} }, parseTime: () => '', $modal: { msgSuccess: vi.fn(), msgWarning: vi.fn(), confirm: async () => true } } },
       stubs: {
         ElDialog: {
           name: 'ElDialog',
@@ -197,5 +202,64 @@ describe('轮次问卷选版', () => {
     expect(selects().map((item) => item.props('modelValue'))).toEqual([undefined, undefined, undefined]);
     expect(updateRound).not.toHaveBeenCalled();
     expect(addRound).not.toHaveBeenCalled();
+  });
+});
+
+describe('项目内创建轮次', () => {
+  beforeEach(() => {
+    vi.mocked(checkPermi).mockReturnValue(true);
+    vi.mocked(listRound).mockResolvedValue({ rows: [], total: 0 } as any);
+  });
+
+  it('项目不可切换，重置保持范围，只显示启用且已发布的本项目问卷和可用版本', async () => {
+    const q = { projectId: 'A', status: '0', latestVersionNo: 1, questionnaireName: '已发布', questionnaireId: 'q' };
+    vi.mocked(listQuestionnaire).mockResolvedValue({ rows: [
+      q, { ...q, projectId: 'B', questionnaireId: 'other' }, { ...q, status: '1', questionnaireId: 'off' },
+      { ...q, latestVersionNo: 0, questionnaireId: 'draft' }
+    ], total: 4 } as any);
+    vi.mocked(listQuestionnaireVersions).mockResolvedValue({ data: [
+      { questionnaireId: 'q', versionId: 'v1', status: '0' }, { questionnaireId: 'q', versionId: 'v2', status: '1' }
+    ] } as any);
+    const { wrapper, click } = await openRoundPage(undefined, project);
+    await click('重置');
+    expect(listRound).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 'A' }));
+    await click('创建轮次');
+    expect(listRoundProjectOptions).not.toHaveBeenCalled();
+    expect(listRoundFormProjectOptions).not.toHaveBeenCalled();
+    expect(listQuestionnaire).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'A', status: '0' }));
+    expect(wrapper.get('.dialog').text()).toContain('当前项目');
+    const [question, version] = wrapper.get('.dialog').findAllComponents(ElSelect);
+    const options = (select: typeof question) => select.findAllComponents({ name: 'ElOption' }).map(item => item.props('value'));
+    expect(options(question)).toEqual(['q']);
+    question.vm.$emit('update:modelValue', 'q');
+    question.vm.$emit('change', 'q');
+    await flushPromises();
+    expect(options(version)).toEqual(['v1']);
+  });
+
+  it('已发布但版本全部停用的问卷不可选用', async () => {
+    vi.mocked(listQuestionnaire).mockResolvedValue({ rows: [
+      { projectId: 'A', status: '0', latestVersionNo: 1, questionnaireName: '无可用版本', questionnaireId: 'q' }
+    ], total: 1 } as any);
+    vi.mocked(listQuestionnaireVersions).mockResolvedValue({ data: [
+      { questionnaireId: 'q', versionId: 'v1', status: '1' }
+    ] } as any);
+    const { wrapper, click } = await openRoundPage(undefined, project);
+    await click('创建轮次');
+    const [question, version] = wrapper.get('.dialog').findAllComponents(ElSelect);
+    question.vm.$emit('update:modelValue', 'q');
+    question.vm.$emit('change', 'q');
+    await flushPromises();
+    expect(question.props('modelValue')).toBeUndefined();
+    expect(version.props('disabled')).toBe(true);
+    expect(question.findAllComponents({ name: 'ElOption' })).toHaveLength(0);
+    expect(addRound).not.toHaveBeenCalled();
+  });
+
+  it.each(['归档', '缺问卷查询权', '缺新增权'])('%s 时不能从项目创建轮次', async (reason) => {
+    vi.mocked(checkPermi).mockReturnValue(reason !== '缺问卷查询权');
+    const { wrapper } = await openRoundPage(reason === '缺新增权' ? [] : undefined, { ...project, status: reason === '归档' ? '1' : '0' });
+    expect(wrapper.text()).not.toContain('创建轮次');
+    expect(listQuestionnaire).not.toHaveBeenCalled();
   });
 });
