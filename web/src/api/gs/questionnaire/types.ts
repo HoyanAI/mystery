@@ -21,7 +21,8 @@ export interface QuestionnaireForm {
 export interface QuestionnaireQuery extends PageQuery {
   projectId?: number | string;
   questionnaireName: string;
-  status: string;
+  /** 列表按发布状态筛选，轮次等入口仍可按整卷开关 0/1 查询 */
+  status: '' | 'draft' | 'published' | 'disabled' | '0' | '1';
 }
 
 export interface QuestionnaireDetail {

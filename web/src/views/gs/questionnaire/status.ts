@@ -1,10 +1,17 @@
+import type { QuestionnaireVO } from '@/api/gs/questionnaire/types';
 import { StatusMeta, statusMeta, toOptions } from '../visitor/status';
 
-/** 问卷状态：0 启用、1 停用 */
-export const QUESTIONNAIRE_STATUS: Record<string, StatusMeta> = {
-  '0': { label: '启用', type: 'success' },
-  '1': { label: '停用', type: 'warning' }
-};
+const QUESTIONNAIRE_STATUS = {
+  draft: { label: '草稿', type: 'info' },
+  published: { label: '已发布', type: 'success' },
+  disabled: { label: '停用', type: 'warning' }
+} satisfies Record<string, StatusMeta>;
+
+/** 停用的历史草稿仍要保留启用入口。保存新草稿不会替换已发布版本。 */
+export function questionnaireStatus(row: QuestionnaireVO) {
+  if (row.status === '1') return QUESTIONNAIRE_STATUS.disabled;
+  return row.latestVersionNo > 0 ? QUESTIONNAIRE_STATUS.published : QUESTIONNAIRE_STATUS.draft;
+}
 
 /** 版本状态：0 可用、1 停用 */
 export const VERSION_STATUS: Record<string, StatusMeta> = {

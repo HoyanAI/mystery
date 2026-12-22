@@ -94,8 +94,17 @@ public class GsQuestionnaireServiceImpl implements IGsQuestionnaireService {
                 GsQuestionnaire::getCreateTime)
             .eq(bo.getProjectId() != null, GsQuestionnaire::getProjectId, bo.getProjectId())
             .like(StrUtil.isNotBlank(bo.getQuestionnaireName()), GsQuestionnaire::getQuestionnaireName, bo.getQuestionnaireName())
-            .eq(StrUtil.isNotBlank(bo.getStatus()), GsQuestionnaire::getStatus, bo.getStatus())
             .orderByDesc(GsQuestionnaire::getQuestionnaireId);
+        // 整卷开关默认开启，只有成功发布才会推进版本号。筛选必须在分页前完成。
+        if (StrUtil.isNotBlank(bo.getStatus())) {
+            switch (bo.getStatus()) {
+                case "draft" -> lqw.eq(GsQuestionnaire::getStatus, "0").eq(GsQuestionnaire::getLatestVersionNo, 0);
+                case "published" -> lqw.eq(GsQuestionnaire::getStatus, "0").gt(GsQuestionnaire::getLatestVersionNo, 0);
+                case "disabled" -> lqw.eq(GsQuestionnaire::getStatus, "1");
+                case "0", "1" -> lqw.eq(GsQuestionnaire::getStatus, bo.getStatus());
+                default -> throw new ServiceException("状态取值不正确");
+            }
+        }
         Page<GsQuestionnaireVo> page = baseMapper.selectVoPage(pageQuery.build(), lqw);
         return TableDataInfo.build(page);
     }

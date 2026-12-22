@@ -66,7 +66,7 @@
           </el-table-column>
           <el-table-column label="状态" align="center" width="90">
             <template #default="scope">
-              <el-tag :type="statusMeta(QUESTIONNAIRE_STATUS, scope.row.status).type">{{ statusMeta(QUESTIONNAIRE_STATUS, scope.row.status).label }}</el-tag>
+              <el-tag :type="questionnaireStatus(scope.row).type">{{ questionnaireStatus(scope.row).label }}</el-tag>
             </template>
           </el-table-column>
           <el-table-column label="创建时间" align="center" prop="createTime" width="170">
@@ -80,7 +80,7 @@
               <el-button v-hasPermi="['gs:questionnaire:add']" link type="primary" @click="handleClone(scope.row)">克隆</el-button>
               <el-button v-hasPermi="['gs:questionnaire:edit']" link type="primary" @click="handleImport(scope.row)">导入题目</el-button>
               <el-button v-hasPermi="['gs:questionnaire:query']" link type="primary" @click="handleVersions(scope.row)">版本</el-button>
-              <el-button v-hasPermi="['gs:questionnaire:edit']" link type="primary" @click="handleStatus(scope.row)">
+              <el-button v-if="scope.row.latestVersionNo > 0 || scope.row.status === '1'" v-hasPermi="['gs:questionnaire:edit']" link type="primary" @click="handleStatus(scope.row)">
                 {{ scope.row.status === '0' ? '停用' : '启用' }}
               </el-button>
               <el-button v-hasPermi="['gs:questionnaire:remove']" link type="danger" icon="Delete" @click="handleDelete(scope.row)">删除</el-button>
@@ -301,7 +301,7 @@ import {
 import { globalHeaders } from '@/utils/request';
 import { checkPermi } from '@/utils/permission';
 import { BRAND_TENANT_TIP_QUESTIONNAIRE, isDefaultTenant } from '../common/tenant';
-import { QUESTIONNAIRE_STATUS, SCORE_MODES, VERSION_STATUS, questionnaireStatusOptions, scoreModeLabel, statusMeta } from './status';
+import { SCORE_MODES, VERSION_STATUS, questionnaireStatus, questionnaireStatusOptions, scoreModeLabel, statusMeta } from './status';
 import { KIND_LABELS, Kind, SCORE_SOURCE_LABELS, ScoreSource } from './schema/convert';
 import { DESIGNER_PATH } from './designerPath';
 
@@ -626,7 +626,7 @@ onMounted(async () => {
 onDeactivated(() => { active = false; });
 onBeforeUnmount(() => { active = false; });
 onActivated(() => {
-  if (!active && props.project) getList();
+  if (!active) getList();
   active = true;
 });
 </script>

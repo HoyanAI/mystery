@@ -30,8 +30,8 @@ public class GsQuestionnaireBo {
     @Pattern(regexp = "^(pass_rate|weighted)$", message = "计分模式取值不正确")
     private String scoreMode;
 
-    /** 状态（查询用） */
-    @Pattern(regexp = "^[01]$", message = "状态取值不正确")
+    /** 列表状态为 draft、published、disabled，仍支持按整卷开关 0/1 查询 */
+    @Pattern(regexp = "^(draft|published|disabled|[01])$", message = "状态取值不正确")
     private String status;
 
     /** 初始结构（规则数组，新增时可选） */
