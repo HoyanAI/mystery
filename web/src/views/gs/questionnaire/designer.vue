@@ -18,15 +18,21 @@
               :disabled="!canEdit"
               @click="rename"
             />
-            <el-select v-if="detail" :model-value="metadata.mode" aria-label="计分模式" :disabled="!canEdit" class="mode-select" @change="changeMode">
-              <el-option v-for="option in SCORE_MODES" :key="option.value" :label="scoreModeLabel(option.value)" :value="option.value" />
-            </el-select>
             <el-tag v-if="detail" size="small" :type="detail.latestVersionNo > 0 ? 'success' : 'info'">
               {{ detail.latestVersionNo > 0 ? '已发布 v' + detail.latestVersionNo : '未发布' }}
             </el-tag>
             <el-tag v-if="detail" size="small" :type="effectiveTrialPassed ? 'success' : 'warning'">
               {{ structureDirty || modeDirty ? '草稿待保存' : effectiveTrialPassed ? '草稿已试填' : '草稿未试填' }}
             </el-tag>
+            <div v-if="detail" class="score-mode">
+              <label for="questionnaire-score-mode">计分方式</label>
+              <el-select id="questionnaire-score-mode" :model-value="metadata.mode" :disabled="!canEdit" class="mode-select" @change="changeMode">
+                <el-option v-for="option in SCORE_MODES" :key="option.value" :label="scoreModeLabel(option.value)" :value="option.value">
+                  {{ option.label }}
+                </el-option>
+              </el-select>
+              <span class="score-mode__hint">{{ metadata.mode === 'weighted' ? '将各题得分率按权重求平均' : '实得分合计 ÷ 满分合计 × 100' }}</span>
+            </div>
           </div>
           <div class="toolbar__actions">
             <el-button v-hasPermi="['gs:questionnaire:edit']" type="primary" :loading="saving" :disabled="!canEdit" @click="handleSave">保存草稿</el-button>
@@ -512,7 +518,7 @@ onBeforeUnmount(() => {
 .gs-module__title {
   padding: 6px 10px;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 16px;
   color: var(--el-text-color-primary, #303133);
   border-bottom: 1px dashed var(--el-border-color, #dcdfe6);
 }
@@ -522,10 +528,10 @@ onBeforeUnmount(() => {
   border-radius: 6px;
   padding: 10px;
   text-align: center;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--el-text-color-secondary, #909399);
 }
-.gs-attachment__kind { font-size: 13px; color: var(--el-text-color-regular, #606266); margin-bottom: 2px; }
+.gs-attachment__kind { font-size: 15px; color: var(--el-text-color-regular, #606266); margin-bottom: 2px; }
 </style>
 
 <style scoped>
@@ -540,10 +546,13 @@ onBeforeUnmount(() => {
 .toolbar-card { margin-bottom: 12px; }
 .toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .toolbar__title { display: flex; align-items: center; gap: 8px; flex: 1 1 350px; min-width: 0; flex-wrap: wrap; }
-.toolbar__title b { overflow-wrap: anywhere; }
+.toolbar__title b { font-size: 18px; overflow-wrap: anywhere; }
+.toolbar :deep(.el-tag) { font-size: 13px; }
 .toolbar__actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .toolbar__actions :deep(.el-button + .el-button) { margin-left: 0; }
+.score-mode { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font-size: 15px; }
 .mode-select { width: 106px; }
+.score-mode__hint { font-size: 14px; color: var(--el-text-color-regular); }
 .designer-wrap {
   position: relative;
   flex: 1 1 0;
@@ -558,6 +567,7 @@ onBeforeUnmount(() => {
 .designer-wrap :deep(._fc-m-con) { padding: 12px; min-width: 0; background: var(--el-fill-color-light); }
 .designer-wrap :deep(._fc-m-con > a) { display: none; }
 .designer-wrap :deep(._fc-m-drag.mobile) {
+  --van-cell-font-size: 16px;
   width: 100%;
   border: 1px solid var(--el-border-color-light);
   border-radius: 6px;
@@ -569,13 +579,16 @@ onBeforeUnmount(() => {
 .canvas-tools :deep(.el-button + .el-button) { margin-left: 0; }
 .designer-footer {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 8px 20px;
-  padding: 10px 12px;
+  gap: 8px 28px;
+  padding: 16px;
   color: var(--el-text-color-regular);
-  font-size: 13px;
+  font-size: 16px;
+  line-height: 24px;
 }
-.designer-footer strong { color: var(--el-color-primary); }
+.designer-footer strong { font-size: 18px; color: var(--el-color-primary); }
+.designer-footer .el-icon { vertical-align: middle; }
 /* 覆盖拖拽容器的 break-all，保留短英文和括号，超长单词才在行内拆分。 */
 .designer-wrap :deep(.gs-module__body .fc-form-title) { word-break: normal; overflow-wrap: anywhere; }
 .designer-wrap :deep(.fc-form-title[data-gs-score]::after) {
@@ -583,19 +596,27 @@ onBeforeUnmount(() => {
   margin-inline-start: 8px;
   padding: 2px 6px;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: 14px;
   background: var(--el-color-primary-light-9);
   color: var(--el-color-primary);
   white-space: nowrap;
 }
 /* 去掉后台全局 aside 留白，让配置列按扣除滚动条后的实际宽度布局。 */
 .designer-wrap :deep(.el-aside) { padding: 0; margin-bottom: 0; }
-.designer-wrap :deep(._fc-l) { --el-aside-width: 208px !important; }
+/* 以设计器可用宽度为准，覆盖 form-create 写入两侧栏的行内宽度。 */
+.designer-wrap :deep(._fc-l) { --el-aside-width: clamp(228px, 17cqi, 384px) !important; }
+.designer-wrap :deep(._fc-r) { --el-aside-width: clamp(348px, 24cqi, 544px) !important; }
 .designer-wrap :deep(._fc-l-group ._fc-l-list) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .designer-wrap :deep(._fc-r-config) { grid-template-columns: minmax(0, 1fr); }
-.compact-button { display: none; }
-@container (max-width: 760px) {
-  .compact-button { display: inline-flex; }
+.designer-wrap :deep(:is(._fc-l-tab, ._fc-l-title, ._fc-r-tab, .el-divider__text)) { font-size: 16px; }
+.designer-wrap :deep(:is(._fc-l-name, ._fd-tree-node__label)) { font-size: 15px; }
+.designer-wrap :deep(._fc-r :is(.gs-cfg, .gs-opts)) { width: 100%; min-width: 0; }
+.designer-wrap :deep(._fc-r :is(._fc-r-title, ._fd-ci-label, .el-form-item__label, .gs-cfg__item > label)) { font-size: 15px; }
+.designer-wrap :deep(._fc-r :is(.el-input, .el-textarea, .el-select__wrapper, .el-checkbox__label, .el-tag, .el-button,
+  .gs-cfg__tip, .gs-cfg__jump-label, .gs-opts__head)) { font-size: 14px; }
+.canvas-tools .compact-button { display: none; }
+@container (max-width: 920px) {
+  .canvas-tools .compact-button { display: inline-flex; }
   .designer-wrap :deep(._fc-l),
   .designer-wrap :deep(._fc-r) {
     position: absolute;
