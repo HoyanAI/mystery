@@ -120,12 +120,14 @@
                     <el-tag size="small" :type="statusMeta(TASK_STATUS, row.status).type">{{ statusMeta(TASK_STATUS, row.status).label }}</el-tag>
                   </template>
                 </el-table-column>
-                <el-table-column v-if="canQueryTask || canDispatch" label="操作" width="170">
+                <el-table-column v-if="canQueryTask || canDispatch" label="操作" width="190" align="center">
                   <template #default="{ row }">
-                    <el-button v-if="canQueryTask" type="primary" link @click="openTaskAction('detail', row)">详情</el-button>
-                    <el-button v-if="canDispatch" type="primary" link @click="openTaskAction('dispatch', row)">
-                      {{ isRunning && row.status === 'unassigned' && canInvite ? '派店 / 邀请记录' : '邀请记录' }}
-                    </el-button>
+                    <div class="task-row-actions">
+                      <el-button v-if="canQueryTask" type="primary" link @click="openTaskAction('detail', row)">详情</el-button>
+                      <el-button v-if="canDispatch" type="primary" link @click="openTaskAction('dispatch', row)">
+                        {{ isRunning && row.status === 'unassigned' && canInvite ? '派店 / 邀请记录' : '邀请记录' }}
+                      </el-button>
+                    </div>
                   </template>
                 </el-table-column>
               </el-table>
@@ -577,6 +579,11 @@ onMounted(async () => {
 }
 .detail-empty {
   flex: 1;
+}
+.task-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .project-pagination {
   display: flex;
