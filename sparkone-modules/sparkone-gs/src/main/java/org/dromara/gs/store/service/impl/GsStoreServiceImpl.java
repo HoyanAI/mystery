@@ -19,6 +19,7 @@ import org.dromara.gs.common.GsTenantGuard;
 import org.dromara.gs.customer.domain.GsCustomerStore;
 import org.dromara.gs.customer.mapper.GsCustomerStoreMapper;
 import org.dromara.gs.store.domain.GsStore;
+import org.dromara.gs.store.domain.GsStoreFilters;
 import org.dromara.gs.store.domain.bo.GsStoreBo;
 import org.dromara.gs.store.domain.vo.GsStoreImportVo;
 import org.dromara.gs.store.domain.vo.GsStoreVo;
@@ -194,14 +195,6 @@ public class GsStoreServiceImpl implements IGsStoreService {
     }
 
     private LambdaQueryWrapper<GsStore> buildQueryWrapper(GsStoreBo bo) {
-        LambdaQueryWrapper<GsStore> wrapper = new LambdaQueryWrapper<>();
-        wrapper.like(StrUtil.isNotBlank(bo.getStoreCode()), GsStore::getStoreCode, bo.getStoreCode())
-            .like(StrUtil.isNotBlank(bo.getStoreName()), GsStore::getStoreName, bo.getStoreName())
-            .eq(StrUtil.isNotBlank(bo.getCity()), GsStore::getCity, bo.getCity())
-            .eq(StrUtil.isNotBlank(bo.getRegion()), GsStore::getRegion, bo.getRegion())
-            .eq(StrUtil.isNotBlank(bo.getSubRegion()), GsStore::getSubRegion, bo.getSubRegion())
-            .eq(StrUtil.isNotBlank(bo.getStatus()), GsStore::getStatus, bo.getStatus())
-            .orderByDesc(GsStore::getCreateTime).orderByAsc(GsStore::getStoreId);
-        return wrapper;
+        return GsStoreFilters.matching(bo).eq(StrUtil.isNotBlank(bo.getStatus()), GsStore::getStatus, bo.getStatus());
     }
 }

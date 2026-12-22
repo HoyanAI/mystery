@@ -1,5 +1,5 @@
 <template>
-  <div class="app-container p-2 gs-designer-page">
+  <div class="app-container p-2 gs-designer-page" :class="{ 'is-maximized': maximized }">
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_QUESTIONNAIRE" type="warning" show-icon :closable="false" class="mb-2" />
     <el-alert v-else-if="!questionnaireId" title="缺少问卷编号，请从问卷列表进入设计器" type="warning" show-icon :closable="false" class="mb-2" />
     <template v-else>
@@ -7,21 +7,33 @@
         <div class="toolbar">
           <el-button icon="ArrowLeft" @click="goBack">返回问卷列表</el-button>
           <div class="toolbar__title">
-            <b>{{ detail?.questionnaireName ?? '问卷设计器' }}</b>
-            <el-tag v-if="detail" size="small" type="info">{{ scoreModeLabel(detail.scoreMode) }}</el-tag>
+            <b>{{ metadata.name || '问卷设计器' }}</b>
+            <el-button
+              v-if="detail"
+              v-hasPermi="['gs:questionnaire:edit']"
+              link
+              type="primary"
+              icon="Edit"
+              aria-label="修改问卷名称"
+              :disabled="!canEdit"
+              @click="rename"
+            />
+            <el-select v-if="detail" :model-value="metadata.mode" aria-label="计分模式" :disabled="!canEdit" class="mode-select" @change="changeMode">
+              <el-option v-for="option in SCORE_MODES" :key="option.value" :label="scoreModeLabel(option.value)" :value="option.value" />
+            </el-select>
             <el-tag v-if="detail" size="small" :type="detail.latestVersionNo > 0 ? 'success' : 'info'">
               {{ detail.latestVersionNo > 0 ? '已发布 v' + detail.latestVersionNo : '未发布' }}
             </el-tag>
-            <el-tag v-if="detail" size="small" :type="trialPassed ? 'success' : 'warning'">{{ trialPassed ? '草稿已试填' : '草稿未试填' }}</el-tag>
+            <el-tag v-if="detail" size="small" :type="effectiveTrialPassed ? 'success' : 'warning'">
+              {{ structureDirty || modeDirty ? '草稿待保存' : effectiveTrialPassed ? '草稿已试填' : '草稿未试填' }}
+            </el-tag>
           </div>
           <div class="toolbar__actions">
             <el-button v-hasPermi="['gs:questionnaire:edit']" type="primary" :loading="saving" :disabled="!canEdit" @click="handleSave">保存草稿</el-button>
             <el-button v-hasPermi="['gs:questionnaire:edit']" :disabled="!canEdit" @click="handleTrial">试填</el-button>
-            <el-button v-hasPermi="['gs:questionnaire:publish']" type="success" :disabled="!canEdit" @click="handlePublish">发布</el-button>
+            <el-button v-hasPermi="['gs:questionnaire:publish']" :disabled="!canEdit" @click="handlePublish">发布</el-button>
+            <el-button :icon="maximized ? 'CopyDocument' : 'FullScreen'" @click="maximized = !maximized">{{ maximized ? '恢复' : '最大化' }}</el-button>
           </div>
-        </div>
-        <div class="toolbar__tip">
-          先拖入“模块”，再把题目拖进模块。画布按手机样式显示。选中题目后在右侧设置选项分值、计分与显示、跳转。模块和题目的标识由系统生成。
         </div>
       </SurfaceCard>
 
@@ -29,21 +41,44 @@
         <div v-for="(m, i) in loadIssues" :key="i">{{ m }}</div>
       </el-alert>
 
-      <div v-if="alive" v-loading="loading" class="designer-wrap">
+      <div v-if="alive" v-loading="loading || saving" class="designer-wrap" :class="`compact-${compactPane}`">
         <FcDesigner
           ref="designerRef"
           :menu="menu"
           :config="config"
           height="100%"
+          @active="activateQuestion"
           @copy="afterCopy"
           @paste-rule="afterCopy"
-        />
+        >
+          <template #handle>
+            <div class="canvas-tools">
+              <el-button v-if="designerRef?.hiddenLeft" link type="primary" @click="designerRef.hiddenLeft = false">组件／大纲</el-button>
+              <el-button class="compact-button" link type="primary" @click="toggleCompactPane('left')">组件／大纲</el-button>
+              <span>编辑画布</span>
+              <el-button link icon="Top" aria-label="上移题目" :disabled="!canMove(-1)" @click="moveQuestion(-1)" />
+              <el-button link icon="Bottom" aria-label="下移题目" :disabled="!canMove(1)" @click="moveQuestion(1)" />
+              <el-button link icon="CopyDocument" aria-label="复制题目" :disabled="!selectedItem" @click="useQuestionTool('copy')" />
+              <el-button link icon="Delete" aria-label="删除题目" :disabled="!selectedItem" @click="useQuestionTool('delete')" />
+              <el-button v-if="designerRef?.hiddenRight" link type="primary" @click="designerRef.hiddenRight = false">题目配置</el-button>
+              <el-button class="compact-button" link type="primary" @click="toggleCompactPane('right')">题目配置</el-button>
+            </div>
+          </template>
+        </FcDesigner>
       </div>
+      <footer class="designer-footer" aria-live="polite">
+        <span>{{ modules.length }} 个模块</span>
+        <span>{{ totals.questions }} 道题</span>
+        <span>{{ totals.scored }} 道计分题</span>
+        <el-tooltip content="合计所有模块中分值大于 0 的题，包含隐藏题和可能跳过的题，不应用权重。">
+          <span tabindex="0">配置分值合计 <strong>{{ totals.points }}</strong> 分 <el-icon><InfoFilled /></el-icon></span>
+        </el-tooltip>
+      </footer>
     </template>
 
     <TrialPanel v-model="trialOpen" :questionnaire-id="questionnaireId" :contract="trialContract" @passed="trialPassed = true" />
 
-    <el-dialog v-model="problems.visible" :title="problems.title" width="620px" append-to-body>
+    <el-dialog v-model="problems.visible" :title="problems.title" width="min(620px, 96vw)" append-to-body>
       <ol class="problem-list">
         <li v-for="(m, i) in problems.items" :key="i">{{ m }}</li>
       </ol>
@@ -59,13 +94,14 @@
 // 构建时随本页进入独立分包。
 import FcDesigner from '@form-create/vant-designer';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
-import { getQuestionnaire, publishQuestionnaire, saveQuestionnaireDraft } from '@/api/gs/questionnaire';
+import { getQuestionnaire, publishQuestionnaire, saveQuestionnaireDraft, updateQuestionnaire } from '@/api/gs/questionnaire';
 import { QuestionnaireDetail } from '@/api/gs/questionnaire/types';
+import { checkPermi } from '@/utils/permission';
 import { BRAND_TENANT_TIP_QUESTIONNAIRE, isDefaultTenant } from '../common/tenant';
-import { scoreModeLabel } from './status';
-import { DESIGNER_PATH } from './designerPath';
-import { ContractModule, ConvertError, contractToDesigner, findScriptMarkers, designerToContract, flattenQuestions, newField } from './schema/convert';
-import { buildConfig, buildMenu, fixCopiedFields, installDesigner, registerGsDragRules } from './kit/designerConfig';
+import { SCORE_MODES, scoreModeLabel } from './status';
+import { DESIGNER_PATH, PROJECT_LIST_PATH, QUESTIONNAIRE_LIST_PATH } from './designerPath';
+import { ContractModule, ConvertError, contractToDesigner, findScriptMarkers, designerToContract, flattenQuestions, newField, isQuestionType, type AnyRule } from './schema/convert';
+import { buildConfig, buildMenu, designerModules, fixCopiedFields, installDesigner, registerGsDragRules, unwrapDesignerRule } from './kit/designerConfig';
 import { mountVantStyle, unmountVantStyle } from './kit/vantStyle';
 import TrialPanel from './kit/TrialPanel.vue';
 
@@ -85,6 +121,9 @@ const config = buildConfig();
 const designerRef = ref<any>();
 const alive = ref(true);
 const detail = ref<QuestionnaireDetail>();
+const metadata = reactive({ name: '', mode: '' });
+const maximized = ref(false);
+const compactPane = ref<'left' | 'right' | ''>('');
 const loadIssues = ref<string[]>([]);
 const loading = ref(false);
 const saving = ref(false);
@@ -101,11 +140,95 @@ const restoreGlobals = () => {
   window.onbeforeunload = savedBeforeUnload;
 };
 
-let snapshot = '';
+const snapshot = ref('');
 let loadedId = '';
+let loadSequence = 0;
+let hasSavedSchema = false;
 let vantMounted = false;
 
-const canEdit = computed(() => !!detail.value && loadIssues.value.length === 0);
+const canEdit = computed(() => !!detail.value && !loading.value && !saving.value && !loadIssues.value.length && checkPermi(['gs:questionnaire:edit']));
+const nameDirty = computed(() => !!detail.value && metadata.name !== detail.value.questionnaireName);
+const modeDirty = computed(() => !!detail.value && metadata.mode !== detail.value.scoreMode);
+const structureDirty = computed(() => {
+  try {
+    return !!snapshot.value && !!designerRef.value && designerRef.value.getJson() !== snapshot.value;
+  } catch {
+    return false;
+  }
+});
+const effectiveTrialPassed = computed(() => trialPassed.value && !modeDirty.value && !structureDirty.value);
+const isDirty = () => nameDirty.value || modeDirty.value || structureDirty.value;
+
+const modules = computed(() => designerModules(designerRef.value));
+const liveQuestions = computed(() => modules.value.flatMap(({ children }) =>
+  children.map(unwrapDesignerRule).filter(rule => isQuestionType(rule?.type))
+));
+const totals = computed(() => {
+  const scores = liveQuestions.value.map(rule => Number(rule.gs?.score) || 0).filter(score => score > 0);
+  return { questions: liveQuestions.value.length, scored: scores.length, points: scores.reduce((sum, score) => sum + Math.round(score * 100), 0) / 100 };
+});
+const selectedItem = computed(() => {
+  const designer = designerRef.value;
+  const selected = designer?.activeRule;
+  if (!isQuestionType(selected?.type)) return undefined;
+  for (const { children } of modules.value) {
+    const index = children.findIndex(item => unwrapDesignerRule(item) === selected);
+    if (index >= 0) return { rule: selected, children, index };
+  }
+});
+const canMove = (direction: number) => {
+  const item = selectedItem.value;
+  return !!item && !!item.children[item.index + direction];
+};
+const moveQuestion = (direction: number) => {
+  const item = selectedItem.value;
+  if (!item || !canMove(direction)) return;
+  const [moving] = item.children.splice(item.index, 1);
+  item.children.splice(item.index + direction, 0, moving);
+  const designer = designerRef.value;
+  designer.addOperationRecord();
+  designer.updateTree();
+  activateQuestion(item.rule);
+};
+const useQuestionTool = async (tool: 'copy' | 'delete') => {
+  const item = selectedItem.value;
+  if (!item) return;
+  if (tool === 'delete') {
+    try {
+      await ElMessageBox.confirm(`确认删除「${item.rule.title || '未命名题目'}」？`, '删除题目', { type: 'warning' });
+    } catch {
+      return;
+    }
+  }
+  if (selectedItem.value?.rule === item.rule) designerRef.value.toolHandle(item.rule, tool);
+};
+const activateQuestion = (rule: AnyRule) => {
+  compactPane.value = '';
+  nextTick(() => {
+    const element = rule.__fc__?.parent?.exportEl?.$el as HTMLElement | undefined;
+    element?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+};
+const toggleCompactPane = (pane: 'left' | 'right') => {
+  const designer = designerRef.value;
+  if (!designer) return;
+  if (pane === 'left') designer.hiddenLeft = false;
+  else designer.hiddenRight = false;
+  compactPane.value = compactPane.value === pane ? '' : pane;
+};
+
+// 根据实时规则在设计器的题名旁显示分值。只装饰画布 DOM，不写入问卷结构。
+watchEffect(() => {
+  const entries = liveQuestions.value.map(rule => ({
+    element: rule.__fc__?.parent?.exportEl?.$el as HTMLElement | undefined,
+    score: Number(rule.gs?.score) || 0
+  }));
+  for (const { element, score } of entries) {
+    const title = element?.querySelector('.fc-form-title');
+    if (score > 0) title?.setAttribute('data-gs-score', `${score} 分`);
+    else title?.removeAttribute('data-gs-score');
+  }
+}, { flush: 'post' });
 
 const showProblems = (title: string, items: string[]) => {
   problems.title = title;
@@ -130,36 +253,34 @@ const waitDesigner = async (): Promise<any> => {
   return undefined;
 };
 
-const takeSnapshot = () => {
-  setTimeout(() => {
-    try {
-      snapshot = designerRef.value?.getJson?.() ?? '';
-    } catch {
-      snapshot = '';
-    }
-  }, 400);
-};
-
-const isDirty = () => {
-  try {
-    return !!designerRef.value && !!snapshot && designerRef.value.getJson() !== snapshot;
-  } catch {
-    return false;
-  }
-};
-
 const load = async () => {
   if (defaultTenant.value || !questionnaireId.value) return;
+  const id = questionnaireId.value;
+  const seq = ++loadSequence;
   loading.value = true;
+  loadedId = '';
   loadIssues.value = [];
   detail.value = undefined;
+  trialOpen.value = false;
+  snapshot.value = '';
+  metadata.name = '';
+  metadata.mode = '';
   try {
-    const res = await getQuestionnaire(questionnaireId.value);
+    const res = await getQuestionnaire(id);
+    if (seq !== loadSequence) return;
+    if (route.query.projectId && String(res.data.projectId) !== route.query.projectId) {
+      loadIssues.value = ['此问卷不属于当前项目'];
+      designerRef.value?.setRule([]);
+      return;
+    }
     detail.value = res.data;
+    metadata.name = res.data.questionnaireName;
+    metadata.mode = res.data.scoreMode;
     trialPassed.value = !!res.data.trialPassed;
     const d = await waitDesigner();
-    if (!d) return;
-    registerGsDragRules(d);
+    if (!d || seq !== loadSequence) return;
+    d.setRule([]);
+    registerGsDragRules(d, () => proxy?.$modal.msgWarning('请先添加模块'));
     const hits = findScriptMarkers(res.data.schema ?? []);
     if (hits.length) {
       loadIssues.value = hits.map((h) => `草稿含有不允许的脚本内容，已拒绝载入：${h}`);
@@ -172,15 +293,18 @@ const load = async () => {
       loadIssues.value = e instanceof ConvertError ? e.issues : [String(e)];
       return;
     }
-    if (!rules.length) {
+    hasSavedSchema = rules.length > 0;
+    if (!hasSavedSchema) {
       // 新问卷先放一个空模块，省得先拖一次
       rules = contractToDesigner([{ type: 'gsModule', field: newField('m'), title: '模块1', children: [] }]);
     }
     d.setRule(rules);
-    loadedId = questionnaireId.value;
-    takeSnapshot();
+    await nextTick();
+    if (seq !== loadSequence) return;
+    loadedId = id;
+    snapshot.value = d.getJson();
   } finally {
-    loading.value = false;
+    if (seq === loadSequence) loading.value = false;
   }
 };
 
@@ -199,20 +323,67 @@ const buildContract = (): ContractModule[] | undefined => {
 
 const fieldsOf = (rules: unknown) => flattenQuestions(rules).map((q) => q.field).join(',');
 
+const rename = async () => {
+  try {
+    const { value } = await ElMessageBox.prompt('请输入问卷名称', '修改问卷名称', {
+      inputValue: metadata.name,
+      inputValidator: (value: string) => !!value?.trim() && value.trim().length <= 100 || '请输入 1 到 100 个字符',
+      inputPlaceholder: '问卷名称'
+    });
+    metadata.name = value.trim();
+  } catch {
+    // 取消时保留原名。
+  }
+};
+
+const changeMode = async (mode: string) => {
+  if (mode === metadata.mode) return;
+  try {
+    await ElMessageBox.confirm(
+      `切换到「${scoreModeLabel(mode)}」会改变成绩计算方式。题目与权重会保留，保存后需要重新试填。`,
+      '切换计分模式', { type: 'warning', confirmButtonText: '确认切换' }
+    );
+    metadata.mode = mode;
+  } catch {
+    // 取消时保留原模式。
+  }
+};
+
 /** 保存草稿；成功返回保存的契约 */
 const saveDraft = async (): Promise<ContractModule[] | undefined> => {
-  if (!designerRef.value) return undefined;
+  if (!designerRef.value || !canEdit.value || !detail.value) return undefined;
+  const id = loadedId;
+  const d = designerRef.value;
+  const needsDraft = structureDirty.value || (!hasSavedSchema && !nameDirty.value && !modeDirty.value);
   const contract = buildContract();
   if (!contract) return undefined;
   saving.value = true;
   try {
-    await saveQuestionnaireDraft(questionnaireId.value, contract);
-    trialPassed.value = false;
-    // 导出时若补换了不合规的标识，把设计器同步成保存后的样子
-    if (fieldsOf(designerRef.value.getRule()) !== fieldsOf(contract)) {
-      designerRef.value.setRule(contractToDesigner(contract));
+    if (needsDraft) {
+      const submittedJson = d.getJson();
+      await saveQuestionnaireDraft(id, contract);
+      if (id !== loadedId) return undefined;
+      hasSavedSchema = true;
+      if (d.getJson() === submittedJson && fieldsOf(d.getRule()) !== fieldsOf(contract)) {
+        d.setRule(contractToDesigner(contract));
+        await nextTick();
+        snapshot.value = d.getJson();
+      } else {
+        snapshot.value = submittedJson;
+      }
+      trialPassed.value = false;
     }
-    takeSnapshot();
+    if (nameDirty.value || modeDirty.value) {
+      const { name: questionnaireName, mode: scoreMode } = metadata;
+      await updateQuestionnaire({ questionnaireId: id, questionnaireName, scoreMode });
+      if (id !== loadedId || !detail.value) return undefined;
+      if (detail.value.scoreMode !== scoreMode) trialPassed.value = false;
+      detail.value = { ...detail.value, questionnaireName, scoreMode };
+    }
+    const { data } = await getQuestionnaire(id);
+    if (id !== loadedId) return undefined;
+    trialPassed.value = !!data.trialPassed;
+    detail.value = data;
     return contract;
   } catch (e) {
     showServerProblems('保存草稿失败', e);
@@ -236,8 +407,8 @@ const handleTrial = async () => {
 const handlePublish = async () => {
   const contract = await saveDraft();
   if (!contract) return;
-  await proxy?.$modal.confirm('发布后生成新的版本，已发布的版本不能再修改。确认发布？');
   try {
+    await proxy?.$modal.confirm('发布后生成新的版本，已发布的版本不能再修改。确认发布？');
     const res = await publishQuestionnaire(questionnaireId.value);
     proxy?.$modal.msgSuccess('发布成功，版本 v' + res.data.versionNo);
     if (detail.value) detail.value.latestVersionNo = res.data.versionNo;
@@ -252,8 +423,12 @@ const afterCopy = () => {
 };
 
 const goBack = () => {
-  if (window.history.state?.back) router.back();
-  else router.push('/gs-questionnaire/questionnaire');
+  const projectReturn = typeof route.query.projectReturn === 'string' ? router.resolve(route.query.projectReturn) : undefined;
+  const target = projectReturn?.path === PROJECT_LIST_PATH && projectReturn.query.projectId === route.query.projectId
+    ? projectReturn.fullPath
+    : QUESTIONNAIRE_LIST_PATH;
+  if (window.history.state?.back === target) router.back();
+  else router.push(target);
 };
 
 const mountStyle = () => {
@@ -269,7 +444,7 @@ const unmountStyle = () => {
   }
 };
 
-onBeforeRouteLeave(async () => {
+const confirmLeaving = async () => {
   if (!isDirty()) return true;
   try {
     await ElMessageBox.confirm('有未保存的修改，离开后会丢失，确认离开？', '提示', { type: 'warning' });
@@ -277,14 +452,25 @@ onBeforeRouteLeave(async () => {
   } catch {
     return false;
   }
-});
+};
+onBeforeRouteLeave(confirmLeaving);
+onBeforeRouteUpdate((to, from) =>
+  to.query.id === from.query.id && to.query.projectId === from.query.projectId ? true : confirmLeaving()
+);
 
 // 问卷编号变化（同一页面换一张问卷）时重新载入
-watch(questionnaireId, (id, old) => {
-  if (id && id !== old && route.path === DESIGNER_PATH) load();
+watch([questionnaireId, () => route.query.projectId], ([id]) => {
+  if (id && route.path === DESIGNER_PATH) load();
 });
 
+const beforeUnload = (event: BeforeUnloadEvent) => {
+  if (route.path === DESIGNER_PATH && isDirty()) {
+    event.preventDefault();
+    event.returnValue = '';
+  }
+};
 onMounted(() => {
+  window.addEventListener('beforeunload', beforeUnload);
   mountStyle();
   load();
 });
@@ -300,12 +486,16 @@ onActivated(() => {
   }
 });
 onDeactivated(() => {
+  loadSequence++;
   alive.value = false;
+  maximized.value = false;
   loadedId = '';
   unmountStyle();
   setTimeout(restoreGlobals, 0);
 });
 onBeforeUnmount(() => {
+  loadSequence++;
+  window.removeEventListener('beforeunload', beforeUnload);
   unmountStyle();
   restoreGlobals();
 });
@@ -340,17 +530,87 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .gs-designer-page { display: flex; flex-direction: column; height: 100%; }
+.gs-designer-page.is-maximized {
+  position: fixed;
+  inset: 0;
+  z-index: 1900;
+  height: 100dvh;
+  background: var(--el-bg-color-page);
+}
 .toolbar-card { margin-bottom: 12px; }
 .toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.toolbar__title { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 200px; }
-.toolbar__actions { display: flex; gap: 8px; }
-.toolbar__tip { margin-top: 8px; font-size: 12px; color: var(--el-text-color-secondary); }
-.designer-wrap { flex: 1; min-height: 320px; border: 1px solid var(--el-border-color-light); border-radius: 8px; overflow: hidden; }
+.toolbar__title { display: flex; align-items: center; gap: 8px; flex: 1 1 350px; min-width: 0; flex-wrap: wrap; }
+.toolbar__title b { overflow-wrap: anywhere; }
+.toolbar__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.toolbar__actions :deep(.el-button + .el-button) { margin-left: 0; }
+.mode-select { width: 106px; }
+.designer-wrap {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 8px;
+  overflow: hidden;
+  container-type: inline-size;
+}
 .designer-wrap :deep(._fc-designer) { min-height: 0; }
+.designer-wrap :deep(._fc-m) { min-width: 0; }
+.designer-wrap :deep(._fc-m-con) { padding: 12px; min-width: 0; background: var(--el-fill-color-light); }
+.designer-wrap :deep(._fc-m-con > a) { display: none; }
+.designer-wrap :deep(._fc-m-drag.mobile) {
+  width: 100%;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 6px;
+  background: var(--el-bg-color);
+}
+.designer-wrap :deep(._fc-m-tools) { height: auto; min-height: 44px; flex-wrap: wrap; gap: 4px; }
+.designer-wrap :deep(._fc-m-tools-r) { flex-wrap: wrap; }
+.canvas-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--el-text-color-regular); }
+.canvas-tools :deep(.el-button + .el-button) { margin-left: 0; }
+.designer-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding: 10px 12px;
+  color: var(--el-text-color-regular);
+  font-size: 13px;
+}
+.designer-footer strong { color: var(--el-color-primary); }
 /* 覆盖拖拽容器的 break-all，保留短英文和括号，超长单词才在行内拆分。 */
 .designer-wrap :deep(.gs-module__body .fc-form-title) { word-break: normal; overflow-wrap: anywhere; }
+.designer-wrap :deep(.fc-form-title[data-gs-score]::after) {
+  content: attr(data-gs-score);
+  margin-inline-start: 8px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  white-space: nowrap;
+}
 /* 去掉后台全局 aside 留白，让配置列按扣除滚动条后的实际宽度布局。 */
 .designer-wrap :deep(.el-aside) { padding: 0; margin-bottom: 0; }
+.designer-wrap :deep(._fc-l) { --el-aside-width: 208px !important; }
+.designer-wrap :deep(._fc-l-group ._fc-l-list) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .designer-wrap :deep(._fc-r-config) { grid-template-columns: minmax(0, 1fr); }
+.compact-button { display: none; }
+@container (max-width: 760px) {
+  .compact-button { display: inline-flex; }
+  .designer-wrap :deep(._fc-l),
+  .designer-wrap :deep(._fc-r) {
+    position: absolute;
+    inset-block: 48px 0;
+    width: min(var(--el-aside-width), 88%);
+    z-index: 3;
+    background: var(--el-bg-color);
+    box-shadow: var(--el-box-shadow-light);
+  }
+  .designer-wrap :deep(._fc-l) { left: 0; }
+  .designer-wrap :deep(._fc-r) { right: 0; }
+  .designer-wrap:not(.compact-left) :deep(._fc-l),
+  .designer-wrap:not(.compact-right) :deep(._fc-r),
+  .designer-wrap :deep(._fc-l-open),
+  .designer-wrap :deep(._fc-r-open) { display: none; }
+}
 .problem-list { margin: 0; padding-left: 20px; line-height: 1.9; max-height: 60vh; overflow: auto; }
 </style>

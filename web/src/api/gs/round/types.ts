@@ -54,6 +54,7 @@ export interface RoundStoreItem {
 
 export interface RoundStoreAddForm {
   items: RoundStoreItem[];
+  expectedRoundStatus?: string;
 }
 
 export type RoundImportMode = 'replace' | 'append';

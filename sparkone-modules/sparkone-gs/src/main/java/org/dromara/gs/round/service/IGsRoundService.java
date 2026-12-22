@@ -8,6 +8,8 @@ import org.dromara.gs.round.domain.vo.GsRoundImportVo;
 import org.dromara.gs.round.domain.vo.GsRoundPublishVo;
 import org.dromara.gs.round.domain.vo.GsRoundStoreVo;
 import org.dromara.gs.round.domain.vo.GsRoundVo;
+import org.dromara.gs.store.domain.bo.GsStoreBo;
+import org.dromara.gs.store.domain.vo.GsStoreVo;
 
 import java.io.InputStream;
 import java.util.Collection;
@@ -38,8 +40,14 @@ public interface IGsRoundService {
     /** 当轮名单 */
     List<GsRoundStoreVo> listStores(Long roundId);
 
+    /** 启用且尚未加入当轮的候选门店。全选时整批返回或提示超限。 */
+    TableDataInfo<GsStoreVo> listStoreCandidates(Long roundId, GsStoreBo filters, PageQuery pageQuery, boolean all);
+
     /** 手工加入名单；执行中的轮次同时生成任务 */
     void addStores(Long roundId, GsRoundStoresBo bo);
+
+    /** 草稿名单内原地更新基准价。 */
+    void updateStorePrices(Long roundId, GsRoundStoresBo bo);
 
     /** 从名单删除，仅草稿 */
     void deleteStores(Long roundId, Collection<Long> ids);

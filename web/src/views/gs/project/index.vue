@@ -6,7 +6,6 @@
       v-else-if="projectId"
       :key="projectId"
       :project-id="projectId"
-      :initial-project="projectList.find((p) => String(p.projectId) === projectId)"
       @back="router.push({ path: projectPath })"
     />
     <template v-else>
@@ -56,10 +55,9 @@
               <span>{{ proxy?.parseTime(scope.row.createTime) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="360" align="center" class-name="small-padding fixed-width" fixed="right">
+          <el-table-column label="操作" width="285" align="center" class-name="small-padding fixed-width" fixed="right">
             <template #default="scope">
-              <el-button v-hasPermi="['gs:questionnaire:list']" link type="primary" @click="enter(scope.row, 'questionnaires')">问卷管理</el-button>
-              <el-button v-hasPermi="['gs:round:list']" link type="primary" @click="enter(scope.row, 'rounds')">轮次与任务</el-button>
+              <el-button link type="primary" @click="enter(scope.row)">详情</el-button>
               <el-button v-hasPermi="['gs:project:edit']" link type="primary" icon="Edit" @click="handleUpdate(scope.row)">修改</el-button>
               <el-button v-hasPermi="['gs:project:edit']" link type="primary" @click="handleStatus(scope.row)">
                 {{ scope.row.status === '0' ? '归档' : '恢复' }}
@@ -124,8 +122,8 @@ const route = useRoute();
 const router = useRouter();
 const projectPath = route.path;
 const projectId = computed(() => route.path === projectPath && typeof route.query.projectId === 'string' ? route.query.projectId : '');
-const enter = (project: ProjectVO, tab: string) => {
-  router.push({ path: projectPath, query: { projectId: String(project.projectId), tab } });
+const enter = (project: ProjectVO) => {
+  router.push({ path: projectPath, query: { projectId: String(project.projectId) } });
 };
 
 const defaultTenant = computed(() => isDefaultTenant());

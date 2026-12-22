@@ -11,6 +11,7 @@ declare module 'vue' {
     AppShell: typeof import('./src/components/layout/AppShell.vue')['default']
     GsAttachment: typeof import('./src/components/gs/GsAttachment.vue')['default']
     GsDictation: typeof import('./src/components/gs/GsDictation.vue')['default']
+    GsRating: typeof import('./src/components/gs/GsRating.vue')['default']
     MobileLayout: typeof import('./src/components/layout/MobileLayout.vue')['default']
     MobileTabBar: typeof import('./src/components/layout/MobileTabBar.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']

@@ -20,11 +20,13 @@ vi.mock('async-validator', async (original) => {
 
 const push = vi.fn();
 const project = { projectId: '9212345678901234567', projectName: '测试项目', status: '0', contractInfo: '', remark: '' };
+const projectReturn = `/gs-questionnaire/project?projectId=${project.projectId}&tab=questionnaires&roundId=900`;
 const row = { questionnaireId: '100', questionnaireName: '测试问卷', scoreMode: 'pass_rate', status: '0', projectId: project.projectId };
 enableAutoUnmount(afterEach);
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal('useRouter', () => ({ push }));
+  vi.stubGlobal('useRoute', () => ({ fullPath: projectReturn }));
   for (const name of ['getCurrentInstance', 'ref', 'reactive', 'toRefs', 'computed', 'onMounted', 'onActivated', 'onDeactivated', 'onBeforeUnmount'] as const) {
     vi.stubGlobal(name, Vue[name]);
   }
@@ -74,17 +76,17 @@ describe('项目中的问卷管理', () => {
     expect(addQuestionnaire).toHaveBeenCalledWith(expect.objectContaining({ projectId: project.projectId, questionnaireName: '新卷' }));
     expect(listProject).not.toHaveBeenCalled();
     expect(getProject).not.toHaveBeenCalled();
-    if (editable) expect(push).toHaveBeenCalledWith({ path: DESIGNER_PATH, query: { id: '101' } });
+    if (editable) expect(push).toHaveBeenCalledWith({ path: DESIGNER_PATH, query: { id: '101', projectId: project.projectId, projectReturn } });
     else expect(push).not.toHaveBeenCalled();
   });
 
-  it('归档项目不新增，原有修改和设计入口保留', async () => {
+  it('归档项目不新增，修改入口归入设计并带上原项目路径', async () => {
     const { wrapper, button, click } = await openPage('1');
     expect(button('新增').attributes('disabled')).toBeDefined();
     expect(button('设计')).toBeDefined();
-    await click('修改');
-    expect(getQuestionnaire).toHaveBeenCalledWith('100');
-    expect(wrapper.get('.dialog').text()).toContain(project.projectName);
+    expect(button('修改')).toBeUndefined();
+    await click('设计');
+    expect(push).toHaveBeenCalledWith({ path: DESIGNER_PATH, query: { id: '100', projectId: project.projectId, projectReturn } });
   });
 
   it('独立入口仍可筛选项目，默认不限制项目', async () => {

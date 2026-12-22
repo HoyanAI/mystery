@@ -55,8 +55,11 @@ export interface TaskDetail extends TaskVO {
 }
 
 export interface TaskQuery extends PageQuery {
+  projectId?: number | string;
   roundId?: number | string;
   status: string;
+  /** 逗号分隔的实际任务状态，供工作台的组合筛选使用 */
+  statuses?: string;
   city: string;
   region: string;
   storeCode: string;

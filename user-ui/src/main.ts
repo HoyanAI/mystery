@@ -6,6 +6,7 @@ import formCreate from '@form-create/vant'
 import installFormComponents from '@form-create/vant/auto-import'
 import GsAttachment from './components/gs/GsAttachment.vue'
 import GsDictation from './components/gs/GsDictation.vue'
+import GsRating from './components/gs/GsRating.vue'
 import 'vant/lib/index.css'
 import './styles/tokens.css'
 import App from './App.vue'
@@ -15,6 +16,7 @@ Locale.use('zh-CN', zhCN)
 installFormComponents(formCreate)
 formCreate.component('gsAttachment', GsAttachment)
 formCreate.component('gsDictation', GsDictation)
+formCreate.component('gsRating', GsRating)
 
 async function bootstrap() {
   const app = createApp(App)

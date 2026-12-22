@@ -2,6 +2,7 @@ import request from '@/utils/request';
 import { RoundForm, RoundQuery, RoundStoreAddForm, RoundStoreVO, RoundVO } from './types';
 import { AxiosPromise } from 'axios';
 import type { OptionPage, OptionQuery, RoundProjectOptionVO } from './types';
+import type { StoreQuery, StoreVO } from '../store/types';
 
 export function listRoundProjectOptions(params: OptionQuery) {
   return request<unknown, OptionPage<RoundProjectOptionVO>>({ url: '/gs/round/project-options', method: 'get', params });
@@ -55,6 +56,14 @@ export function finishRound(roundId: string | number) {
 // 当轮名单
 export function listRoundStores(roundId: string | number): AxiosPromise<RoundStoreVO[]> {
   return request({ url: '/gs/round/' + roundId + '/stores', method: 'get' });
+}
+
+export function listRoundStoreCandidates(roundId: string | number, params: Partial<StoreQuery> & { all?: boolean }) {
+  return request<unknown, OptionPage<StoreVO>>({ url: '/gs/round/' + roundId + '/store-candidates', method: 'get', params });
+}
+
+export function updateRoundStorePrices(roundId: string | number, data: RoundStoreAddForm) {
+  return request({ url: '/gs/round/' + roundId + '/stores/prices', method: 'put', data });
 }
 
 // 手工加入名单（执行中的轮次为增补，直接生成任务）

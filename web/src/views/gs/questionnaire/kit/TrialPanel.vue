@@ -1,5 +1,5 @@
 <template>
-  <el-drawer :model-value="modelValue" title="试填" size="760px" append-to-body destroy-on-close @update:model-value="(v: boolean) => emit('update:modelValue', v)">
+  <el-drawer :model-value="modelValue" title="试填" size="min(760px, 100vw)" append-to-body destroy-on-close @update:model-value="(v: boolean) => emit('update:modelValue', v)">
     <el-alert type="info" show-icon :closable="false" class="mb-2" title="按草稿的结构作答，点“计算”由服务端算出跳过的题和得分。必答题都答完，才会记为试填通过（发布前需要）。" />
     <el-form label-position="top" class="trial-form">
       <el-card v-for="(m, mi) in contract" :key="m.field" class="mb-2" shadow="never">
@@ -29,8 +29,8 @@
             <el-checkbox-group v-else-if="q.gs.kind === 'multi'" v-model="inputs[q.field].value">
               <el-checkbox v-for="o in q.options ?? []" :key="o.value" :value="o.value">{{ o.label }}（{{ o.score }} 分）</el-checkbox>
             </el-checkbox-group>
-            <el-input v-else-if="q.gs.kind === 'text'" v-model="inputs[q.field].value" placeholder="文字作答" />
-            <el-input v-else-if="q.gs.kind === 'textarea'" v-model="inputs[q.field].value" type="textarea" :rows="2" placeholder="文字作答" />
+            <el-input v-else-if="isMultiline(q)" v-model="inputs[q.field].value" type="textarea" :rows="3" :placeholder="q.props?.placeholder || '文字作答'" />
+            <el-input v-else-if="q.gs.kind === 'text'" v-model="inputs[q.field].value" :placeholder="q.props?.placeholder || '文字作答'" />
             <el-input-number
               v-else-if="q.gs.kind === 'number'"
               v-model="inputs[q.field].value"
@@ -40,7 +40,18 @@
               controls-position="right"
             />
             <template v-else-if="q.gs.kind === 'rating'">
-              <el-rate v-if="(q.gs.maxRating ?? 5) <= 10" v-model="inputs[q.field].value" :max="q.gs.maxRating ?? 5" clearable />
+              <div v-if="ratingControl(q) === 'slider'" class="rating-slider">
+                <el-slider
+                  :model-value="inputs[q.field].value ?? 0"
+                  :min="0"
+                  :max="q.gs.maxRating ?? 5"
+                  :aria-label="q.title"
+                  @update:model-value="(value: number | number[]) => (inputs[q.field].value = typeof value === 'number' && value ? value : undefined)"
+                />
+                <span class="rating-range">0–{{ q.gs.maxRating ?? 5 }} · {{ inputs[q.field].value ?? '未作答' }}</span>
+                <el-button link type="primary" :disabled="!inputs[q.field].value" @click="inputs[q.field].value = undefined">清空</el-button>
+              </div>
+              <el-rate v-else-if="ratingControl(q) === 'stars'" v-model="inputs[q.field].value" :max="q.gs.maxRating ?? 5" clearable />
               <el-input-number v-else v-model="inputs[q.field].value" :min="0" :max="q.gs.maxRating ?? 5" controls-position="right" />
             </template>
             <el-date-picker v-else-if="q.gs.kind === 'date'" v-model="inputs[q.field].value" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" />
@@ -60,7 +71,7 @@
         <span>试填结果</span>
         <el-tag :type="result.passed ? 'success' : 'warning'" class="ml-2">{{ result.passed ? '通过，已记录试填' : '必答题未答完，未记录' }}</el-tag>
       </template>
-      <div class="result-line">总分：<b>{{ result.total ?? '无（分母为 0）' }}</b></div>
+      <div class="result-line">本次试填成绩 <b>{{ result.total ?? '无（分母为 0）' }}</b></div>
       <div class="result-line">
         模块分：
         <span v-for="m in contract" :key="m.field" class="ml-2">{{ m.title || m.field }} {{ result.moduleScores?.[m.field] ?? '-' }}</span>
@@ -79,8 +90,8 @@
 <script setup lang="ts">
 import { trialQuestionnaire } from '@/api/gs/questionnaire';
 import { TrialResult } from '@/api/gs/questionnaire/types';
-import { ContractModule, KIND_LABELS, SCORE_SOURCE_LABELS } from '../schema/convert';
-import { TrialInput, buildTrialAnswers, needsJudged } from '../schema/trial';
+import { ContractModule, KIND_LABELS, SCORE_SOURCE_LABELS, isMultiline } from '../schema/convert';
+import { TrialInput, buildTrialAnswers, needsJudged, ratingControl } from '../schema/trial';
 
 const props = defineProps<{ modelValue: boolean; questionnaireId: number | string; contract: ContractModule[] }>();
 const emit = defineEmits<{ (e: 'update:modelValue', v: boolean): void; (e: 'passed'): void }>();
@@ -121,6 +132,9 @@ const submit = async () => {
 </script>
 
 <style scoped>
+.rating-slider { display: flex; align-items: center; gap: 16px; width: 100%; padding: 0 8px; flex-wrap: wrap; }
+.rating-slider :deep(.el-slider) { flex: 1 1 140px; }
+.rating-range { color: var(--el-text-color-secondary); white-space: nowrap; }
 .trial-q { width: 100%; }
 .trial-judged { margin-top: 6px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--el-text-color-secondary); }
 .is-skipped { opacity: 0.5; }

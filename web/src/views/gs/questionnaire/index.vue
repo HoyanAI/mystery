@@ -77,7 +77,6 @@
           <el-table-column label="操作" width="420" align="center" class-name="small-padding fixed-width" fixed="right">
             <template #default="scope">
               <el-button v-hasPermi="['gs:questionnaire:edit']" link type="primary" icon="Edit" @click="handleDesign(scope.row)">设计</el-button>
-              <el-button v-hasPermi="['gs:questionnaire:edit']" link type="primary" @click="handleUpdate(scope.row)">修改</el-button>
               <el-button v-hasPermi="['gs:questionnaire:add']" link type="primary" @click="handleClone(scope.row)">克隆</el-button>
               <el-button v-hasPermi="['gs:questionnaire:edit']" link type="primary" @click="handleImport(scope.row)">导入题目</el-button>
               <el-button v-hasPermi="['gs:questionnaire:query']" link type="primary" @click="handleVersions(scope.row)">版本</el-button>
@@ -101,7 +100,7 @@
       </SurfaceCard>
     </template>
 
-    <!-- 新增修改对话框 -->
+    <!-- 新增问卷 -->
     <el-dialog v-model="dialog.visible" :title="dialog.title" width="560px" append-to-body>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
         <el-form-item label="所属项目" prop="projectId">
@@ -109,7 +108,6 @@
           <el-select
             v-else
             v-model="form.projectId"
-            :disabled="!!form.questionnaireId"
             placeholder="输入项目名称搜索"
             filterable
             remote
@@ -281,9 +279,7 @@ import { getProject, listProject } from '@/api/gs/project';
 import { ProjectVO } from '@/api/gs/project/types';
 import {
   listQuestionnaire,
-  getQuestionnaire,
   addQuestionnaire,
-  updateQuestionnaire,
   delQuestionnaire,
   changeQuestionnaireStatus,
   cloneQuestionnaire,
@@ -312,6 +308,7 @@ import { DESIGNER_PATH } from './designerPath';
 const props = defineProps<{ project?: ProjectVO }>();
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const router = useRouter();
+const route = useRoute();
 
 const defaultTenant = computed(() => isDefaultTenant());
 
@@ -350,7 +347,6 @@ const detailDialog = reactive({
 });
 
 const initFormData: QuestionnaireForm = {
-  questionnaireId: undefined,
   projectId: props.project?.projectId,
   questionnaireName: '',
   scoreMode: 'pass_rate'
@@ -456,46 +452,29 @@ const handleAdd = () => {
   dialog.title = '添加问卷';
 };
 
-const handleUpdate = async (row: QuestionnaireVO) => {
-  reset();
-  const res = await getQuestionnaire(row.questionnaireId);
-  const d = res.data;
-  Object.assign(form.value, {
-    questionnaireId: d.questionnaireId,
-    projectId: d.projectId,
-    questionnaireName: d.questionnaireName,
-    scoreMode: d.scoreMode
-  });
-  if (!props.project) await ensureProjects([d.projectId]);
-  dialog.visible = true;
-  dialog.title = '修改问卷';
+const openDesigner = (id: string | number) => {
+  const query = {
+    id: String(id),
+    ...(props.project ? { projectId: String(props.project.projectId), projectReturn: route.fullPath } : {})
+  };
+  router.push({ path: DESIGNER_PATH, query });
 };
 
 const submitForm = () => {
   formRef.value?.validate(async (valid: boolean) => {
-    if (valid) {
-      if (form.value.questionnaireId) {
-        await updateQuestionnaire(form.value);
-        proxy?.$modal.msgSuccess('操作成功');
-        dialog.visible = false;
-        await getList();
-      } else {
-        const res = await addQuestionnaire(form.value);
-        proxy?.$modal.msgSuccess('操作成功');
-        dialog.visible = false;
-        await getList();
-        // 项目页只有新增权限时留在列表；切走项目后忽略迟到的跳转。
-        if (res.data && (!props.project || (active && checkPermi(['gs:questionnaire:edit'])))) {
-          router.push({ path: DESIGNER_PATH, query: { id: String(res.data) } });
-        }
-      }
+    if (!valid) return;
+    const res = await addQuestionnaire(form.value);
+    proxy?.$modal.msgSuccess('操作成功');
+    dialog.visible = false;
+    await getList();
+    // 项目页只有新增权限时留在列表；切走项目后忽略迟到的跳转。
+    if (res.data && (!props.project || (active && checkPermi(['gs:questionnaire:edit'])))) {
+      openDesigner(res.data);
     }
   });
 };
 
-const handleDesign = (row: QuestionnaireVO) => {
-  router.push({ path: DESIGNER_PATH, query: { id: String(row.questionnaireId) } });
-};
+const handleDesign = (row: QuestionnaireVO) => openDesigner(row.questionnaireId);
 
 const handleClone = (row: QuestionnaireVO) => {
   cloneDialog.sourceId = row.questionnaireId;

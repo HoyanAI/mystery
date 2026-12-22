@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ContractModule, defaultGs } from '../convert';
-import { buildTrialAnswers, needsJudged } from '../trial';
+import { buildTrialAnswers, needsJudged, ratingControl } from '../trial';
 
 const q = (field: string, type: string, patch: Record<string, unknown> = {}) => ({
   type,
@@ -19,6 +19,14 @@ const modules = [
 ] as unknown as ContractModule[];
 
 describe('试填作答', () => {
+  it('滑块不使用星级，大量星级改为受同一上限约束的数值输入', () => {
+    const slider = q('q_slide', 'slider', { maxRating: 25 });
+    const stars = q('q_stars', 'rate');
+    const large = q('q_large', 'rate', { maxRating: 25 });
+    expect([ratingControl(slider), ratingControl(stars), ratingControl(large)]).toEqual(['slider', 'stars', 'number']);
+    const group = [{ ...modules[0], children: [slider, stars, large] }];
+    expect(buildTrialAnswers(group, { q_slide: { value: 25 }, q_stars: { value: 5 }, q_large: { value: 0 } })).toEqual({ q_slide: 25, q_stars: 5 });
+  });
   it('只带有作答的题，按题型整理', () => {
     const a = buildTrialAnswers(modules, {
       q_s: { value: 'o1' },

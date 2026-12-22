@@ -2,6 +2,7 @@ package org.dromara.gs.task.service.impl;
 
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
@@ -79,6 +80,17 @@ public class GsTaskServiceImpl implements IGsTaskService {
     }
 
     @Override
+    public Map<String, Long> selectStatusCounts(Long projectId, Long roundId) {
+        GsTenantGuard.requireBrandTenant();
+        return baseMapper.selectMaps(new QueryWrapper<GsTask>()
+                .select("status", "count(*) as cnt")
+                .eq("project_id", projectId)
+                .eq(roundId != null, "round_id", roundId)
+                .groupBy("status"))
+            .stream().collect(Collectors.toMap(row -> (String) row.get("status"), row -> ((Number) row.get("cnt")).longValue()));
+    }
+
+    @Override
     public TableDataInfo<GsTaskVo> selectDispatchPage(Long roundId, boolean onlyUnassigned, PageQuery pageQuery) {
         GsTenantGuard.requireBrandTenant();
         GsRound round = roundMapper.selectById(roundId);
@@ -95,8 +107,10 @@ public class GsTaskServiceImpl implements IGsTaskService {
 
     private TableDataInfo<GsTaskVo> pageTasks(GsTaskBo bo, PageQuery pageQuery) {
         LambdaQueryWrapper<GsTask> lqw = new LambdaQueryWrapper<GsTask>()
+            .eq(bo.getProjectId() != null, GsTask::getProjectId, bo.getProjectId())
             .eq(bo.getRoundId() != null, GsTask::getRoundId, bo.getRoundId())
             .eq(StrUtil.isNotBlank(bo.getStatus()), GsTask::getStatus, bo.getStatus())
+            .in(bo.getStatuses() != null && !bo.getStatuses().isEmpty(), GsTask::getStatus, bo.getStatuses())
             .eq(StrUtil.isNotBlank(bo.getCity()), GsTask::getCity, bo.getCity())
             .eq(StrUtil.isNotBlank(bo.getRegion()), GsTask::getRegion, bo.getRegion())
             .like(StrUtil.isNotBlank(bo.getStoreCode()), GsTask::getStoreCode, bo.getStoreCode())

@@ -94,46 +94,7 @@
       </SurfaceCard>
     </template>
 
-    <!-- 新增修改对话框 -->
-    <el-dialog v-model="dialog.visible" :title="dialog.title" width="560px" append-to-body>
-      <el-form ref="storeFormRef" :model="form" :rules="rules" label-width="90px">
-        <el-form-item label="门店编码" prop="storeCode">
-          <el-input v-model="form.storeCode" :disabled="!!form.storeId" maxlength="64" placeholder="请输入门店编码" />
-        </el-form-item>
-        <el-form-item label="门店名称" prop="storeName">
-          <el-input v-model="form.storeName" maxlength="100" placeholder="请输入门店名称" />
-        </el-form-item>
-        <el-form-item label="省份" prop="province">
-          <el-input v-model="form.province" maxlength="50" placeholder="请输入省份" />
-        </el-form-item>
-        <el-form-item label="城市" prop="city">
-          <el-input v-model="form.city" maxlength="50" placeholder="请输入城市" />
-        </el-form-item>
-        <el-form-item label="大区" prop="region">
-          <el-input v-model="form.region" maxlength="50" placeholder="请输入大区" />
-        </el-form-item>
-        <el-form-item label="小区" prop="subRegion">
-          <el-input v-model="form.subRegion" maxlength="50" placeholder="请输入小区" />
-        </el-form-item>
-        <el-form-item label="地址" prop="address">
-          <el-input v-model="form.address" maxlength="200" placeholder="请输入地址" />
-        </el-form-item>
-        <el-form-item label="状态" prop="status">
-          <el-radio-group v-model="form.status">
-            <el-radio v-for="opt in statusOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item label="备注" prop="remark">
-          <el-input v-model="form.remark" type="textarea" maxlength="500" placeholder="请输入备注" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <div class="dialog-footer">
-          <el-button type="primary" @click="submitForm">确 定</el-button>
-          <el-button @click="cancel">取 消</el-button>
-        </div>
-      </template>
-    </el-dialog>
+    <StoreEditor v-model="dialog.visible" :title="dialog.title" :initial-store="editingStore" @saved="getList" />
 
     <!-- 导入对话框 -->
     <el-dialog v-model="upload.open" title="门店导入" width="420px" append-to-body>
@@ -177,7 +138,8 @@
 <script setup name="GsStore" lang="ts">
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
-import { listStore, getStore, addStore, updateStore, delStore, changeStoreStatus, STORE_IMPORT_URL, STORE_IMPORT_TEMPLATE, STORE_EXPORT } from '@/api/gs/store';
+import StoreEditor from './StoreEditor.vue';
+import { listStore, getStore, delStore, changeStoreStatus, STORE_IMPORT_URL, STORE_IMPORT_TEMPLATE, STORE_EXPORT } from '@/api/gs/store';
 import { StoreForm, StoreQuery, StoreVO } from '@/api/gs/store/types';
 import { checkPermi } from '@/utils/permission';
 import { globalHeaders } from '@/utils/request';
@@ -195,7 +157,7 @@ const ids = ref<Array<number | string>>([]);
 const multiple = ref(true);
 const total = ref(0);
 const queryFormRef = ref<ElFormInstance>();
-const storeFormRef = ref<ElFormInstance>();
+const editingStore = ref<StoreForm>();
 const uploadRef = ref<ElUploadInstance>();
 
 const dialog = reactive<DialogOption>({
@@ -213,46 +175,23 @@ const upload = reactive<ImportOption>({
   url: import.meta.env.VITE_APP_BASE_API + STORE_IMPORT_URL
 });
 
-const initFormData: StoreForm = {
-  storeId: undefined,
+const queryParams = reactive<StoreQuery>({
+  pageNum: 1,
+  pageSize: 10,
   storeCode: '',
   storeName: '',
-  province: '',
   city: '',
   region: '',
   subRegion: '',
-  address: '',
-  status: '0',
-  remark: ''
-};
-
-const data = reactive<PageData<StoreForm, StoreQuery>>({
-  form: { ...initFormData },
-  queryParams: {
-    pageNum: 1,
-    pageSize: 10,
-    storeCode: '',
-    storeName: '',
-    city: '',
-    region: '',
-    subRegion: '',
-    status: ''
-  },
-  rules: {
-    storeCode: [{ required: true, message: '门店编码不能为空', trigger: 'blur' }],
-    storeName: [{ required: true, message: '门店名称不能为空', trigger: 'blur' }],
-    city: [{ required: true, message: '城市不能为空', trigger: 'blur' }]
-  }
+  status: ''
 });
-
-const { queryParams, form, rules } = toRefs<PageData<StoreForm, StoreQuery>>(data);
 
 /** 查询门店列表；默认租户下不发请求 */
 const getList = async () => {
   if (defaultTenant.value) return;
   loading.value = true;
   try {
-    const res = await listStore(queryParams.value);
+    const res = await listStore(queryParams);
     storeList.value = res.rows;
     total.value = res.total;
   } finally {
@@ -260,18 +199,8 @@ const getList = async () => {
   }
 };
 
-const cancel = () => {
-  reset();
-  dialog.visible = false;
-};
-
-const reset = () => {
-  form.value = { ...initFormData };
-  storeFormRef.value?.resetFields();
-};
-
 const handleQuery = () => {
-  queryParams.value.pageNum = 1;
+  queryParams.pageNum = 1;
   getList();
 };
 
@@ -286,33 +215,17 @@ const handleSelectionChange = (selection: StoreVO[]) => {
 };
 
 const handleAdd = () => {
-  reset();
+  editingStore.value = undefined;
   dialog.visible = true;
   dialog.title = '添加门店';
 };
 
 const handleUpdate = async (row: StoreVO) => {
-  reset();
   // 列表已包含全部表单字段。没有详情查询权时直接回填当前行。
   const store = checkPermi(['gs:store:query']) ? (await getStore(row.storeId)).data : row;
-  Object.assign(form.value, store);
+  editingStore.value = store;
   dialog.visible = true;
   dialog.title = '修改门店';
-};
-
-const submitForm = () => {
-  storeFormRef.value?.validate(async (valid: boolean) => {
-    if (valid) {
-      if (form.value.storeId) {
-        await updateStore(form.value);
-      } else {
-        await addStore(form.value);
-      }
-      proxy?.$modal.msgSuccess('操作成功');
-      dialog.visible = false;
-      await getList();
-    }
-  });
 };
 
 /** 启用或停用 */
@@ -339,7 +252,7 @@ const handleImport = () => {
 };
 
 const handleExport = () => {
-  proxy?.download(STORE_EXPORT, { ...queryParams.value }, `store_${new Date().getTime()}.xlsx`);
+  proxy?.download(STORE_EXPORT, { ...queryParams }, `store_${new Date().getTime()}.xlsx`);
 };
 
 const importTemplate = () => {

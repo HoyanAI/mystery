@@ -399,9 +399,14 @@ export const designerToContract = (rules: unknown): ContractModule[] => {
   return out;
 };
 
+/** Vant 旧版把多行输入序列化为 input + props.type，历史计分题型可以仍是 text。 */
+export const isMultiline = (q: Pick<ContractQuestion, 'type' | 'props' | 'gs'>): boolean =>
+  q.type === 'textarea' || (q.type === 'input' && (q.props?.type === 'textarea' || q.gs?.kind === 'textarea'));
+
 const buildQuestion = (q: AnyRule, w: string, field: string, renames: Map<string, string>, issues: string[]): ContractQuestion | undefined => {
-  const type = q.type as string;
   const src: AnyRule = isObj(q.gs) ? q.gs : {};
+  // 新题使用明确的组件和题型。已保存的旧题保留兼容发布校验所用的题型。
+  const type = isMultiline(q as ContractQuestion) && src.kind !== 'text' ? 'textarea' : (q.type as string);
   const kind = kindOfType(type, src) as Kind;
   const gs: GsBlock = defaultGs(type, kind);
   gs.kind = kind;
@@ -582,8 +587,8 @@ export const contractToDesigner = (contract: unknown): AnyRule[] => {
 };
 
 const questionToDesigner = (q: AnyRule): AnyRule => {
-  const type = q.type as string;
   const gs = isObj(q.gs) ? clone(q.gs) : {};
+  const type = q.type === 'input' && gs.kind === 'textarea' ? 'textarea' : (q.type as string);
   const kind = kindOfType(type, gs) as Kind;
   const merged = { ...defaultGs(type, kind), ...gs, kind } as GsBlock;
   const rule: AnyRule = {
@@ -594,6 +599,7 @@ const questionToDesigner = (q: AnyRule): AnyRule => {
     props: cleanProps(q.props),
     gs: merged
   };
+  if (type === 'input' && isMultiline(q as ContractQuestion)) rule._fc_drag_tag = 'textarea';
   if (hasOptions(type)) {
     rule.optionsTo = 'props.options';
     rule.options = (Array.isArray(q.options) ? q.options : []).map((o: AnyRule) => ({

@@ -19,6 +19,8 @@ import org.dromara.gs.task.service.IGsTaskService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
+
 /**
  * 单店任务（后台）。员工需先切换到品牌租户
  *
@@ -39,6 +41,13 @@ public class GsTaskController extends BaseController {
     @GetMapping("/list")
     public TableDataInfo<GsTaskVo> list(GsTaskBo bo, PageQuery pageQuery) {
         return taskService.selectPage(bo, pageQuery);
+    }
+
+    /** 项目工作台的任务状态统计。 */
+    @SaCheckPermission("gs:task:list")
+    @GetMapping("/status-counts")
+    public R<Map<String, Long>> statusCounts(@RequestParam Long projectId, @RequestParam(required = false) Long roundId) {
+        return R.ok(taskService.selectStatusCounts(projectId, roundId));
     }
 
     /**

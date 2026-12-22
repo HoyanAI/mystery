@@ -7,6 +7,12 @@ export function listTask(query: Partial<TaskQuery>): AxiosPromise<TaskVO[]> {
   return request({ url: '/gs/task/list', method: 'get', params: query });
 }
 
+export function getTaskStatusCounts(projectId: string | number, roundId?: string | number) {
+  return request<unknown, { data: Record<string, number | string> }>({
+    url: '/gs/task/status-counts', method: 'get', params: { projectId, roundId }
+  });
+}
+
 // 任务详情（含调价记录与审计日志）
 export function getTask(taskId: string | number): AxiosPromise<TaskDetail> {
   return request({ url: '/gs/task/' + taskId, method: 'get' });

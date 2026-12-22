@@ -1,94 +1,615 @@
 <template>
-  <PageHeader :title="project?.projectName || '项目详情'" :subtitle="project?.status === '1' ? '已归档' : undefined">
-    <template #actions>
-      <el-button icon="ArrowLeft" @click="$emit('back')">返回项目列表</el-button>
+  <div class="project-workspace">
+    <PageHeader :title="project?.projectName || '项目详情'" :subtitle="project?.status === '1' ? '已归档' : undefined">
+      <template #actions>
+        <el-button icon="ArrowLeft" @click="$emit('back')">返回项目列表</el-button>
+        <el-button v-if="project && canQuestionnaires" icon="Document" @click="setPanel('questionnaires')">管理问卷</el-button>
+        <el-button v-if="project && canCreateRound" type="primary" icon="Plus" @click="roundActions?.openCreate(expandedId || undefined)">创建审查轮次</el-button>
+      </template>
+    </PageHeader>
+    <el-skeleton v-if="loadingProject" animated :rows="4" />
+    <el-empty v-else-if="!project" description="项目不存在或没有查看权限" />
+    <template v-else>
+      <el-alert v-if="overviewError" class="mb-2" type="warning" show-icon :closable="false" title="部分项目数据加载失败">
+        <el-button link type="primary" @click="loadOverview">重新加载</el-button>
+      </el-alert>
+      <div class="project-summary" v-loading="loadingOverview">
+        <StatTile label="项目问卷" :value="canQuestionnaires && questionnairesLoaded ? questionnaires.length + ' 份' : '—'" />
+        <StatTile label="审查轮次" :value="roundsLoaded ? rounds.length + ' 轮' : '—'" />
+        <StatTile label="执行中轮次" :value="roundsLoaded ? runningCount + ' 轮' : '—'" />
+        <SurfaceCard class="project-progress">
+          <div class="progress-title">
+            <strong>项目任务进度</strong>
+            <span v-if="projectTaskTotal">已放行 {{ countStatus(projectCounts, 'released') }} / {{ projectTaskTotal }}</span>
+          </div>
+          <el-progress v-if="projectTaskTotal" :percentage="projectProgress" />
+          <span v-else class="muted">{{ !canTasks ? '无权查看任务' : projectCounts ? '暂无单店任务' : '—' }}</span>
+        </SurfaceCard>
+      </div>
+
+      <div class="project-panels">
+        <SurfaceCard class="panel">
+          <div class="panel-heading">
+            <h2>项目问卷</h2>
+            <el-button v-if="canRounds" link type="primary" @click="setPanel('rounds')">管理轮次</el-button>
+          </div>
+          <div class="panel-scroll" v-loading="loadingOverview">
+            <el-empty
+              v-if="!questionnaireGroups.length"
+              :image-size="68"
+              :description="questionnairesLoaded || roundsLoaded ? '暂无项目问卷' : '暂无可查看的问卷'"
+            />
+            <div v-for="group in questionnaireGroups" :key="group.id" class="questionnaire-item">
+              <button type="button" class="questionnaire-node" :aria-expanded="expandedId === group.id" @click="toggleQuestionnaire(group.id)">
+                <el-icon><Document /></el-icon>
+                <span class="tree-label">{{ group.name }}</span>
+                <span v-if="roundsLoaded" class="muted">{{ group.rounds.length }} 轮</span>
+                <el-icon><ArrowDown v-if="expandedId === group.id" /><ArrowRight v-else /></el-icon>
+              </button>
+              <div v-if="expandedId === group.id" class="round-branch">
+                <div v-if="!group.rounds.length" class="muted round-empty">{{ canRounds ? '暂无审查轮次' : '无权查看审查轮次' }}</div>
+                <button
+                  v-for="round in group.rounds"
+                  :key="round.roundId"
+                  type="button"
+                  class="round-node"
+                  :aria-pressed="selectedRound === round"
+                  @click="chooseRound(round)"
+                >
+                  <span class="tree-label">{{ round.roundName }}</span>
+                  <el-tag size="small" :type="statusMeta(ROUND_STATUS, round.status).type">{{ statusMeta(ROUND_STATUS, round.status).label }}</el-tag>
+                </button>
+              </div>
+            </div>
+          </div>
+        </SurfaceCard>
+
+        <SurfaceCard class="panel">
+          <el-empty v-if="!selectedRound" class="detail-empty" :image-size="90" :description="emptyDetail" />
+          <template v-else>
+            <div class="panel-heading round-header">
+              <div class="round-heading">
+                <h2>{{ selectedRound.roundName }}</h2>
+                <el-tag :type="statusMeta(ROUND_STATUS, selectedRound.status).type">{{ statusMeta(ROUND_STATUS, selectedRound.status).label }}</el-tag>
+              </div>
+              <div class="round-actions">
+                <el-button v-if="canQueryRound" @click="roundActions?.openRoster(selectedRound)">名单</el-button>
+                <el-button v-if="!isDraft && canTasks" @click="openRoundPanel('tasks')">任务管理</el-button>
+                <el-button v-if="isRunning && canDispatch" type="primary" icon="Position" @click="openRoundPanel('dispatch')">派店</el-button>
+              </div>
+            </div>
+            <div class="round-meta muted">
+              <span>{{ selectedRound.questionnaireName || expandedGroup?.name }} · {{ selectedRound.versionNo ? 'v' + selectedRound.versionNo : '版本不可用' }}</span>
+              <span>{{ selectedRound.startDate }} 至 {{ selectedRound.endDate }}</span>
+              <span>{{ selectedRound.storeCount }} 家门店</span>
+            </div>
+            <h3 v-if="isDraft" class="store-heading">待测门店名单</h3>
+            <div v-else-if="canTasks" class="task-filters" aria-label="本轮任务状态">
+              <el-button
+                v-for="group in TASK_GROUPS"
+                :key="group.name"
+                :type="taskFilter === group.name ? 'primary' : 'default'"
+                :aria-pressed="taskFilter === group.name"
+                plain
+                @click="chooseTaskFilter(group.name)"
+              >
+                {{ group.label }} {{ roundCounts ? groupCount(roundCounts, group) : '—' }}
+              </el-button>
+            </div>
+            <el-alert v-if="roundError || taskError" type="warning" show-icon :closable="false" title="轮次明细加载失败">
+              <el-button link type="primary" @click="refreshRound">重新加载</el-button>
+            </el-alert>
+            <div class="panel-scroll detail-scroll">
+              <template v-if="isDraft">
+                <el-table v-if="canQueryRound" v-loading="loadingRound" :data="stores" :empty-text="roundError ? '名单加载失败' : '尚未配置待测门店'" row-key="id">
+                  <el-table-column prop="storeName" label="待测门店" min-width="155" show-overflow-tooltip />
+                  <el-table-column prop="storeCode" label="编码" min-width="100" show-overflow-tooltip />
+                  <el-table-column prop="city" label="城市" min-width="80" show-overflow-tooltip />
+                  <el-table-column prop="region" label="大区" min-width="80" show-overflow-tooltip />
+                  <el-table-column prop="basePrice" label="基准价（元）" min-width="105" align="right" />
+                </el-table>
+                <el-empty v-else description="无权查看本轮名单" :image-size="68" />
+              </template>
+              <el-table v-else-if="canTasks" v-loading="loadingTasks" :data="tasks" :empty-text="taskEmptyText" row-key="taskId">
+                <el-table-column prop="storeName" label="待测门店" min-width="155" show-overflow-tooltip />
+                <el-table-column prop="visitorName" label="承接人" min-width="100" show-overflow-tooltip>
+                  <template #default="{ row }">{{ row.visitorId ? row.visitorName || '—' : '—' }}</template>
+                </el-table-column>
+                <el-table-column label="任务状态" min-width="95">
+                  <template #default="{ row }">
+                    <el-tag size="small" :type="statusMeta(TASK_STATUS, row.status).type">{{ statusMeta(TASK_STATUS, row.status).label }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="canQueryTask || canDispatch" label="操作" width="170">
+                  <template #default="{ row }">
+                    <el-button v-if="canQueryTask" type="primary" link @click="openTaskAction('detail', row)">详情</el-button>
+                    <el-button v-if="canDispatch" type="primary" link @click="openTaskAction('dispatch', row)">
+                      {{ isRunning && row.status === 'unassigned' && canInvite ? '派店 / 邀请记录' : '邀请记录' }}
+                    </el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+              <el-empty v-else description="无权查看本轮任务" :image-size="68" />
+            </div>
+            <div v-if="!isDraft && taskTotal > 0" class="project-pagination">
+              <pagination v-model:page="pageNum" v-model:limit="pageSize" :total="taskTotal" />
+            </div>
+          </template>
+        </SurfaceCard>
+      </div>
+
+      <Rounds
+        v-if="canRounds && (canQueryRound || canCreateRound)"
+        ref="roundActions"
+        :project="project"
+        embedded-actions-only
+        @changed="loadOverview"
+      />
+      <el-drawer v-model="panelVisible" size="94%" append-to-body destroy-on-close :title="panelTitle" @closed="loadOverview">
+        <Questionnaires v-if="panel === 'questionnaires'" :project="project" />
+        <Rounds v-else-if="panel === 'rounds'" :project="project" @changed="loadOverview">
+          <template #actions="{ round }">
+            <el-button v-if="round.status !== 'draft' && canTasks" link type="primary" @click="openRoundPanel('tasks', round)">任务管理</el-button>
+            <el-button v-if="round.status === 'running' && canDispatch" link type="primary" @click="openRoundPanel('dispatch', round)">派店</el-button>
+          </template>
+        </Rounds>
+        <Tasks v-else-if="panel === 'tasks' && selectedRound" :key="selectedRound.roundId" :round="selectedRound" @changed="loadOverview" />
+        <Dispatch v-else-if="panel === 'dispatch' && selectedRound" :key="selectedRound.roundId" :round="selectedRound" @changed="loadOverview" />
+      </el-drawer>
+      <Tasks
+        v-if="taskAction?.kind === 'detail'"
+        :key="actionKey"
+        :round="taskAction.round"
+        :initial-detail="taskAction.task"
+        @changed="loadOverview"
+      />
+      <Dispatch
+        v-if="taskAction?.kind === 'dispatch'"
+        :key="actionKey"
+        :round="taskAction.round"
+        :initial-task="taskAction.task"
+        @changed="loadOverview"
+      />
     </template>
-  </PageHeader>
-  <el-skeleton v-if="loading" animated :rows="4" />
-  <el-empty v-else-if="!project || !tabs.length" description="项目不存在或没有查看权限" />
-  <template v-else>
-    <el-tabs :model-value="tab" @tab-change="switchTab">
-      <el-tab-pane v-for="item in tabs" :key="item.name" :name="item.name" :label="item.label" />
-    </el-tabs>
-    <Questionnaires v-if="tab === 'questionnaires'" :project="project" />
-    <Rounds v-else-if="tab === 'rounds'" :project="project">
-      <template #actions="{ round }">
-        <el-button v-if="round.status !== 'draft'" v-hasPermi="['gs:task:list']" link type="primary" @click="openRound(round, 'tasks')">
-          任务进度
-        </el-button>
-        <el-button v-if="round.status === 'running'" v-hasPermi="['gs:dispatch:list']" link type="primary" @click="openRound(round, 'dispatch')">
-          派店
-        </el-button>
-      </template>
-    </Rounds>
-    <el-drawer v-model="visible" size="94%" append-to-body destroy-on-close :title="drawerTitle">
-      <template v-if="selected">
-        <Tasks v-if="section === 'tasks'" :key="selected.roundId" :round="selected" />
-        <Dispatch v-else :key="selected.roundId" :round="selected" />
-      </template>
-    </el-drawer>
-  </template>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { defineAsyncComponent } from 'vue';
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { ArrowDown, ArrowRight, Document } from '@element-plus/icons-vue';
 import PageHeader from '@/components/common/PageHeader.vue';
+import SurfaceCard from '@/components/common/SurfaceCard.vue';
+import StatTile from '@/components/common/StatTile.vue';
 import { getProject, listProject } from '@/api/gs/project';
-import type { RoundVO } from '@/api/gs/round/types';
+import { listRound, listRoundStores } from '@/api/gs/round';
+import { listQuestionnaire } from '@/api/gs/questionnaire';
+import { getTaskStatusCounts, listTask } from '@/api/gs/task';
+import type { RoundStoreVO, RoundVO } from '@/api/gs/round/types';
 import type { ProjectVO } from '@/api/gs/project/types';
+import type { QuestionnaireVO } from '@/api/gs/questionnaire/types';
+import type { TaskVO } from '@/api/gs/task/types';
 import { checkPermi } from '@/utils/permission';
+import Rounds from '../round/index.vue';
+import { ROUND_STATUS, statusMeta } from '../round/status';
+import { TASK_STATUS } from '../task/status';
+import { allPages, countStatus, groupCount, groupQuestionnaires, TASK_GROUPS, totalTasks } from './workspace';
+import type { TaskCounts } from './workspace';
 
 const Questionnaires = defineAsyncComponent(() => import('../questionnaire/index.vue'));
-const Rounds = defineAsyncComponent(() => import('../round/index.vue'));
 const Tasks = defineAsyncComponent(() => import('../task/index.vue'));
 const Dispatch = defineAsyncComponent(() => import('../dispatch/index.vue'));
-const props = defineProps<{ projectId: string; initialProject?: ProjectVO }>();
+const props = defineProps<{ projectId: string }>();
 defineEmits<{ back: [] }>();
+
 const route = useRoute();
 const router = useRouter();
-const project = ref(props.initialProject);
-const loading = ref(!project.value);
-const tabs = computed(() => [
-  { name: 'questionnaires', label: '问卷管理', permission: 'gs:questionnaire:list' },
-  { name: 'rounds', label: '轮次与任务', permission: 'gs:round:list' }
-].filter((item) => checkPermi([item.permission])));
-const tab = computed(() => tabs.value.find((item) => item.name === route.query.tab)?.name ?? tabs.value[0]?.name);
-
-const visible = ref(false);
-const selected = ref<RoundVO>();
-const section = ref<'tasks' | 'dispatch'>('tasks');
-const drawerTitle = computed(() =>
-  [project.value?.projectName, selected.value?.roundName, section.value === 'tasks' ? '任务进度' : '派店'].join(' / ')
+const workspacePath = route.path;
+const project = ref<ProjectVO>();
+const loadingProject = ref(true);
+const canQuestionnaires = computed(() => checkPermi(['gs:questionnaire:list']));
+const canRounds = computed(() => checkPermi(['gs:round:list']));
+const canQueryRound = computed(() => checkPermi(['gs:round:query']));
+const canCreateRound = computed(() =>
+  project.value?.status === '0' && canRounds.value && canQuestionnaires.value &&
+  checkPermi(['gs:round:add']) && checkPermi(['gs:questionnaire:query'])
 );
+const canTasks = computed(() => checkPermi(['gs:task:list']));
+const canQueryTask = computed(() => checkPermi(['gs:task:query']));
+const canDispatch = computed(() => checkPermi(['gs:dispatch:list']));
+const canInvite = computed(() => checkPermi(['gs:dispatch:invite']));
+const roundActions = ref<{
+  openCreate: (questionnaireId?: string) => void;
+  openRoster: (round: RoundVO) => void;
+}>();
 
-function openRound(round: RoundVO, target: 'tasks' | 'dispatch') {
-  selected.value = round;
-  section.value = target;
-  visible.value = true;
+const loadingOverview = ref(false);
+const overviewError = ref(false);
+const questionnaires = ref<QuestionnaireVO[]>([]);
+const rounds = ref<RoundVO[]>([]);
+const questionnairesLoaded = ref(false);
+const roundsLoaded = ref(false);
+const projectCounts = ref<TaskCounts>();
+const runningCount = computed(() => rounds.value.filter((round) => round.status === 'running').length);
+const projectTaskTotal = computed(() => totalTasks(projectCounts.value));
+const projectProgress = computed(() => projectTaskTotal.value
+  ? Math.round(100 * countStatus(projectCounts.value, 'released') / projectTaskTotal.value)
+  : 0);
+const questionnaireGroups = computed(() => groupQuestionnaires(questionnaires.value, rounds.value));
+const defaultGroup = computed(() => questionnaireGroups.value.find((group) => group.rounds.length) ?? questionnaireGroups.value[0]);
+const requestedRoundId = computed(() => typeof route.query.roundId === 'string' ? route.query.roundId : undefined);
+const requestedQuestionnaireId = computed(() => typeof route.query.questionnaireId === 'string' ? route.query.questionnaireId : undefined);
+const selectedRound = computed(() => {
+  if (requestedRoundId.value) {
+    return rounds.value.find((round) =>
+      String(round.roundId) === requestedRoundId.value &&
+      (requestedQuestionnaireId.value === undefined || String(round.questionnaireId) === requestedQuestionnaireId.value)
+    );
+  }
+  if (requestedQuestionnaireId.value === undefined) return defaultGroup.value?.rounds[0];
+});
+const expandedId = computed(() => selectedRound.value ? String(selectedRound.value.questionnaireId) : (requestedQuestionnaireId.value ?? defaultGroup.value?.id));
+const expandedGroup = computed(() => questionnaireGroups.value.find((group) => group.id === expandedId.value));
+const emptyDetail = computed(() => {
+  if (loadingOverview.value) return '正在加载审查轮次';
+  if (!canRounds.value) return '无权查看审查轮次';
+  if (requestedRoundId.value) return '该轮次不属于当前项目或不可查看';
+  if (expandedGroup.value && !expandedGroup.value.rounds.length) return '此问卷暂无审查轮次';
+  if (!questionnaireGroups.value.length) return '暂无项目问卷和审查轮次';
+  return '选择一个轮次，查看门店与任务进度';
+});
+const isDraft = computed(() => selectedRound.value?.status === 'draft');
+const isRunning = computed(() => selectedRound.value?.status === 'running');
+
+type Panel = 'questionnaires' | 'rounds' | 'tasks' | 'dispatch';
+const panelTitles: Record<Panel, string> = {
+  questionnaires: '管理问卷',
+  rounds: '管理轮次',
+  tasks: '任务管理',
+  dispatch: '派店'
+};
+const panel = computed<Panel | undefined>(() => {
+  if (route.path !== workspacePath || String(route.query.projectId) !== props.projectId) return;
+  const name = route.query.tab;
+  if (name === 'questionnaires' && canQuestionnaires.value) return name;
+  if (name === 'rounds' && canRounds.value) return name;
+  if (name === 'tasks' && selectedRound.value && !isDraft.value && canTasks.value) return name;
+  if (name === 'dispatch' && isRunning.value && canDispatch.value) return name;
+});
+const panelTitle = computed(() => panel.value ? panelTitles[panel.value] : '');
+const panelVisible = computed({
+  get: () => !!panel.value,
+  set: (visible) => { if (!visible) setPanel(undefined, true); }
+});
+
+function setPanel(name?: Panel, replace = false) {
+  const location = { path: workspacePath, query: { ...route.query, projectId: props.projectId, tab: name } };
+  void (replace ? router.replace(location) : router.push(location));
 }
 
-function switchTab(name: string | number) {
-  router.replace({ query: { projectId: props.projectId, tab: String(name) } });
+function chooseRound(round: RoundVO, tab?: Panel) {
+  void router.push({
+    path: workspacePath,
+    query: { projectId: props.projectId, questionnaireId: String(round.questionnaireId), roundId: String(round.roundId), tab }
+  });
 }
 
-// 从设计器返回或刷新时重新核对项目。只有列表权限时，仍可从原列表恢复。
+function toggleQuestionnaire(id: string) {
+  void router.push({
+    path: workspacePath,
+    query: { projectId: props.projectId, questionnaireId: expandedId.value === id ? '' : id }
+  });
+}
+
+function openRoundPanel(name: 'tasks' | 'dispatch', round = selectedRound.value) {
+  if (round && String(round.projectId) === props.projectId) chooseRound(round, name);
+}
+
+const taskAction = ref<{ kind: 'detail' | 'dispatch'; task: TaskVO; round: RoundVO }>();
+const actionKey = ref(0);
+
+function openTaskAction(kind: 'detail' | 'dispatch', task: TaskVO) {
+  const round = selectedRound.value;
+  if (!round || String(task.roundId) !== String(round.roundId)) return;
+  actionKey.value++;
+  taskAction.value = { kind, task, round };
+}
+
+const stores = ref<RoundStoreVO[]>([]);
+const tasks = ref<TaskVO[]>([]);
+const roundCounts = ref<TaskCounts>();
+const taskFilter = ref('all');
+const pageNum = ref(1);
+const pageSize = ref(10);
+const taskTotal = ref(0);
+const loadingRound = ref(false);
+const loadingTasks = ref(false);
+const roundError = ref(false);
+const taskError = ref(false);
+const taskEmptyText = computed(() => taskError.value ? '任务加载失败' : taskFilter.value === 'all' ? '本轮尚未生成任务' : '本轮暂无该状态的任务');
+
+function chooseTaskFilter(filter: string) {
+  pageNum.value = 1;
+  taskFilter.value = filter;
+}
+
 let disposed = false;
+let overviewRequest = 0;
+let roundRequest = 0;
+let tasksRequest = 0;
 onBeforeUnmount(() => { disposed = true; });
-onMounted(async () => {
-  if (project.value) return;
+
+async function loadOverview() {
+  if (!project.value || disposed) return;
+  const requestId = ++overviewRequest;
+  loadingOverview.value = true;
+  overviewError.value = false;
+  const requestedProjectId = props.projectId;
+  const [papersResult, roundsResult, countsResult] = await Promise.allSettled([
+    canQuestionnaires.value && allPages(
+      (pageNum, pageSize) => listQuestionnaire({ pageNum, pageSize, projectId: requestedProjectId }),
+      () => requestId === overviewRequest && !disposed
+    ),
+    canRounds.value && allPages(
+      (pageNum, pageSize) => listRound({ pageNum, pageSize, projectId: requestedProjectId }),
+      () => requestId === overviewRequest && !disposed
+    ),
+    canTasks.value && getTaskStatusCounts(requestedProjectId)
+  ]);
+  if (disposed || requestId !== overviewRequest) return;
+  questionnairesLoaded.value = papersResult.status === 'fulfilled' && !!papersResult.value;
+  questionnaires.value = papersResult.status === 'fulfilled' && papersResult.value
+    ? papersResult.value.filter((row) => String(row.projectId) === requestedProjectId)
+    : [];
+  roundsLoaded.value = roundsResult.status === 'fulfilled' && !!roundsResult.value;
+  rounds.value = roundsResult.status === 'fulfilled' && roundsResult.value
+    ? roundsResult.value.filter((row) => String(row.projectId) === requestedProjectId)
+    : [];
+  projectCounts.value = countsResult.status === 'fulfilled' && countsResult.value ? countsResult.value.data : undefined;
+  overviewError.value = [papersResult, roundsResult, countsResult].some((result) => result.status === 'rejected');
+  loadingOverview.value = false;
+}
+
+async function loadRoundMetadata() {
+  const requestId = ++roundRequest;
+  roundError.value = false;
+  loadingRound.value = false;
+  stores.value = [];
+  roundCounts.value = undefined;
+  const round = selectedRound.value;
+  if (!round) return;
+  loadingRound.value = true;
+  const roundId = round.roundId;
   try {
-    if (!tabs.value.length || !/^[0-9]{1,19}$/.test(props.projectId)) return;
-    if (checkPermi(['gs:project:query'])) {
-      project.value = (await getProject(props.projectId)).data;
-      return;
+    if (round.status === 'draft' && canQueryRound.value) {
+      const res = await listRoundStores(roundId);
+      if (!disposed && requestId === roundRequest) stores.value = res.data ?? [];
+    } else if (round.status !== 'draft' && canTasks.value) {
+      const res = await getTaskStatusCounts(props.projectId, roundId);
+      if (!disposed && requestId === roundRequest) roundCounts.value = res.data;
     }
-    for (let pageNum = 1; !disposed; pageNum++) {
-      const { rows, total } = await listProject({ pageNum, pageSize: 100 });
-      project.value = rows.find((row) => String(row.projectId) === props.projectId);
-      if (project.value || !rows.length || pageNum * 100 >= total) break;
+  } catch {
+    if (requestId === roundRequest && !disposed) roundError.value = true;
+  } finally {
+    if (requestId === roundRequest && !disposed) loadingRound.value = false;
+  }
+}
+
+async function loadTasks() {
+  const requestId = ++tasksRequest;
+  tasks.value = [];
+  taskError.value = false;
+  loadingTasks.value = false;
+  const round = selectedRound.value;
+  if (!round || round.status === 'draft' || !canTasks.value) return;
+  loadingTasks.value = true;
+  const statuses = TASK_GROUPS.find((group) => group.name === taskFilter.value)?.statuses?.join(',');
+  try {
+    const res = await listTask({ projectId: props.projectId, roundId: round.roundId, pageNum: pageNum.value, pageSize: pageSize.value, statuses });
+    if (disposed || requestId !== tasksRequest) return;
+    tasks.value = res.rows.filter((row) => String(row.roundId) === String(round.roundId));
+    taskTotal.value = Number(res.total);
+  } catch {
+    if (!disposed && requestId === tasksRequest) {
+      taskTotal.value = 0;
+      taskError.value = true;
     }
   } finally {
-    loading.value = false;
+    if (!disposed && requestId === tasksRequest) loadingTasks.value = false;
+  }
+}
+
+function refreshRound() {
+  void loadRoundMetadata();
+  void loadTasks();
+}
+
+watch(() => selectedRound.value?.roundId, () => {
+  taskFilter.value = 'all';
+  pageNum.value = 1;
+  taskTotal.value = 0;
+  taskAction.value = undefined;
+});
+watch(selectedRound, loadRoundMetadata);
+watch([selectedRound, taskFilter, pageNum, pageSize], loadTasks);
+
+onMounted(async () => {
+  try {
+    if (!/^\d{1,19}$/.test(props.projectId)) return;
+    if (checkPermi(['gs:project:query'])) {
+      const result = await getProject(props.projectId);
+      if (!disposed && String(result.data?.projectId) === props.projectId) project.value = result.data;
+    } else {
+      for (let pageNum = 1; !disposed; pageNum++) {
+        const { rows, total } = await listProject({ pageNum, pageSize: 100 });
+        if (disposed) return;
+        project.value = rows.find((row) => String(row.projectId) === props.projectId);
+        if (project.value || !rows.length || pageNum * 100 >= total) break;
+      }
+    }
+    if (project.value && !disposed) void loadOverview();
+  } catch {
+    // 请求层显示失败原因。此处保留返回项目列表入口。
+  } finally {
+    if (!disposed) loadingProject.value = false;
   }
 });
 </script>
+
+<style scoped>
+.project-workspace {
+  min-width: 0;
+}
+.project-workspace :deep(.page-header .actions) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.project-workspace :deep(.page-header .actions .el-button + .el-button),
+.round-actions .el-button + .el-button,
+.task-filters .el-button + .el-button {
+  margin-left: 0;
+}
+.project-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(110px, 1fr)) minmax(225px, 2fr);
+  gap: var(--space-3, 12px);
+  margin-bottom: var(--space-4, 16px);
+}
+.project-progress {
+  min-width: 0;
+}
+.progress-title,
+.panel-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+  margin-bottom: var(--space-2, 8px);
+}
+.progress-title span,
+.muted {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.project-panels {
+  display: grid;
+  grid-template-columns: minmax(240px, 29%) minmax(0, 1fr);
+  gap: var(--space-4, 16px);
+  height: max(380px, calc(100dvh - 320px));
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.panel h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.panel-scroll {
+  min-height: 0;
+  overflow: auto;
+  flex: 1;
+}
+.questionnaire-item {
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+.questionnaire-node,
+.round-node {
+  display: flex;
+  width: 100%;
+  gap: var(--space-2, 8px);
+  align-items: center;
+  padding: var(--space-3, 12px) var(--space-2, 8px);
+  border: 0;
+  border-radius: var(--el-border-radius-base);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+.questionnaire-node .muted,
+.questionnaire-node .el-icon {
+  flex-shrink: 0;
+}
+.tree-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.questionnaire-node:hover,
+.round-node:hover {
+  background: var(--el-fill-color-light);
+}
+.round-node[aria-pressed="true"] {
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+}
+.round-branch {
+  padding-left: var(--space-3, 12px);
+  margin-bottom: var(--space-2, 8px);
+}
+.round-empty {
+  padding: var(--space-2, 8px);
+}
+.round-heading,
+.round-actions,
+.round-meta,
+.task-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+}
+.round-meta {
+  column-gap: var(--space-4, 16px);
+}
+.task-filters,
+.store-heading {
+  margin: var(--space-4, 16px) 0 var(--space-2, 8px);
+}
+.store-heading {
+  font-size: 14px;
+}
+.detail-empty {
+  flex: 1;
+}
+.project-pagination {
+  display: flex;
+  justify-content: flex-end;
+  overflow: auto;
+}
+@media (max-width: 920px) {
+  .project-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .project-progress {
+    grid-column: 1 / -1;
+  }
+  .project-panels {
+    height: auto;
+  }
+  .panel-scroll {
+    max-height: 50vh;
+  }
+}
+@media (max-width: 650px) {
+  .project-workspace :deep(.page-header) {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .project-workspace :deep(.page-header .actions) {
+    justify-content: flex-start;
+  }
+  .project-panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .panel:not(:last-child) .panel-scroll {
+    max-height: 35vh;
+  }
+}
+</style>

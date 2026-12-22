@@ -47,6 +47,9 @@ import org.dromara.gs.round.mapper.GsRoundStoreMapper;
 import org.dromara.gs.round.service.IGsRoundService;
 import org.dromara.gs.round.service.GsRoundStateMachine;
 import org.dromara.gs.store.domain.GsStore;
+import org.dromara.gs.store.domain.GsStoreFilters;
+import org.dromara.gs.store.domain.bo.GsStoreBo;
+import org.dromara.gs.store.domain.vo.GsStoreVo;
 import org.dromara.gs.store.mapper.GsStoreMapper;
 import org.dromara.gs.task.GsTaskStatus;
 import org.dromara.gs.task.domain.GsTask;
@@ -195,21 +198,37 @@ public class GsRoundServiceImpl implements IGsRoundService {
     }
 
     @Override
+    public TableDataInfo<GsStoreVo> listStoreCandidates(Long roundId, GsStoreBo filters, PageQuery pageQuery, boolean all) {
+        GsTenantGuard.requireBrandTenant();
+        requireStoreAddable(requireRound(roundId));
+        LambdaQueryWrapper<GsStore> query = GsStoreFilters.matching(filters)
+            .select(GsStore::getStoreId, GsStore::getStoreCode, GsStore::getStoreName, GsStore::getCity,
+                GsStore::getRegion, GsStore::getSubRegion)
+            .eq(GsStore::getStatus, "0")
+            .apply("store_id NOT IN (SELECT store_id FROM gs_round_store WHERE round_id = {0})", roundId);
+        Page<GsStore> page = all
+            ? new Page<>(1, GsRoundStoresBo.MAX_ITEMS + 1L, false)
+            : new Page<>(pageQuery.getPageNum() == null ? 1 : Math.max(1, pageQuery.getPageNum()),
+                pageQuery.getPageSize() == null ? 10 : Math.clamp(pageQuery.getPageSize(), 1, 100));
+        Page<GsStoreVo> result = storeMapper.selectVoPage(page, query);
+        if (all && result.getRecords().size() > GsRoundStoresBo.MAX_ITEMS) {
+            throw new ServiceException("筛选结果超过 5000 家，请缩小筛选范围后再全选");
+        }
+        return all ? TableDataInfo.build(result.getRecords()) : TableDataInfo.build(result);
+    }
+
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public void addStores(Long roundId, GsRoundStoresBo bo) {
         GsTenantGuard.requireBrandTenant();
         GsRound round = requireRound(roundId);
-        if (!GsRoundStatus.DRAFT.equals(round.getStatus()) && !GsRoundStatus.RUNNING.equals(round.getStatus())) {
-            throw new ServiceException("只有草稿或执行中的轮次可以加入门店");
+        requireStoreAddable(round);
+        if (bo.getExpectedRoundStatus() != null && !bo.getExpectedRoundStatus().equals(round.getStatus())) {
+            throw new ServiceException(STALE);
         }
         // 先锁轮次行：与发布、完结、收尾、导入、删名单互斥，之后轮次状态不会再变
         lockRound(round);
-        Map<Long, BigDecimal> items = new LinkedHashMap<>();
-        for (GsRoundStoreItemBo item : bo.getItems()) {
-            if (items.put(item.getStoreId(), item.getBasePrice()) != null) {
-                throw new ServiceException("所选门店有重复");
-            }
-        }
+        Map<Long, BigDecimal> items = storePricesById(bo);
         Map<Long, GsStore> stores = loadStores(items.keySet());
         for (Long storeId : items.keySet()) {
             GsStore s = stores.get(storeId);
@@ -232,7 +251,7 @@ public class GsRoundServiceImpl implements IGsRoundService {
             GsRoundStore rs = new GsRoundStore();
             rs.setRoundId(roundId);
             rs.setStoreId(e.getKey());
-            rs.setBasePrice(e.getValue().setScale(2));
+            rs.setBasePrice(e.getValue());
             rows.add(rs);
         }
         try {
@@ -250,6 +269,45 @@ public class GsRoundServiceImpl implements IGsRoundService {
         }
         auditLogService.record(GsAuditLogService.BIZ_ROUND, roundId, "add_stores", null,
             Map.of("count", rows.size(), "roundStatus", round.getStatus()), null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void updateStorePrices(Long roundId, GsRoundStoresBo bo) {
+        GsTenantGuard.requireBrandTenant();
+        GsRound round = requireRound(roundId);
+        requireStatus(round, GsRoundStatus.DRAFT, "只有草稿轮次可以修改基准价");
+        lockRound(round);
+        Map<Long, BigDecimal> prices = storePricesById(bo);
+        List<GsRoundStore> stores = roundStoreMapper.selectList(new LambdaQueryWrapper<GsRoundStore>()
+            .eq(GsRoundStore::getRoundId, roundId).in(GsRoundStore::getStoreId, prices.keySet()));
+        if (stores.size() != prices.size()) {
+            throw new ServiceException("所选门店不都在本轮名单中，请刷新后重试");
+        }
+        Map<Long, BigDecimal> before = new LinkedHashMap<>();
+        for (GsRoundStore row : stores) {
+            before.put(row.getStoreId(), row.getBasePrice());
+            row.setBasePrice(prices.get(row.getStoreId()));
+        }
+        roundStoreMapper.updateBatchById(stores, 500);
+        auditLogService.record(GsAuditLogService.BIZ_ROUND, roundId, "update_store_prices",
+            Map.of("prices", before), Map.of("prices", prices), null);
+    }
+
+    private static Map<Long, BigDecimal> storePricesById(GsRoundStoresBo bo) {
+        Map<Long, BigDecimal> prices = new LinkedHashMap<>();
+        for (GsRoundStoreItemBo item : bo.getItems()) {
+            if (prices.put(item.getStoreId(), item.getBasePrice().setScale(2)) != null) {
+                throw new ServiceException("所选门店有重复");
+            }
+        }
+        return prices;
+    }
+
+    private static void requireStoreAddable(GsRound round) {
+        if (!GsRoundStatus.DRAFT.equals(round.getStatus()) && !GsRoundStatus.RUNNING.equals(round.getStatus())) {
+            throw new ServiceException("只有草稿或执行中的轮次可以加入门店");
+        }
     }
 
     @Override

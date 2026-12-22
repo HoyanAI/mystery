@@ -2,7 +2,7 @@
   <div :class="{ 'app-container p-2': !round }">
     <PageHeader v-if="!round" title="单店任务" subtitle="查看各轮次生成的单店任务，调价、审批价格、取消与撤回" />
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_ROUND" type="warning" show-icon :closable="false" class="mb-2" />
-    <template v-else>
+    <template v-else-if="!initialDetail">
       <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
         <SurfaceCard v-show="showSearch" tier="lowest" class="filter-card">
           <el-form ref="queryFormRef" :model="queryParams" :inline="true">
@@ -232,7 +232,8 @@ import { PRICE_ADJUST_STATUS, TASK_STATUS, canCancel, canWithdraw, priceRatio, s
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 
-const props = defineProps<{ round?: RoundVO }>();
+const props = defineProps<{ round?: RoundVO; initialDetail?: TaskVO }>();
+const emit = defineEmits<{ changed: [] }>();
 const defaultTenant = computed(() => isDefaultTenant());
 
 const taskList = ref<TaskVO[]>([]);
@@ -261,7 +262,7 @@ const searchRounds = async (keyword = '') => {
 };
 
 const getList = async () => {
-  if (defaultTenant.value) return;
+  if (defaultTenant.value || props.initialDetail) return;
   loading.value = true;
   try {
     const res = await listTask(props.round ? { ...queryParams.value, roundId: props.round.roundId } : queryParams.value);
@@ -394,6 +395,7 @@ const submitReason = () => {
       await fn(reasonDialog.row.taskId, reasonDialog.reason.trim());
       proxy?.$modal.msgSuccess('操作成功');
       reasonDialog.visible = false;
+      emit('changed');
       await getList();
       if (detail.visible && detail.data) await loadDetail(detail.data.taskId);
     } finally {
@@ -403,6 +405,12 @@ const submitReason = () => {
 };
 
 onMounted(() => {
+  if (props.initialDetail) {
+    if (!defaultTenant.value && String(props.initialDetail.roundId) === String(props.round?.roundId)) {
+      handleDetail(props.initialDetail);
+    }
+    return;
+  }
   getList();
   if (!props.round) searchRounds('');
 });

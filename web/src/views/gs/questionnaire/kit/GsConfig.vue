@@ -5,7 +5,7 @@
       <el-select v-if="isAttachment" size="small" :model-value="gs.kind" @update:model-value="setKind">
         <el-option v-for="k in ATTACHMENT_KINDS" :key="k" :label="KIND_LABELS[k]" :value="k" />
       </el-select>
-      <el-tag v-else size="small" type="info">{{ KIND_LABELS[gs.kind] }}</el-tag>
+      <el-tag v-else size="small" type="info">{{ kindLabel }}</el-tag>
     </div>
 
     <div class="gs-cfg__grid">
@@ -129,6 +129,11 @@ const ruleType = computed(() => props.ruleType ?? activeRule()?.type ?? 'input')
 const isAttachment = computed(() => ruleType.value === ATTACHMENT_TYPE);
 
 const gs = computed<GsBlock>(() => ({ ...defaultGs(ruleType.value), ...(props.modelValue ?? {}) }) as GsBlock);
+const kindLabel = computed(() => {
+  if (ruleType.value === 'slider') return '滑块';
+  if (ruleType.value === 'textarea') return KIND_LABELS.textarea;
+  return KIND_LABELS[gs.value.kind];
+});
 
 const optionRows = computed(() =>
   ((activeRule()?.options ?? []) as any[]).map((o) => ({ label: String(o?.label ?? o?.text ?? ''), value: String(o?.value ?? '') })).filter((o) => o.value)
@@ -154,18 +159,20 @@ const FORMAT_SUGGESTIONS: Record<string, string[]> = {
 };
 const formatSuggestions = computed(() => FORMAT_SUGGESTIONS[gs.value.kind] ?? []);
 
-/** 附件题在画布上显示的题型和格式，写在组件属性里 */
-const syncAttachmentProps = (next: GsBlock) => {
+/** 画布控件与右栏属性即时同步。 */
+const syncCanvasProps = (next: GsBlock) => {
   const r = activeRule();
   if (r && r.type === ATTACHMENT_TYPE) {
     r.props = { ...(r.props ?? {}), kind: next.kind, formats: (next.attachmentFormats ?? []).join(',') };
   }
+  if (r?.type === 'slider') r.props = { ...r.props, min: 0, max: next.maxRating, step: 1 };
+  if (r?.type === 'rate') r.props = { ...r.props, count: next.maxRating ?? 5 };
 };
 
 const patch = (p: Partial<GsBlock>) => {
   // 用 JSON 往返去掉值为 undefined 的键
   const next = JSON.parse(JSON.stringify({ ...gs.value, ...p })) as GsBlock;
-  if (isAttachment.value) syncAttachmentProps(next);
+  syncCanvasProps(next);
   emit('update:modelValue', next);
 };
 

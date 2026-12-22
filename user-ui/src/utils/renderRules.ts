@@ -38,5 +38,25 @@ export interface PageRule {
 export function moduleRules(renderSchema: any[], moduleKey: string): PageRule[] {
   const m = (renderSchema || []).find(r => r && r.field === moduleKey)
   const children = Array.isArray(m?.children) ? m.children : []
-  return children.filter((c: any) => c && typeof c === 'object').map((c: any) => sanitize(c))
+  return children.filter((c: any) => c && typeof c === 'object').map((c: PageRule) => {
+    const rule: PageRule = sanitize(c)
+    const kind = c.gs?.kind
+    if (rule.type === 'textarea' || (rule.type === 'input' && (rule.props?.type === 'textarea' || kind === 'textarea'))) {
+      rule.type = 'textarea'
+      rule.props = { ...rule.props, type: 'textarea', rows: rule.props?.rows || 3 }
+    }
+    if (rule.type === 'slider' || rule.type === 'rate') {
+      const isSlider = rule.type === 'slider'
+      const maxRating = Number(c.gs?.maxRating ?? (isSlider ? rule.props?.max : rule.props?.count) ?? 5)
+      rule.type = 'gsRating'
+      rule.props = {
+        disabled: rule.props?.disabled || rule.props?.readonly,
+        slider: isSlider,
+        allowHalf: !isSlider && rule.props?.allowHalf === true,
+        maxRating: Number.isInteger(maxRating) && maxRating > 0 && maxRating <= 1000 ? maxRating : 5,
+        label: typeof rule.title === 'string' ? rule.title : '评分'
+      }
+    }
+    return rule
+  })
 }

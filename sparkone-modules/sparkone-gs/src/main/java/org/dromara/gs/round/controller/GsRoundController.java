@@ -22,6 +22,8 @@ import org.dromara.gs.round.domain.vo.GsRoundVo;
 import org.dromara.gs.round.importer.GsRoundStoreImportVo;
 import org.dromara.gs.round.service.IGsRoundService;
 import org.dromara.gs.round.service.GsRoundOptionsService;
+import org.dromara.gs.store.domain.bo.GsStoreBo;
+import org.dromara.gs.store.domain.vo.GsStoreVo;
 import org.springframework.http.MediaType;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -127,6 +129,14 @@ public class GsRoundController extends BaseController {
         return R.ok(roundService.listStores(roundId));
     }
 
+    /** 查询可加入本轮的启用门店。 */
+    @SaCheckPermission("gs:round:edit")
+    @GetMapping("/{roundId}/store-candidates")
+    public TableDataInfo<GsStoreVo> storeCandidates(@PathVariable Long roundId, GsStoreBo filters,
+                                                  PageQuery pageQuery, @RequestParam(defaultValue = "false") boolean all) {
+        return roundService.listStoreCandidates(roundId, filters, pageQuery, all);
+    }
+
     /**
      * 手工加入名单；执行中的轮次为增补，直接生成任务
      *
@@ -137,6 +147,15 @@ public class GsRoundController extends BaseController {
     @PostMapping("/{roundId}/stores")
     public R<Void> addStores(@PathVariable Long roundId, @Validated @RequestBody GsRoundStoresBo bo) {
         roundService.addStores(roundId, bo);
+        return R.ok();
+    }
+
+    /** 修改当前草稿轮次内指定门店的基准价。 */
+    @SaCheckPermission("gs:round:edit")
+    @Log(title = "轮次名单基准价", businessType = BusinessType.UPDATE)
+    @PutMapping("/{roundId}/stores/prices")
+    public R<Void> updateStorePrices(@PathVariable Long roundId, @Validated @RequestBody GsRoundStoresBo bo) {
+        roundService.updateStorePrices(roundId, bo);
         return R.ok();
     }
 

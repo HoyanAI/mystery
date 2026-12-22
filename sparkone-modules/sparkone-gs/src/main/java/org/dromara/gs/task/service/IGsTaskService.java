@@ -8,6 +8,8 @@ import org.dromara.gs.task.domain.vo.GsPriceResultVo;
 import org.dromara.gs.task.domain.vo.GsTaskDetailVo;
 import org.dromara.gs.task.domain.vo.GsTaskVo;
 
+import java.util.Map;
+
 /**
  * 单店任务服务
  *
@@ -17,6 +19,9 @@ public interface IGsTaskService {
 
     /** 任务分页列表 */
     TableDataInfo<GsTaskVo> selectPage(GsTaskBo bo, PageQuery pageQuery);
+
+    /** 按项目或项目下指定轮次统计真实任务状态。 */
+    Map<String, Long> selectStatusCounts(Long projectId, Long roundId);
 
     /** 派店工作台的执行中轮次任务。 */
     TableDataInfo<GsTaskVo> selectDispatchPage(Long roundId, boolean onlyUnassigned, PageQuery pageQuery);

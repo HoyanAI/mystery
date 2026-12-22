@@ -2,7 +2,7 @@
   <div :class="{ 'app-container p-2': !round }">
     <PageHeader v-if="!round" title="派店" subtitle="给待分配的单店任务邀请访问员、确认承接人，并维护本轮准入记录" />
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_ROUND" type="warning" show-icon :closable="false" class="mb-2" />
-    <template v-else>
+    <template v-else-if="!initialTask">
       <SurfaceCard v-if="!round" tier="lowest" class="filter-card">
         <el-form :inline="true" @submit.prevent>
           <el-form-item label="轮次">
@@ -97,7 +97,8 @@
       </SurfaceCard>
     </template>
 
-    <el-drawer v-model="drawer.visible" :title="'派店：' + (drawer.task?.storeName ?? '')" size="75%" append-to-body>
+    <el-drawer v-model="drawer.visible" :title="(showCandidates ? '派店：' : '邀请记录：') + (drawer.task?.storeName ?? '')" size="75%" append-to-body>
+      <template v-if="showCandidates">
       <div class="drawer-section">候选访问员</div>
       <el-form :inline="true" :model="candQuery" @submit.prevent>
         <el-form-item label="城市">
@@ -158,6 +159,7 @@
       <div class="table-pagination">
         <pagination v-show="candTotal > 0" v-model:page="candQuery.pageNum" v-model:limit="candQuery.pageSize" :total="candTotal" @pagination="getCandidates" />
       </div>
+      </template>
 
       <div class="drawer-section mt-4">邀请记录</div>
       <el-table v-loading="invLoading" border :data="invList">
@@ -176,7 +178,7 @@
         <el-table-column label="响应时间" align="center" width="160">
           <template #default="scope">{{ scope.row.respondTime ? proxy?.parseTime(scope.row.respondTime) : '-' }}</template>
         </el-table-column>
-        <el-table-column label="操作" align="center" width="200">
+        <el-table-column v-if="!initialTask || round?.status === 'running'" label="操作" align="center" width="200">
           <template #default="scope">
             <el-button v-if="canSelectInvitation(scope.row.status)" v-hasPermi="['gs:dispatch:select']" link type="success" @click="handleSelect(scope.row)">确认承接人</el-button>
             <el-button v-if="canRevokeInvitation(scope.row.status)" v-hasPermi="['gs:dispatch:revoke']" link type="danger" @click="handleRevoke(scope.row)">撤销</el-button>
@@ -204,7 +206,8 @@ import { AUTH_STATUS, INVITATION_STATUS, admissionMeta, authStatusOptions, canIn
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const defaultTenant = computed(() => isDefaultTenant());
 
-const props = defineProps<{ round?: RoundVO }>();
+const props = defineProps<{ round?: RoundVO; initialTask?: TaskVO }>();
+const emit = defineEmits<{ changed: [] }>();
 const activeTab = ref('dispatch');
 const roundId = ref(props.round?.roundId);
 
@@ -218,7 +221,7 @@ const taskTotal = ref(0);
 const taskLoading = ref(false);
 const taskQuery = ref<PageQuery>({ pageNum: 1, pageSize: 10 });
 const getTasks = async () => {
-  if (defaultTenant.value || !roundId.value) return;
+  if (defaultTenant.value || !roundId.value || props.initialTask) return;
   const selectedRound = roundId.value;
   taskLoading.value = true;
   try {
@@ -253,6 +256,7 @@ const handleAdmission = async (row: AdmissionVO) => {
   if (!(await ask(proxy?.$modal.confirm('这是线下培训考试通过后的手工标记，标记后该访问员本轮待准入的任务将按规则推进。确认标记"' + row.visitorName + '"准入通过吗？')))) return;
   await markAdmission({ roundId: roundId.value!, visitorId: row.visitorId });
   proxy?.$modal.msgSuccess('已标记通过');
+  emit('changed');
   getAdmissions();
   getTasks();
 };
@@ -275,6 +279,7 @@ const handleRoundChange = () => {
 const drawer = reactive<{ visible: boolean; task?: TaskVO }>({ visible: false });
 const canDispatch = computed(() => drawer.task?.status === 'unassigned');
 const canInviteVisitors = computed(() => checkPermi(['gs:dispatch:invite']));
+const showCandidates = computed(() => !props.initialTask || (props.round?.status === 'running' && canDispatch.value && canInviteVisitors.value));
 const candQuery = ref<Partial<CandidateQuery>>({ pageNum: 1, pageSize: 10, city: '', keyword: '', authStatus: '' });
 const candList = ref<CandidateVO[]>([]);
 const candTotal = ref(0);
@@ -320,7 +325,7 @@ const openDrawer = (task: TaskVO) => {
   candTotal.value = 0;
   invList.value = [];
   selectedIds.value = [];
-  getCandidates();
+  if (showCandidates.value) getCandidates();
   getInvitations();
 };
 
@@ -348,6 +353,7 @@ const handleSelect = async (row: InvitationVO) => {
   await selectInvitation(row.invitationId);
   proxy?.$modal.msgSuccess('已确认承接人');
   drawer.visible = false;
+  emit('changed');
   getTasks();
 };
 const handleRevoke = async (row: InvitationVO) => {
@@ -359,7 +365,9 @@ const handleRevoke = async (row: InvitationVO) => {
 
 onMounted(() => {
   if (defaultTenant.value) return;
-  if (props.round) getTasks();
+  if (props.initialTask) {
+    if (String(props.initialTask.roundId) === String(props.round?.roundId)) openDrawer(props.initialTask);
+  } else if (props.round) getTasks();
   else searchRounds();
 });
 </script>

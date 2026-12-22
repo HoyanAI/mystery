@@ -11,6 +11,9 @@ export interface TrialInput {
 
 export const CHOICE_OR_RATING = ['single', 'multi', 'rating'];
 
+export const ratingControl = (q: ContractQuestion): 'slider' | 'stars' | 'number' =>
+  q.type === 'slider' ? 'slider' : (q.gs.maxRating ?? 5) <= 10 ? 'stars' : 'number';
+
 /** 需要手填判定得分的题：不是选择与评分，且计分 */
 export const needsJudged = (q: ContractQuestion): boolean => !CHOICE_OR_RATING.includes(q.gs.kind) && q.gs.score > 0;
 

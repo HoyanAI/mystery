@@ -10,7 +10,8 @@ import {
   defaultGs,
   defaultOptions,
   isQuestionType,
-  newField
+  newField,
+  type AnyRule
 } from '../schema/convert';
 import { GsAttachmentView, GsModuleView, QUESTION_ITEMS, gsAttachmentDragRule, gsModuleDragRule } from './gsComponents';
 import GsConfig from './GsConfig.vue';
@@ -36,13 +37,35 @@ export const installDesigner = (app: App) => {
 };
 
 /** 注册自定义组件的拖拽规则，并让题目组件只能放进模块（设计器挂载后调用） */
-export const registerGsDragRules = (designer: any) => {
+export const registerGsDragRules = (designer: any, onMissingModule: () => void) => {
+  if (designer.dragRuleList?.[MODULE_TYPE]) return;
   designer.addComponent([gsModuleDragRule, gsAttachmentDragRule]);
   const list = designer.dragRuleList ?? {};
   QUESTION_ITEMS.forEach((item) => {
     if (list[item.name]) list[item.name].allowDragTo = [MODULE_TYPE];
   });
+  const originalClick = designer.clickMenu;
+  // 库默认只向根添加。把问卷组件的点击交给同一个内部拖拽插入入口，
+  // 保留配置、撤销历史和自动选中，拖放本身仍由设计器处理。
+  designer.clickMenu = (menu: { name: string }) => {
+    if (menu.name === MODULE_TYPE) return originalClick.call(designer, menu);
+    const modules = designerModules(designer);
+    const selected = designer.activeRule;
+    const group = modules.find(({ module, children }) => module === selected || children.some((item) => unwrapDesignerRule(item) === selected))
+      ?? modules.at(-1);
+    if (!group) return onMissingModule();
+    const previous = group.children.findIndex((item) => unwrapDesignerRule(item) === selected);
+    designer.dragMenu({ menu, children: group.children, index: previous < 0 ? group.children.length : previous + 1 });
+  };
 };
+
+export const unwrapDesignerRule = (item: AnyRule): AnyRule => item.type === 'DragTool' ? item.children[0] : item;
+
+export const designerModules = (designer: any): Array<{ module: AnyRule; children: AnyRule[] }> =>
+  (designer?.children ?? []).flatMap((item: AnyRule) => {
+    const module = unwrapDesignerRule(item);
+    return module?.type === MODULE_TYPE ? [{ module, children: module.children[0]?.children ?? [] }] : [];
+  });
 
 /** 左侧组件栏：只保留问卷用到的组件，与后端类型白名单一致 */
 export const buildMenu = () => [
@@ -63,6 +86,8 @@ const placeholderRule = () => ({ type: 'input', field: 'placeholder', title: '�
 const initQuestion = (type: string) => (rule: Record<string, any>) => {
   rule.field = newField('q');
   rule.gs = defaultGs(type);
+  if (type === 'textarea') rule.type = 'textarea';
+  if (type === 'slider') rule.props = { ...rule.props, min: 0, max: rule.gs.maxRating, step: 1 };
   delete rule.effect;
   if (type === 'radio' || type === 'checkbox') {
     rule.optionsTo = 'props.options';
@@ -88,6 +113,7 @@ export const buildConfig = (): any => {
     formOptions: { form: { labelAlign: 'top' } },
     // 入口裁剪（05 方案第 6 节第 11 项）
     showDevice: false,
+    showMenuBar: false,
     showAi: false,
     showLanguage: false,
     showJsonPreview: false,

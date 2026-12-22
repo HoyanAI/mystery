@@ -100,6 +100,35 @@ const sample = () => [
 ];
 
 describe('契约与设计器规则往返', () => {
+  it('识别 Vant 多行控件的 input + props.type 标识，并在改题名后保存重开', () => {
+    const raw = [{
+      type: 'gsModule', field: 'm_types', title: '题型',
+      children: [
+        { type: 'input', field: 'q_single', title: '单行输入' },
+        { type: 'input', field: 'q_multiline', title: '已更改名称', props: { type: 'textarea', placeholder: '可换行' } }
+      ]
+    }];
+    const contract = designerToContract(raw);
+    expect(contract[0].children.map(({ type, gs }) => [type, gs.kind])).toEqual([
+      ['input', 'text'], ['textarea', 'textarea']
+    ]);
+    const reopened = contractToDesigner(contract)[0].children[1];
+    expect(reopened).toMatchObject({ type: 'textarea', title: '已更改名称', props: { type: 'textarea', placeholder: '可换行' } });
+  });
+
+  it('保留既有多行题的历史 text 计分类型，同时按明确组件属性恢复多行编辑', () => {
+    const raw = [{
+      type: 'gsModule', field: 'm_legacy', title: '题型',
+      children: [{
+        type: 'input', field: 'q_multiline', title: '备注', props: { type: 'textarea' },
+        gs: defaultGs('input')
+      }]
+    }];
+    const reopened = contractToDesigner(raw);
+    expect(reopened[0].children[0]._fc_drag_tag).toBe('textarea');
+    expect(designerToContract(reopened)).toEqual(raw);
+  });
+
   it('契约 -> 设计器 -> 契约，不丢字段', () => {
     const c = sample();
     const d = contractToDesigner(c);
