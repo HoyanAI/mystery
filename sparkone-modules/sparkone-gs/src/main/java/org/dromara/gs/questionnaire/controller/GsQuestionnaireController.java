@@ -5,10 +5,7 @@ import cn.dev33.satoken.annotation.SaMode;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.dromara.common.core.exception.ServiceException;
-import org.dromara.common.excel.utils.ExcelUtil;
-import org.dromara.gs.questionnaire.domain.vo.GsQuestionImportVo;
-import org.springframework.http.MediaType;
-import org.springframework.web.multipart.MultipartFile;
+import org.dromara.common.core.utils.file.FileUtils;
 import org.dromara.common.core.domain.R;
 import org.dromara.common.log.annotation.Log;
 import org.dromara.common.log.enums.BusinessType;
@@ -27,12 +24,14 @@ import org.dromara.gs.questionnaire.domain.vo.GsQuestionnaireVo;
 import org.dromara.gs.questionnaire.domain.vo.GsTrialResultVo;
 import org.dromara.gs.questionnaire.domain.vo.GsVersionDetailVo;
 import org.dromara.gs.questionnaire.service.IGsQuestionnaireService;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.MediaType;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -126,8 +125,13 @@ public class GsQuestionnaireController extends BaseController {
      */
     @SaCheckPermission("gs:questionnaire:edit")
     @PostMapping("/importTemplate")
-    public void importTemplate(HttpServletResponse response) {
-        ExcelUtil.exportExcel(new ArrayList<>(), "题目导入模板", GsQuestionImportVo.class, response);
+    public void importTemplate(HttpServletResponse response) throws IOException {
+        // 原样返回工作簿，保留录入页的数据验证、填写说明和示例。
+        try (InputStream template = new ClassPathResource("templates/gs/questionnaire-import.xlsx").getInputStream()) {
+            FileUtils.setAttachmentResponseHeader(response, "题目导入模板.xlsx");
+            response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            template.transferTo(response.getOutputStream());
+        }
     }
 
     /**
