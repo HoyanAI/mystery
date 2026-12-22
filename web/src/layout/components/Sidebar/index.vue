@@ -13,7 +13,7 @@
           :collapse-transition="false"
           mode="vertical"
         >
-          <sidebar-item v-for="(r, index) in sidebarRouters" :key="r.path + index" :item="r" :base-path="r.path" />
+          <sidebar-item v-for="(r, index) in sidebarRouters" :key="r.path + index" :item="r" :base-path="r.sidebarBasePath ?? r.path" />
         </el-menu>
       </transition>
     </el-scrollbar>
@@ -159,7 +159,30 @@ const currentTenantName = computed(() => {
   return tenant ? tenant.companyName : '';
 });
 
-const sidebarRouters = computed<RouteRecordRaw[]>(() => permissionStore.getSidebarRoutes());
+// 只合并左栏展示。子项保留原目录的路径，不改变路由、面包屑或授权。
+type SidebarRoute = RouteRecordRaw & { sidebarBasePath?: string };
+const sidebarRouters = computed<SidebarRoute[]>(() => {
+  const routes = permissionStore.getSidebarRoutes();
+  const groups = routes.filter((r) => !r.hidden && (r.path === '/gs-questionnaire' || r.path === '/gs-round'));
+  const [first, second] = groups;
+  if (!first) return routes;
+
+  const children = groups.flatMap((group) =>
+    (group.children ?? []).map((child) => ({
+      ...child,
+      path: `${group.path}/${child.path}`,
+      meta: group.path === '/gs-round' && child.path === 'config' ? { ...child.meta, title: '品牌执行配置' } : child.meta
+    }))
+  );
+  const project: SidebarRoute = {
+    path: first.path,
+    sidebarBasePath: '',
+    meta: { ...first.meta, title: '项目' },
+    alwaysShow: true,
+    children
+  };
+  return routes.filter((r) => r !== second).map((r) => (r === first ? project : r));
+});
 const showLogo = computed(() => settingsStore.sidebarLogo);
 const sideTheme = computed(() => settingsStore.sideTheme);
 const theme = computed(() => settingsStore.theme);
