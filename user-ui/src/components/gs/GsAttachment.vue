@@ -13,6 +13,9 @@
             <audio v-else-if="setting!.kind === 'audio' && urlOf(a)" :src="urlOf(a)" controls preload="none" class="media" @error="onMediaError" />
             <video v-else-if="setting!.kind === 'video' && urlOf(a)" :src="urlOf(a)" controls playsinline preload="metadata" class="media" @error="onMediaError" />
             <a v-else-if="urlOf(a)" :href="urlOf(a)" target="_blank" rel="noopener" class="link">打开文件</a>
+            <van-button v-else-if="a.previewUrl" size="small" :loading="previewing[String(a.attachmentId)]" @click="loadPreview(a)">
+              加载预览
+            </van-button>
           </div>
           <div class="row">
             <span class="name">{{ a.fileName }}</span>
@@ -112,8 +115,10 @@ interface Job {
 const store = useFillStore()
 const input = ref<HTMLInputElement>()
 const jobs = reactive<Job[]>([])
-/** 附件编号 → 预览地址：本地模式取 blob 的 objectURL，本机刚传完的文件用本地 blob */
+/** 附件编号 → 预览地址，离开答卷时取消下载并释放所有临时地址。 */
 const blobUrls = reactive<Record<string, string>>({})
+const previewing = reactive<Record<string, boolean>>({})
+const previewController = new AbortController()
 let mediaRetried = false
 let seq = 0
 
@@ -154,15 +159,25 @@ function revokeUrl(id: string) {
 
 async function loadPreview(a: AttachmentVo) {
   const id = String(a.attachmentId)
-  if (blobUrls[id] || !a.previewUrl?.startsWith('/') || setting.value?.kind === 'document') return
+  const signal = previewController.signal
+  if (signal.aborted || previewing[id] || blobUrls[id] || !a.previewUrl?.startsWith('/')) return
+  previewing[id] = true
   try {
-    blobUrls[id] = URL.createObjectURL(await fetchBlob(a.previewUrl))
-  } catch {
-    // 取不到预览不影响已保存的附件
+    const blob = await fetchBlob(a.previewUrl, signal)
+    if (!signal.aborted && list.value.some(item => String(item.attachmentId) === id)) {
+      blobUrls[id] = URL.createObjectURL(blob)
+    }
+  } catch (error: any) {
+    if (!signal.aborted) showToast(error?.message || '附件暂不可预览')
+  } finally {
+    delete previewing[id]
   }
 }
 
-watch(list, items => items.forEach(loadPreview), { immediate: true })
+// 音视频与文档可能很大，按需加载，避免一进答卷就同时下载全部文件。
+watch(list, items => {
+  if (setting.value?.kind === 'image') items.forEach(loadPreview)
+}, { immediate: true })
 
 /** 绝对地址（S3）预览失败多半是签名地址过期：重新拉一次 sheet，只重试一次 */
 function onMediaError() {
@@ -312,6 +327,7 @@ async function run(job: Job) {
     }
     if (!id) {
       const init = (await initAttachment({
+        versionId: store.versionId,
         taskId,
         questionKey: props.questionKey,
         fileName: job.blob.name,
@@ -376,7 +392,8 @@ async function run(job: Job) {
       previewUrl: done.previewUrl
     }
     revokeUrl(id)
-    if (!vo.previewUrl && s.kind !== 'document') blobUrls[id] = URL.createObjectURL(job.blob)
+    if (ctrl.signal.aborted) return
+    blobUrls[id] = URL.createObjectURL(job.blob)
     // 按附件编号替换，不追加重复项
     store.setList(props.questionKey, [...store.list(props.questionKey).filter(x => String(x.attachmentId) !== id), vo])
     drop(job)
@@ -393,6 +410,7 @@ async function run(job: Job) {
 async function refreshList() {
   try {
     const sheet = (await getSheet(store.taskId)).data
+    if (previewController.signal.aborted) return
     store.setList(props.questionKey, sheet?.attachments?.[props.questionKey] || [])
     store.setPartial(props.questionKey, sheet?.uploading?.[props.questionKey] || [])
   } catch {
@@ -438,6 +456,7 @@ function onOnline() {
 }
 onMounted(() => window.addEventListener('online', onOnline))
 onBeforeUnmount(() => {
+  previewController.abort()
   window.removeEventListener('online', onOnline)
   jobs.forEach(j => j.ctrl?.abort())
   store.setUploading(props.questionKey, false)

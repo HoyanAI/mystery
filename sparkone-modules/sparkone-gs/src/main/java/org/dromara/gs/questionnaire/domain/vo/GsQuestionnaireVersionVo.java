@@ -23,6 +23,8 @@ public class GsQuestionnaireVersionVo implements Serializable {
     private Long versionId;
     private Long questionnaireId;
     private Integer versionNo;
+    /** 可选显示名，版本编号始终由系统生成 */
+    private String versionName;
     private String scoreMode;
     /** 0 可用，1 停用 */
     private String status;

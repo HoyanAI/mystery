@@ -27,7 +27,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -50,7 +50,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -103,7 +103,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "weight": 1,
         "scoreSource": "visitor"
        },
@@ -127,7 +127,7 @@
        "gs": {
         "kind": "single",
         "score": 20,
-        "required": false,
+        "required": true,
         "weight": 3,
         "scoreSource": "visitor"
        },
@@ -181,7 +181,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "weight": 1,
         "scoreSource": "visitor"
        },
@@ -205,7 +205,7 @@
        "gs": {
         "kind": "single",
         "score": 20,
-        "required": false,
+        "required": true,
         "weight": 3,
         "scoreSource": "visitor"
        },
@@ -259,7 +259,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -289,7 +289,7 @@
        "gs": {
         "kind": "single",
         "score": 30,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -312,7 +312,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -368,7 +368,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor",
         "jumps": {
          "o2": "q_d"
@@ -401,7 +401,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -424,7 +424,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -454,7 +454,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -548,7 +548,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -571,7 +571,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -679,7 +679,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -702,7 +702,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -725,7 +725,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -812,7 +812,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -882,7 +882,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -905,7 +905,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -988,7 +988,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -1011,7 +1011,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -1090,7 +1090,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -1113,7 +1113,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -1144,7 +1144,10 @@
      "m_1": 0
     },
     "total": 0,
-    "missingRequired": []
+    "missingRequired": [
+     "q_b",
+     "q_c"
+    ]
    }
   },
   {
@@ -1188,7 +1191,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -1240,7 +1243,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -1263,7 +1266,7 @@
        "gs": {
         "kind": "text",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "ck",
         "hiddenFromVisitor": true,
         "hiddenFromClient": true
@@ -1308,7 +1311,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -1331,7 +1334,7 @@
        "gs": {
         "kind": "text",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "ck",
         "hiddenFromVisitor": true
        }
@@ -1353,7 +1356,9 @@
      "m_1": 100
     },
     "total": 100,
-    "missingRequired": []
+    "missingRequired": [
+     "q_h"
+    ]
    }
   },
   {
@@ -1372,7 +1377,7 @@
        "gs": {
         "kind": "multi",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -1431,7 +1436,7 @@
        "gs": {
         "kind": "multi",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -1490,7 +1495,7 @@
        "gs": {
         "kind": "multi",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -1549,7 +1554,7 @@
        "gs": {
         "kind": "rating",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        }
       }
@@ -1588,7 +1593,7 @@
        "gs": {
         "kind": "rating",
         "score": 20,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor",
         "maxRating": 10
        }
@@ -1628,7 +1633,7 @@
        "gs": {
         "kind": "rating",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        }
       }
@@ -1667,7 +1672,7 @@
        "gs": {
         "kind": "rating",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor",
         "maxRating": 3
        }
@@ -1679,7 +1684,7 @@
        "gs": {
         "kind": "rating",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor",
         "maxRating": 3
        }
@@ -1808,7 +1813,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "weight": 2,
         "scoreSource": "visitor"
        },
@@ -1839,7 +1844,7 @@
        "gs": {
         "kind": "single",
         "score": 5,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -2123,7 +2128,7 @@
        "gs": {
         "kind": "audio",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "ai"
        }
       },
@@ -2134,7 +2139,7 @@
        "gs": {
         "kind": "image",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "ck"
        }
       },
@@ -2145,7 +2150,7 @@
        "gs": {
         "kind": "text",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "ck"
        }
       }
@@ -2194,7 +2199,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -2217,7 +2222,7 @@
        "gs": {
         "kind": "single",
         "score": 30,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -2250,7 +2255,9 @@
      "m_1": 25
     },
     "total": 25,
-    "missingRequired": []
+    "missingRequired": [
+     "q_b"
+    ]
    }
   },
   {
@@ -2269,7 +2276,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -2320,7 +2327,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "weight": 1,
         "scoreSource": "visitor",
         "jumps": {
@@ -2347,7 +2354,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "weight": 5,
         "scoreSource": "visitor"
        },
@@ -2371,7 +2378,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "weight": 1,
         "scoreSource": "visitor"
        },
@@ -2428,7 +2435,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "weight": 1,
         "scoreSource": "visitor"
        },
@@ -2504,7 +2511,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "weight": 1,
         "scoreSource": "visitor"
        },
@@ -2535,7 +2542,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "weight": 3,
         "scoreSource": "visitor"
        },
@@ -2615,7 +2622,7 @@
        "gs": {
         "kind": "text",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "ck",
         "hiddenFromVisitor": true
        }
@@ -2627,7 +2634,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -2682,7 +2689,7 @@
        "gs": {
         "kind": "single",
         "score": 100,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -2705,7 +2712,7 @@
        "gs": {
         "kind": "single",
         "score": 60,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -2758,7 +2765,7 @@
        "gs": {
         "kind": "rating",
         "score": 1,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor",
         "maxRating": 8
        }
@@ -2798,7 +2805,7 @@
        "gs": {
         "kind": "single",
         "score": 800,
-        "required": false,
+        "required": true,
         "weight": 1,
         "scoreSource": "visitor"
        },
@@ -2850,7 +2857,7 @@
        "gs": {
         "kind": "single",
         "score": 0.3,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -2873,7 +2880,7 @@
        "gs": {
         "kind": "single",
         "score": 0.3,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -2926,7 +2933,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor",
         "jumps": {
          "o2": "$end"
@@ -2952,7 +2959,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -2982,7 +2989,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -3074,7 +3081,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -3097,7 +3104,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -3120,7 +3127,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [
@@ -3177,7 +3184,7 @@
        "gs": {
         "kind": "single",
         "score": 10,
-        "required": false,
+        "required": true,
         "scoreSource": "visitor"
        },
        "options": [

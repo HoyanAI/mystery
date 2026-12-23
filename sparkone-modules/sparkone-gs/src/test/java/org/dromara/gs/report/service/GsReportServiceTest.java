@@ -89,6 +89,20 @@ class GsReportServiceTest {
     }
 
     @Test
+    void optionalAnswerWithoutSnapshotScoreHasNoMaximumAndOldScoresArePreserved() {
+        var schema = QuestionnaireSchemaParser.parse(SCHEMA);
+        var modules = GsReportService.buildModules(schema, Map.of("q_1", Map.of("value", "o1")),
+            Map.of(), Map.of(), Set.of(), Map.of(), CLIENT);
+        var q = modules.getFirst().getQuestions().getFirst();
+        assertEquals("是", q.getAnswerText());
+        assertNull(q.getScore());
+        assertNull(q.getMaxScore());
+        var historical = build(false, Set.of()).getFirst().getQuestions().getFirst();
+        assertEquals(10, historical.getScore().intValueExact());
+        assertEquals(10, historical.getMaxScore().intValueExact());
+    }
+
+    @Test
     void skippedQuestionHasNoScoreOrText() {
         GsReportDetailVo.ModuleRow m1 = build(false, Set.of("q_1")).get(0);
         GsReportDetailVo.QuestionRow q1 = m1.getQuestions().get(0);

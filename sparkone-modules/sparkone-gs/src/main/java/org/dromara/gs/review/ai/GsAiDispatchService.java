@@ -90,7 +90,7 @@ public class GsAiDispatchService {
         boolean anyPending = false;
         Date now = new Date();
         for (QuestionnaireSchema.Question q : version.schema().questions()) {
-            if (!"ai".equals(q.scoreSource) || q.score.signum() <= 0 || composed.skipped().contains(q.key)) {
+            if (!"ai".equals(q.scoreSource) || !q.scored() || composed.skipped().contains(q.key)) {
                 continue;
             }
             Object answer = composed.questions().get(q.key).answer();
@@ -208,6 +208,8 @@ public class GsAiDispatchService {
             GsAiJudge.Outcome o;
             if (q == null) {
                 o = new GsAiJudge.Outcome("failed", null, "题目已不存在", prior + 1);
+            } else if (!q.scored()) {
+                o = new GsAiJudge.Outcome("failed", null, "此题不计分，停止判定", prior + 1);
             } else if (!enabled()) {
                 o = new GsAiJudge.Outcome("failed", null, "AI 未启用，转 CK 判定", prior + 1);
             } else {

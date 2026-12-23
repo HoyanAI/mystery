@@ -15,6 +15,9 @@ import java.util.List;
 @Data
 public class GsAnswerSaveBo {
 
+    /** 访问员打开页面时取得的问卷版本 */
+    private Long versionId;
+
     /** 作答项，一次最多 500 项 */
     @NotNull(message = "作答不能为空")
     @Size(max = 500, message = "一次最多保存{max}项")

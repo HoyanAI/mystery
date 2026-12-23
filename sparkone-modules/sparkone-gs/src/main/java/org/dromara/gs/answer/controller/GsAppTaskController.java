@@ -55,7 +55,7 @@ public class GsAppTaskController {
         return R.ok(answerService.taskDetail(taskId));
     }
 
-    /** 下发问卷（可填写状态 readonly=false；评分中、待 QC、已放行 readonly=true；其他不下发） */
+    /** 下发问卷（可填写状态 readonly=false，评分中、待 QC readonly=true，其他不下发） */
     @SaCheckPermission(GsVisitorConstants.SELF_PERMISSION)
     @GetMapping("/{taskId}/questionnaire")
     public R<GsAppQuestionnaireVo> questionnaire(@PathVariable Long taskId) {
@@ -79,8 +79,8 @@ public class GsAppTaskController {
     /** 提交。缺项时返回失败，data.missing 列出缺项 */
     @SaCheckPermission(GsVisitorConstants.SELF_PERMISSION)
     @PostMapping("/{taskId}/submit")
-    public R<GsAppSubmitVo> submit(@PathVariable Long taskId) {
-        GsAppSubmitVo vo = answerService.submit(taskId);
+    public R<GsAppSubmitVo> submit(@PathVariable Long taskId, @RequestParam(required = false) Long versionId) {
+        GsAppSubmitVo vo = answerService.submit(taskId, versionId);
         if (vo.getMissing() != null && !vo.getMissing().isEmpty()) {
             return R.fail("还有 " + vo.getMissing().size() + " 项未完成", vo);
         }

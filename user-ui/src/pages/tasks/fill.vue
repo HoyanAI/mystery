@@ -66,6 +66,7 @@ import { showToast } from 'vant'
 import {
   getQuestionnaire,
   getSheet,
+  getTask,
   saveAnswers,
   submitTask,
   type MissingItem,
@@ -74,6 +75,8 @@ import {
 } from '@/api/task'
 import { useFillStore } from '@/stores/fill'
 import { useTaskStore } from '@/stores/task'
+import { useTaskRefresh } from '@/composables/useTaskRefresh'
+import { isReleased } from '@/utils/task'
 import { computeJumps } from '@/utils/jump'
 import { prepareDictationUpload } from '@/utils/dictation'
 import { moduleRules, type PageRule } from '@/utils/renderRules'
@@ -188,6 +191,7 @@ function dictationRule(key: string): PageRule {
     hidden: jump.value.skipped.has(key),
     props: {
       taskId,
+      versionId: q.value?.versionId,
       questionKey: key,
       getValue: () => answers[key]?.value,
       beforeUpload: () => prepareDictationUpload(flush, () => ({
@@ -293,7 +297,7 @@ const timers = new Map<string, ReturnType<typeof setTimeout>>()
 let moduleDirty = false
 
 function persist() {
-  savePending(taskId, { items: pending.items, currentModule: pending.currentModule })
+  savePending(taskId, { versionId: q.value?.versionId, items: pending.items, currentModule: pending.currentModule })
 }
 
 function schedule(key: string | null) {
@@ -314,7 +318,7 @@ const flush = createAnswerFlusher(async () => {
   const items = queued.map(i => ({ ...i }))
   const mod = pending.currentModule
   try {
-    const res = await saveAnswers(taskId, { items, currentModule: mod })
+    const res = await saveAnswers(taskId, { versionId: q.value?.versionId, items, currentModule: mod })
     const editedWhileSaving = pending.items !== queued
     const applied = applySaveResult(pending.items, items, res?.data)
     pending.items = applied.queue
@@ -367,6 +371,7 @@ function retry() {
 function onOnline() {
   online.value = true
   lastError.value = false
+  if (readonly.value) void refreshAccess()
   if (!halted.value) flush()
 }
 function onOffline() {
@@ -419,7 +424,7 @@ async function onSubmit() {
       return
     }
     try {
-      await submitTask(taskId)
+      await submitTask(taskId, q.value?.versionId)
     } catch (e: any) {
       const list = e?.data?.missing
       if (Array.isArray(list) && list.length) {
@@ -439,12 +444,51 @@ async function onSubmit() {
   }
 }
 
+// ---- 已打开的答卷也要在放行后收回 ----
+let disposed = false
+
+function closeContent(released: boolean) {
+  readonly.value = true
+  loadError.value = released ? '任务已放行，仅可查看任务摘要' : '暂时无法核实访问权限，请返回任务重试'
+  missingShow.value = false
+  missing.value = []
+  rules.value = []
+  q.value = null
+  fApi.value = null
+  Object.keys(answers).forEach(key => delete answers[key])
+  fillStore.init('', true, {})
+  fillStore.versionId = undefined
+  if (released) {
+    pending.items = []
+    pending.currentModule = null
+    persist()
+    void router.replace(`/tasks/${taskId}`)
+  }
+}
+
+async function refreshAccess() {
+  if (loading.value || loadError.value || disposed) return
+  try {
+    const task = (await getTask(taskId, true)).data
+    if (disposed || loadError.value) return
+    if (!task || isReleased(task) || ['gated', 'cancelled'].includes(task.status)) {
+      closeContent(!!task && isReleased(task))
+    }
+  } catch (error) {
+    // 可写任务允许离线作答。已提交只读页无法确认权限时先收起内容。
+    if (!disposed && !loadError.value && (readonly.value || classifyError(error) === 'server')) closeContent(false)
+  }
+}
+
+useTaskRefresh(refreshAccess, () => readonly.value && !!q.value)
+
 // ---- 进入 ----
 onMounted(async () => {
   window.addEventListener('online', onOnline)
   window.addEventListener('offline', onOffline)
   try {
     const [qr, sr] = await Promise.all([getQuestionnaire(taskId), getSheet(taskId)])
+    if (disposed) return
     const qv = qr.data as QuestionnaireVo
     const sheet = sr.data
     if (!qv || !qv.modules?.length) {
@@ -452,6 +496,7 @@ onMounted(async () => {
       return
     }
     q.value = qv
+    fillStore.versionId = qv.versionId
     if (qv.readonly) readonly.value = true
     returnReason.value = sheet?.returnReason || ''
     fillStore.init(taskId, readonly.value, sheet?.attachments || {}, sheet?.uploading || {})
@@ -460,7 +505,10 @@ onMounted(async () => {
     const server: AnswerItem[] = Object.entries(sheet?.answers || {}).map(([k, v]: [string, any]) => ({
       questionKey: k, value: v.value, clientTime: Number(v.clientTime) || 0
     }))
-    const local = loadPending(taskId)
+    const cached = loadPending(taskId)
+    const changed = cached.versionId != null && String(cached.versionId) !== String(qv.versionId)
+    if (changed && cached.items.length) showToast('本轮问卷已更新，旧版未同步的答案不会提交到新版，请重新填写')
+    const local = changed ? { items: [], currentModule: null } : cached
     for (const it of mergeQueue(server, local.items)) answers[it.questionKey] = { value: it.value, clientTime: it.clientTime }
     pending.items = readonly.value ? [] : local.items
     pending.currentModule = local.currentModule
@@ -476,14 +524,24 @@ onMounted(async () => {
     showModule(first)
     moduleDirty = false
     flush()
-  } catch {
-    loadError.value = '加载失败，请稍后重试'
+  } catch (error: any) {
+    if (disposed) return
+    if (error?.code === 403) {
+      await router.replace(`/tasks/${taskId}`)
+    } else {
+      loadError.value = error?.message || '加载失败，请稍后重试'
+    }
   } finally {
     loading.value = false
   }
 })
 
 onBeforeUnmount(() => {
+  disposed = true
+  if (fillStore.taskId === taskId) {
+    fillStore.init('', true, {})
+    fillStore.versionId = undefined
+  }
   window.removeEventListener('online', onOnline)
   window.removeEventListener('offline', onOffline)
   timers.forEach(t => clearTimeout(t))

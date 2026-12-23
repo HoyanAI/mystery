@@ -1,5 +1,6 @@
 package org.dromara.gs.answer.domain.vo;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -11,6 +12,7 @@ import java.time.LocalDate;
  * @author jin
  */
 @Data
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public class GsAppTaskVo {
     private Long taskId;
     private String tenantName;

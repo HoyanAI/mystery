@@ -33,10 +33,10 @@ class FinalAnswerComposerTest {
     private static final String SCHEMA = """
         [{"type":"gsModule","field":"m_1","title":"模块","children":[
           {"type":"radio","field":"q_a","title":"A","options":[{"label":"是","value":"o1","score":10},{"label":"否","value":"o2","score":0}],
-           "gs":{"kind":"single","score":10,"scoreSource":"visitor","jumps":{"o2":"q_c"}}},
-          {"type":"input","field":"q_b","title":"B","gs":{"kind":"text","score":10,"scoreSource":"ai"}},
-          {"type":"input","field":"q_c","title":"C","gs":{"kind":"text","score":20,"scoreSource":"ck"}},
-          {"type":"input","field":"q_h","title":"H","gs":{"kind":"text","score":10,"scoreSource":"ck","hiddenFromVisitor":true}}
+           "gs":{"kind":"single","score":10,"required":true,"scoreSource":"visitor","jumps":{"o2":"q_c"}}},
+          {"type":"input","field":"q_b","title":"B","gs":{"kind":"text","score":10,"required":true,"scoreSource":"ai"}},
+          {"type":"input","field":"q_c","title":"C","gs":{"kind":"text","score":20,"required":true,"scoreSource":"ck"}},
+          {"type":"input","field":"q_h","title":"H","gs":{"kind":"text","score":10,"required":true,"scoreSource":"ck","hiddenFromVisitor":true}}
         ]}]
         """;
 
@@ -69,6 +69,25 @@ class FinalAnswerComposerTest {
         m.put("q_c", List.of(visitor("文本C", 1), ck(Map.of("judged", 15), 5)));
         m.put("q_h", List.of(ck(Map.of("judged", 5), 5)));
         return m;
+    }
+
+    @Test
+    void optionalAiAndCkQuestionsKeepAnswersAndNeverRequireJudgement() {
+        schema.questions().get(1).required = false;
+        schema.questions().get(2).required = false;
+        var layers = base();
+        Result r = compose(layers);
+        assertTrue(r.complete());
+        assertEquals(100.0, r.total());
+        for (String key : List.of("q_b", "q_c")) {
+            assertFalse(r.questions().get(key).needsJudge());
+            assertNull(r.questions().get(key).earned());
+            assertNull(r.questions().get(key).judged());
+        }
+        assertEquals("文本B", r.questions().get("q_b").answer());
+        layers.remove("q_c");
+        layers.remove("q_b");
+        assertTrue(compose(layers).complete());
     }
 
     @Test

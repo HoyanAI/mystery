@@ -71,6 +71,16 @@ public class GsAppTaskAccess {
         return task;
     }
 
+    /** 本人的任务摘要在放行后仍可查，问卷、答卷及其附件和口述只开放到放行前。 */
+    public static void requireContentReadable(GsTask task) {
+        if (GsTaskStatus.RELEASED.equals(task.getStatus())) {
+            throw new ServiceException("任务已放行，仅可查看任务摘要", 403);
+        }
+        if (!GsTaskStatus.SCORING.equals(task.getStatus()) && !GsTaskStatus.QC.equals(task.getStatus())) {
+            requireWritableStatus(task);
+        }
+    }
+
     /**
      * 在任务所属租户里读（不开事务）
      */
@@ -116,6 +126,13 @@ public class GsAppTaskAccess {
             throw new ServiceException("任务不存在或已不属于你");
         }
         return task;
+    }
+
+    /** 页面打开后本轮可能换版。旧页面的答案、附件和录音不能写入另一版。 */
+    public static void checkVersion(GsTask task, Long versionId) {
+        if (versionId != null && !versionId.equals(task.getVersionId())) {
+            throw new ServiceException("本轮问卷已更新，请重新打开任务后填写");
+        }
     }
 
     /** 任务状态是否允许填写 */

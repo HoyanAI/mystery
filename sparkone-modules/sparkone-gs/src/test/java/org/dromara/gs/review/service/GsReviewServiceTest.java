@@ -24,8 +24,8 @@ class GsReviewServiceTest {
     private static final String SCHEMA = """
         [{"type":"gsModule","field":"m_1","title":"模块","children":[
           {"type":"radio","field":"q_a","title":"访问员题","options":[{"label":"是","value":"o1","score":10},{"label":"否","value":"o2","score":0}],
-           "gs":{"kind":"single","score":10,"scoreSource":"visitor"}},
-          {"type":"input","field":"q_b","title":"AI 题","gs":{"kind":"text","score":10,"scoreSource":"ai"}},
+           "gs":{"kind":"single","score":10,"required":true,"scoreSource":"visitor"}},
+          {"type":"input","field":"q_b","title":"AI 题","gs":{"kind":"text","score":10,"required":true,"scoreSource":"ai"}},
           {"type":"input","field":"q_n","title":"不计分题","gs":{"kind":"text"}}
         ]}]
         """;

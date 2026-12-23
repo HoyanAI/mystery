@@ -17,6 +17,8 @@ public class GsVersionDetailVo {
     private Long versionId;
     private Long questionnaireId;
     private Integer versionNo;
+    /** 可选显示名，版本编号始终由系统生成 */
+    private String versionName;
     private String scoreMode;
     private String status;
     /** 发布时的渲染结构（JSON 数组） */

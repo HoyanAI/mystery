@@ -296,7 +296,7 @@ public class GsAppealService {
                 GsAppealPreviewVo.QuestionRow qr = new GsAppealPreviewVo.QuestionRow();
                 qr.setQuestionKey(q.key);
                 qr.setTitle(q.title);
-                qr.setMaxScore(q.score);
+                qr.setMaxScore(q.effectiveScore());
                 var previousQuestion = previousQuestions == null ? null : previousQuestions.path(q.key);
                 qr.setCurrentEarned(previousQuestion != null && previousQuestion.isNumber() ? previousQuestion.doubleValue() : null);
                 qr.setEarned(nf == null ? null : nf.earned());
@@ -515,12 +515,12 @@ public class GsAppealService {
                 r.setTitle(q.title);
                 r.setKind(q.kind);
                 r.setScoreSource(q.scoreSource);
-                r.setMaxScore(q.score);
+                r.setMaxScore(q.effectiveScore());
                 for (QuestionnaireSchema.Option o : q.options) {
                     GsAppealDetailVo.OptionRow or = new GsAppealDetailVo.OptionRow();
                     or.setLabel(o.label());
                     or.setValue(o.value());
-                    or.setScore(o.score());
+                    or.setScore(q.scored() ? o.score() : BigDecimal.ZERO);
                     r.getOptions().add(or);
                 }
                 if ("rating".equals(q.kind)) {

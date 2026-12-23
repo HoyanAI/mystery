@@ -8,10 +8,11 @@
       <el-tag v-else size="small" type="info">{{ kindLabel }}</el-tag>
     </div>
 
+    <div v-if="!gs.required" class="gs-cfg__tip">选答题不计分。勾选「必答」后，分值、权重和评分来源才会生效。</div>
     <div class="gs-cfg__grid">
       <div class="gs-cfg__item">
         <label>分值（0 为不计分）</label>
-        <el-input-number :model-value="gs.score" size="small" :min="0" :max="10000" :precision="2" controls-position="right" @update:model-value="setScore" />
+        <el-input-number :model-value="gs.score" size="small" :min="0" :max="10000" :precision="2" controls-position="right" @update:model-value="(v?: number) => patch({ score: v ?? 0 })" />
       </div>
       <div class="gs-cfg__item">
         <label>权重（加权模式用）</label>
@@ -27,10 +28,10 @@
           :key="s"
           :label="SCORE_SOURCE_LABELS[s]"
           :value="s"
-          :disabled="gs.hiddenFromVisitor && gs.score > 0 && s !== 'ck'"
+          :disabled="gs.required && gs.hiddenFromVisitor && gs.score > 0 && s !== 'ck'"
         />
       </el-select>
-      <div v-if="gs.hiddenFromVisitor && gs.score > 0" class="gs-cfg__tip">对访问员隐藏的计分题只能由 CK 评分</div>
+      <div v-if="gs.required && gs.hiddenFromVisitor && gs.score > 0" class="gs-cfg__tip">对访问员隐藏的计分题只能由 CK 评分</div>
     </div>
 
     <div class="gs-cfg__switches">
@@ -172,6 +173,7 @@ const syncCanvasProps = (next: GsBlock) => {
 const patch = (p: Partial<GsBlock>) => {
   // 用 JSON 往返去掉值为 undefined 的键
   const next = JSON.parse(JSON.stringify({ ...gs.value, ...p })) as GsBlock;
+  if (next.required && next.score > 0 && next.hiddenFromVisitor) next.scoreSource = 'ck';
   syncCanvasProps(next);
   emit('update:modelValue', next);
 };
@@ -187,20 +189,11 @@ const setFormats = (list: string[]) => {
   patch({ attachmentFormats: norm });
 };
 
-const setScore = (v?: number) => {
-  const score = v ?? 0;
-  const p: Partial<GsBlock> = { score };
-  // 对访问员隐藏的计分题评分来源必须是 CK
-  if (score > 0 && gs.value.hiddenFromVisitor) p.scoreSource = 'ck';
-  patch(p);
-};
-
 const setHiddenFromVisitor = (v: any) => {
   const hidden = !!v;
   const p: Partial<GsBlock> = { hiddenFromVisitor: hidden };
   if (hidden) {
     p.jumps = undefined;
-    if (gs.value.score > 0) p.scoreSource = 'ck';
   }
   patch(p);
 };

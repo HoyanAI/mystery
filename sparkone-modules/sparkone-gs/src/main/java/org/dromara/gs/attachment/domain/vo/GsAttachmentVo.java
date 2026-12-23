@@ -15,6 +15,6 @@ public class GsAttachmentVo {
     private String contentType;
     /** uploading、saved */
     private String status;
-    /** 短时有效的预览地址，只有 saved 才有。以 / 开头的是服务内相对地址（local 模式，需带令牌），否则是预签名绝对地址 */
+    /** 仅 saved 返回，访问时须带访问员令牌并重新校验任务状态。 */
     private String previewUrl;
 }

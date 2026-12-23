@@ -16,6 +16,7 @@ export interface AttachmentStatus {
 }
 
 export function initAttachment(data: {
+  versionId?: number | string
   taskId: number | string
   questionKey: string
   fileName: string
@@ -83,7 +84,9 @@ export async function putPart(url: string, body: Blob, signal?: AbortSignal): Pr
   }
 }
 
-/** 本地模式的预览地址需要令牌：带令牌取 blob */
-export async function fetchBlob(url: string): Promise<Blob> {
-  return (await request({ url, method: 'get', responseType: 'blob', silent: true } as any)) as Blob
+/** 预览统一走带令牌的内容接口，不能把业务错误的 JSON 当作媒体展示。 */
+export async function fetchBlob(url: string, signal: AbortSignal): Promise<Blob> {
+  const blob = await request({ url, method: 'get', responseType: 'blob', timeout: 300000, signal, silent: true } as any) as Blob
+  if (blob.type.includes('json')) throw new Error('附件暂不可访问，请返回任务核对状态')
+  return blob
 }

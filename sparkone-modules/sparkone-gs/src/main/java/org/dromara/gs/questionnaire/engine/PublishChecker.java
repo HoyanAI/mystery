@@ -59,7 +59,7 @@ public final class PublishChecker {
             if (q.weight.signum() <= 0) {
                 r.add(q.where + "的加权系数必须大于 0");
             }
-            if (q.score.signum() > 0) {
+            if (q.scored()) {
                 if (q.scoreSource == null || !QuestionnaireSchema.SCORE_SOURCES.contains(q.scoreSource)) {
                     r.add(q.where + "是计分题，必须设置评分来源（visitor、ai、ck）");
                 } else if (q.hiddenFromVisitor && !"ck".equals(q.scoreSource)) {

@@ -31,8 +31,8 @@ class PublishCheckerTest {
     @Test
     void validSchemaPasses() {
         QuestionnaireSchema s = schema(module("m_1",
-            single("q_a", "\"score\":10,\"scoreSource\":\"visitor\",\"jumps\":{\"o2\":\"q_c\"}"),
-            text("q_b", ""), text("q_c", "\"score\":5,\"scoreSource\":\"ai\"")));
+            single("q_a", "\"required\":true,\"score\":10,\"scoreSource\":\"visitor\",\"jumps\":{\"o2\":\"q_c\"}"),
+            text("q_b", ""), text("q_c", "\"required\":true,\"score\":5,\"scoreSource\":\"ai\"")));
         assertEquals(List.of(), check(s));
     }
 
@@ -71,18 +71,19 @@ class PublishCheckerTest {
 
     @Test
     void scoredQuestionNeedsSource() {
-        assertTrue(has(check(schema(module("m_1", text("q_a", "\"score\":5")))), "必须设置评分来源"));
-        assertTrue(has(check(schema(module("m_1", text("q_a", "\"score\":5,\"scoreSource\":\"robot\"")))), "必须设置评分来源"));
-        assertEquals(List.of(), check(schema(module("m_1", text("q_a", "\"score\":5,\"scoreSource\":\"ck\"")))));
-        // 不计分的题不要求来源
+        assertTrue(has(check(schema(module("m_1", text("q_a", "\"required\":true,\"score\":5")))), "必须设置评分来源"));
+        assertTrue(has(check(schema(module("m_1", text("q_a", "\"required\":true,\"score\":5,\"scoreSource\":\"robot\"")))), "必须设置评分来源"));
+        assertEquals(List.of(), check(schema(module("m_1", text("q_a", "\"required\":true,\"score\":5,\"scoreSource\":\"ck\"")))));
+        // 选答题和零分题均不要求评分来源
+        assertEquals(List.of(), check(schema(module("m_1", text("q_a", "\"required\":false,\"score\":5")))));
         assertEquals(List.of(), check(schema(module("m_1", text("q_a", "\"score\":0")))));
     }
 
     @Test
     void hiddenFromVisitorScoredMustBeCk() {
-        assertTrue(has(check(schema(module("m_1", text("q_a", "\"score\":5,\"scoreSource\":\"visitor\",\"hiddenFromVisitor\":true")))), "必须是 ck"));
-        assertTrue(has(check(schema(module("m_1", text("q_a", "\"score\":5,\"scoreSource\":\"ai\",\"hiddenFromVisitor\":true")))), "必须是 ck"));
-        assertEquals(List.of(), check(schema(module("m_1", text("q_a", "\"score\":5,\"scoreSource\":\"ck\",\"hiddenFromVisitor\":true")))));
+        assertTrue(has(check(schema(module("m_1", text("q_a", "\"required\":true,\"score\":5,\"scoreSource\":\"visitor\",\"hiddenFromVisitor\":true")))), "必须是 ck"));
+        assertTrue(has(check(schema(module("m_1", text("q_a", "\"required\":true,\"score\":5,\"scoreSource\":\"ai\",\"hiddenFromVisitor\":true")))), "必须是 ck"));
+        assertEquals(List.of(), check(schema(module("m_1", text("q_a", "\"required\":true,\"score\":5,\"scoreSource\":\"ck\",\"hiddenFromVisitor\":true")))));
     }
 
     @Test
@@ -140,7 +141,7 @@ class PublishCheckerTest {
     @Test
     void returnsAllProblemsNotJustFirst() {
         QuestionnaireSchema s = schema(
-            module("x_1", text("a", "\"score\":5")),
+            module("x_1", text("a", "\"required\":true,\"score\":5")),
             module("m_2", single("q_b", "\"jumps\":{\"o2\":\"q_zz\"}")));
         List<String> p = PublishChecker.check(s, Map.of(), false);
         assertTrue(has(p, "m_ 开头"));

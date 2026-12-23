@@ -92,6 +92,7 @@ import {
 
 const props = defineProps<{
   taskId: string
+  versionId?: number | string
   questionKey: string
   /** 读该题当前答案，用于判断是否要确认覆盖 */
   getValue?: () => unknown
@@ -303,7 +304,7 @@ async function upload(file: Blob, name: string, durationSec: number) {
       uploadError.value = syncError
       return
     }
-    const res = await createDictation({ taskId: props.taskId, questionKey: props.questionKey, durationSec, file, fileName: name })
+    const res = await createDictation({ taskId: props.taskId, versionId: props.versionId, questionKey: props.questionKey, durationSec, file, fileName: name })
     const d = res?.data as DictationVo
     current.value = { ...d, questionKey: props.questionKey, status: d?.status || 'transcribing' }
     draft.value = ''

@@ -134,44 +134,48 @@ public class GsAppAnswerService {
         if (tasks.isEmpty()) {
             return new ArrayList<>();
         }
-        Set<Long> taskIds = tasks.stream().map(GsTask::getTaskId).collect(Collectors.toSet());
+        List<GsTask> detailed = tasks.stream().filter(t -> !GsTaskStatus.RELEASED.equals(t.getStatus())).toList();
+        Set<Long> taskIds = detailed.stream().map(GsTask::getTaskId).collect(Collectors.toSet());
         Set<Long> roundIds = tasks.stream().map(GsTask::getRoundId).collect(Collectors.toSet());
-        Set<String> tenantIds = tasks.stream().map(GsTask::getTenantId).collect(Collectors.toSet());
+        Set<String> tenantIds = detailed.stream().map(GsTask::getTenantId).collect(Collectors.toSet());
         // 轮次、答卷只按“本人任务里引用到的编号”批量查；答卷另带本人条件
         Map<Long, GsRound> rounds = VisitorScope.crossTenant(() -> roundMapper.selectList(
                 new LambdaQueryWrapper<GsRound>().in(GsRound::getRoundId, roundIds)))
             .stream().collect(Collectors.toMap(GsRound::getRoundId, Function.identity()));
-        Map<Long, GsAnswerSheet> sheets = VisitorScope.listOwned(sheetMapper,
+        Map<Long, GsAnswerSheet> sheets = taskIds.isEmpty() ? Map.of() : VisitorScope.listOwned(sheetMapper,
                 new LambdaQueryWrapper<GsAnswerSheet>().in(GsAnswerSheet::getTaskId, taskIds), GsAnswerSheet::getVisitorId)
             .stream().collect(Collectors.toMap(GsAnswerSheet::getTaskId, Function.identity(), (a, b) -> a));
-        Map<String, String> tenantNames = tenantMapper.selectList(new LambdaQueryWrapper<SysTenant>()
+        Map<String, String> tenantNames = tenantIds.isEmpty() ? Map.of() : tenantMapper.selectList(new LambdaQueryWrapper<SysTenant>()
                 .select(SysTenant::getTenantId, SysTenant::getCompanyName).in(SysTenant::getTenantId, tenantIds))
             .stream().collect(Collectors.toMap(SysTenant::getTenantId,
                 t -> t.getCompanyName() == null ? "" : t.getCompanyName(), (a, b) -> a));
         List<GsAppTaskVo> rows = new ArrayList<>(tasks.size());
         for (GsTask t : tasks) {
             GsRound round = rounds.get(t.getRoundId());
-            GsAnswerSheet sheet = sheets.get(t.getTaskId());
             GsAppTaskVo vo = new GsAppTaskVo();
             vo.setTaskId(t.getTaskId());
-            vo.setTenantName(tenantNames.get(t.getTenantId()));
             vo.setStoreName(t.getStoreName());
-            vo.setStoreCode(t.getStoreCode());
-            vo.setCity(t.getCity());
-            vo.setAddress(t.getAddress());
             vo.setFinalPrice(t.getFinalPrice());
             vo.setStatus(t.getStatus());
             vo.setVisitorStatus(visitorStatus(t.getStatus()));
             if (round != null) {
-                vo.setRoundName(round.getRoundName());
                 vo.setStartDate(round.getStartDate());
                 vo.setEndDate(round.getEndDate());
             }
+            rows.add(vo);
+            if (GsTaskStatus.RELEASED.equals(t.getStatus())) {
+                continue;
+            }
+            vo.setTenantName(tenantNames.get(t.getTenantId()));
+            vo.setStoreCode(t.getStoreCode());
+            vo.setCity(t.getCity());
+            vo.setAddress(t.getAddress());
+            vo.setRoundName(round == null ? null : round.getRoundName());
+            GsAnswerSheet sheet = sheets.get(t.getTaskId());
             vo.setSubmitCount(sheet == null || sheet.getSubmitCount() == null ? 0 : sheet.getSubmitCount());
             if (sheet != null && GsTaskStatus.RETURNED.equals(t.getStatus())) {
                 vo.setReturnReason(sheet.getReturnReason());
             }
-            rows.add(vo);
         }
         return rows;
     }
@@ -183,17 +187,15 @@ public class GsAppAnswerService {
     // ---------------------------------------------------------------- 问卷
 
     /**
-     * 下发问卷：任务为 ready、doing、returned（可填写）或 scoring、qc、released（只读，readonly 为 true）
+     * 下发问卷：任务为 ready、doing、returned（可填写）或 scoring、qc（只读，readonly 为 true）
      * 且承接人是本人才下发；待准入、已取消、已撤回的不下发。
      * 已去掉对访问员隐藏的题；不含分值、权重、评分来源、选项分值、hiddenFromClient。
      * 跳转目标若是被删掉的隐藏题，已由 VisitorRenderFilter 改指向其后第一道可见的题，后面没有可见题时为 $end
      */
     public GsAppQuestionnaireVo questionnaire(Long taskId) {
         GsTask owned = access.requireOwnedTask(taskId);
+        GsAppTaskAccess.requireContentReadable(owned);
         boolean writable = GsAppTaskAccess.WRITABLE.contains(owned.getStatus());
-        if (!writable && !SUBMITTED.contains(owned.getStatus())) {
-            GsAppTaskAccess.requireWritableStatus(owned);
-        }
         GsAppTaskAccess.Visible v = access.read(owned, () -> access.visibleSchema(owned.getVersionId()));
         GsAppQuestionnaireVo vo = buildQuestionnaire(v);
         vo.setReadonly(!writable);
@@ -251,6 +253,7 @@ public class GsAppAnswerService {
     /** 本人这份答卷；没有就返回空答卷，不建库记录 */
     public GsAppSheetVo sheet(Long taskId) {
         GsTask owned = access.requireOwnedTask(taskId);
+        GsAppTaskAccess.requireContentReadable(owned);
         return access.read(owned, () -> {
             GsAppSheetVo vo = new GsAppSheetVo();
             GsAnswerSheet sheet = access.findSheet(taskId, owned.getVisitorId());
@@ -298,8 +301,10 @@ public class GsAppAnswerService {
      */
     public GsAnswerSaveResultVo saveAnswers(Long taskId, GsAnswerSaveBo bo) {
         return access.write(taskId, ctx -> {
+            GsAppTaskAccess.checkVersion(ctx.task(), bo.getVersionId());
             GsAnswerSaveResultVo result = new GsAnswerSaveResultVo();
-            GsAppTaskAccess.requireWritableSheet(access.findSheet(ctx.task().getTaskId(), ctx.visitorId()));
+            GsAnswerSheet current = access.findSheet(ctx.task().getTaskId(), ctx.visitorId());
+            GsAppTaskAccess.requireWritableSheet(current);
             GsAppTaskAccess.Visible v = access.visibleSchema(ctx.task().getVersionId());
             Map<String, QuestionnaireSchema.Question> byKey = new HashMap<>();
             v.schema().questions().forEach(q -> byKey.put(q.key, q));
@@ -323,7 +328,8 @@ public class GsAppAnswerService {
             String currentModule = bo.getCurrentModule();
             boolean moduleOk = StrUtil.isNotBlank(currentModule)
                 && v.schema().modules().stream().anyMatch(m -> m.key.equals(currentModule));
-            if (valid.isEmpty() && !moduleOk) {
+            // 只浏览模块没有实际作答时，不新建空答卷占用本轮的旧版本。
+            if (valid.isEmpty() && (!moduleOk || current == null)) {
                 return result;
             }
             GsAnswerSheet sheet = access.ensureSheet(ctx);
@@ -403,8 +409,9 @@ public class GsAppAnswerService {
      * 通过后答卷转 submitted、submit_count 加 1，任务 doing 或 returned 转 scoring，并写审计。
      * 轮次收尾中只接受补正重提（已提交过），已完结的轮次不接受提交
      */
-    public GsAppSubmitVo submit(Long taskId) {
+    public GsAppSubmitVo submit(Long taskId, Long versionId) {
         return access.write(taskId, ctx -> {
+            GsAppTaskAccess.checkVersion(ctx.task(), versionId);
             GsTask task = ctx.task();
             GsRound round = roundMapper.selectById(task.getRoundId());
             GsAnswerSheet existing = access.findSheet(task.getTaskId(), ctx.visitorId());

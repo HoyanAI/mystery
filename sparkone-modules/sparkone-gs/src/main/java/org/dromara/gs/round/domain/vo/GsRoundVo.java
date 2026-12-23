@@ -27,6 +27,8 @@ public class GsRoundVo implements Serializable {
     private Long questionnaireId;
     private String questionnaireName;
     private Integer versionNo;
+    /** 可选显示名，版本编号始终由系统生成 */
+    private String versionName;
     @JsonFormat(pattern = "yyyy-MM-dd")
     private LocalDate startDate;
     @JsonFormat(pattern = "yyyy-MM-dd")

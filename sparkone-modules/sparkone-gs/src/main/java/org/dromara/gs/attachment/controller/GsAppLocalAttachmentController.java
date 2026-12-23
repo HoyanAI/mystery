@@ -5,8 +5,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.dromara.common.core.domain.R;
 import org.dromara.common.core.exception.ServiceException;
-import org.dromara.gs.answer.service.GsAppTaskAccess;
-import org.dromara.gs.attachment.GsAttachmentStatus;
 import org.dromara.gs.attachment.domain.GsAttachment;
 import org.dromara.gs.attachment.service.GsAttachmentService;
 import org.dromara.gs.attachment.store.GsLocalObjectStore;
@@ -47,7 +45,6 @@ public class GsAppLocalAttachmentController {
 
     private final GsAttachmentService attachmentService;
     private final GsLocalObjectStore localStore;
-    private final GsAppTaskAccess access;
 
     /**
      * 上传一个分片。要求附件属于本人且为 uploading，分片号在范围内，单片不超过分片大小。
@@ -70,22 +67,18 @@ public class GsAppLocalAttachmentController {
     }
 
     /**
-     * 预览内容（local 模式的短时预览地址）。要求附件属于本人且已保存
+     * 本地模式下预览本人尚未放行的任务附件。
      */
     @SaCheckPermission(GsVisitorConstants.SELF_PERMISSION)
     @GetMapping("/{id}/content")
     public ResponseEntity<Resource> content(@PathVariable Long id) {
-        GsAttachment a = attachmentService.requireOwned(id);
-        // 任务已不属于本人（被撤回等）时不再提供内容
-        access.requireOwnedTask(a.getTaskId());
-        if (!GsAttachmentStatus.SAVED.equals(a.getStatus()) || !GsAttachmentStatus.STORE_LOCAL.equals(a.getStore())) {
-            throw new ServiceException("附件不存在");
-        }
+        GsAttachment a = attachmentService.requirePreview(id);
         Path file = localStore.existingObject(a.getObjectKey());
         if (file == null) {
             throw new ServiceException("附件文件不存在");
         }
         return ResponseEntity.ok()
+            .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
             .contentType(MediaType.parseMediaType(a.getContentType()))
             .header("X-Content-Type-Options", "nosniff")
             .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline()

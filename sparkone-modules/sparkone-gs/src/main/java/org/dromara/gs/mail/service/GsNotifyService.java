@@ -1,6 +1,6 @@
 package org.dromara.gs.mail.service;
 
-import lombok.RequiredArgsConstructor;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import org.dromara.common.core.utils.StringUtils;
 import org.dromara.common.tenant.helper.TenantHelper;
 import org.dromara.gs.round.domain.GsRound;
@@ -9,10 +9,11 @@ import org.dromara.gs.task.domain.GsTask;
 import org.dromara.gs.visitor.domain.GsVisitor;
 import org.dromara.system.domain.SysTenant;
 import org.dromara.system.mapper.SysTenantMapper;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.net.URI;
 import java.util.Date;
 
 /**
@@ -21,7 +22,6 @@ import java.util.Date;
  *
  * @author jin
  */
-@RequiredArgsConstructor
 @Service
 public class GsNotifyService {
 
@@ -33,11 +33,21 @@ public class GsNotifyService {
     private final GsMailService mailService;
     private final SysTenantMapper tenantMapper;
     private final GsRoundMapper roundMapper;
+    private final URI visitorOrigin;
+
+    public GsNotifyService(GsMailService mailService, SysTenantMapper tenantMapper, GsRoundMapper roundMapper,
+                           @Value("${gs.visitor.public-origin:}") String visitorPublicOrigin) {
+        this.mailService = mailService;
+        this.tenantMapper = tenantMapper;
+        this.roundMapper = roundMapper;
+        this.visitorOrigin = parseVisitorOrigin(visitorPublicOrigin);
+    }
 
     /** 邀请邮件 */
     public void invitation(GsVisitor visitor, GsTask task, GsRound round, Long invitationId, Date expireTime) {
         GsMailTemplates.Info info = info(task, round);
-        deliver(visitor, GsMailTemplates.invitationSubject(info), GsMailTemplates.invitationBody(info, expireTime),
+        String invitationUrl = visitorOrigin == null ? null : visitorOrigin.resolve("/#/invitations/" + invitationId).toASCIIString();
+        deliver(visitor, GsMailTemplates.invitationSubject(info), GsMailTemplates.invitationBody(info, expireTime, invitationUrl),
             BIZ_INVITATION, invitationId);
     }
 
@@ -113,5 +123,25 @@ public class GsNotifyService {
         }
         SysTenant tenant = tenantMapper.selectOne(new LambdaQueryWrapper<SysTenant>().eq(SysTenant::getTenantId, tenantId), false);
         return tenant == null || tenant.getCompanyName() == null ? tenantId : tenant.getCompanyName();
+    }
+
+    private static URI parseVisitorOrigin(String value) {
+        if (StringUtils.isBlank(value)) {
+            return null;
+        }
+        String message = "GS_VISITOR_PUBLIC_ORIGIN 必须是访问员端的 HTTP 或 HTTPS 源地址";
+        URI origin;
+        try {
+            origin = URI.create(value.trim());
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException(message);
+        }
+        boolean http = "http".equalsIgnoreCase(origin.getScheme()) || "https".equalsIgnoreCase(origin.getScheme());
+        if (!http || origin.getHost() == null || origin.getRawUserInfo() != null
+            || origin.getRawQuery() != null || origin.getRawFragment() != null
+            || (!origin.getRawPath().isEmpty() && !"/".equals(origin.getRawPath()))) {
+            throw new IllegalArgumentException(message);
+        }
+        return origin;
     }
 }

@@ -46,6 +46,7 @@ export interface VersionVO {
   versionId: number | string;
   questionnaireId: number | string;
   versionNo: number;
+  versionName?: string | null;
   scoreMode: string;
   /** 0 可用、1 停用 */
   status: string;
@@ -74,6 +75,7 @@ export interface VersionDetail {
   versionId: number | string;
   questionnaireId: number | string;
   versionNo: number;
+  versionName?: string | null;
   scoreMode: string;
   status: string;
   renderSchema: unknown;
@@ -91,7 +93,22 @@ export interface TrialResult {
   passed: boolean;
 }
 
-export interface PublishResult {
+export interface PublishRound {
+  roundId: number | string;
+  roundName: string;
+  status: 'running' | 'closing';
+  versionNo: number;
+  /** 同一人多店只计一次，已开始人数包含已提交人数。 */
+  startedCount: number;
+  submittedCount: number;
+}
+
+export interface PublishImpact {
+  rounds: PublishRound[];
+}
+
+export interface PublishResult extends PublishImpact {
   versionId: number | string;
   versionNo: number;
+  versionName?: string | null;
 }

@@ -16,13 +16,14 @@
             <el-tag v-if="q.appealAdjusted" size="small" type="warning" class="ml-2">已调整</el-tag>
             <el-tag v-if="changedOf(q)" size="small" type="success" class="ml-2">预览有变化</el-tag>
             <el-tag v-if="q.skipped" size="small" type="info" class="ml-2">已跳过</el-tag>
-            <span class="q-score">
+            <span v-if="Number(q.maxScore) > 0" class="q-score">
               得分 {{ scoreText(q.earned) }}
               <template v-if="pq(q)">
                 → <b :class="diffClass(q.earned, pq(q)?.earned)">{{ scoreText(pq(q)?.earned) }}</b>
               </template>
               / 分值 {{ scoreText(q.maxScore) }}
             </span>
+            <span v-else class="q-score">不计分</span>
           </div>
           <div class="q-answer">当前：{{ q.judgeEditable ? '判定分 ' + scoreText(q.judged) : valueText(q, q.answer) }}</div>
           <div v-if="!q.skipped && edits[q.questionKey] && (q.judgeEditable || q.valueEditable)" class="q-edit">

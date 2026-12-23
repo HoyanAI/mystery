@@ -285,12 +285,12 @@ public class GsReviewService {
         r.setKind(q.kind);
         r.setScoreSource(q.scoreSource);
         r.setHiddenFromVisitor(q.hiddenFromVisitor);
-        r.setScore(q.score);
+        r.setScore(q.effectiveScore());
         for (QuestionnaireSchema.Option o : q.options) {
             GsReviewDetailVo.OptionRow or = new GsReviewDetailVo.OptionRow();
             or.setLabel(o.label());
             or.setValue(o.value());
-            or.setScore(o.score());
+            or.setScore(q.scored() ? o.score() : BigDecimal.ZERO);
             r.getOptions().add(or);
         }
         if ("rating".equals(q.kind)) {

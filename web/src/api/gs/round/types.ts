@@ -10,6 +10,7 @@ export interface RoundVO extends BaseEntity {
   versionId: number | string;
   questionnaireName: string;
   versionNo: number;
+  versionName?: string;
   /** yyyy-MM-dd */
   startDate: string;
   endDate: string;

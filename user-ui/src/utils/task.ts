@@ -1,4 +1,13 @@
-import type { VisitorStatus } from '@/api/task'
+import type { TaskVo, VisitorStatus } from '@/api/task'
+
+/** 已放行仍归在“已提交”分组，任务本身仅展示摘要。 */
+export function isReleased(task: Pick<TaskVo, 'status'>): boolean {
+  return task.status === 'released'
+}
+
+export function taskStatusText(task: Pick<TaskVo, 'status' | 'visitorStatus'>): string {
+  return isReleased(task) ? '已放行' : visitorStatusText[task.visitorStatus]
+}
 
 export const visitorStatusText: Record<VisitorStatus, string> = {
   ready: '待执行',

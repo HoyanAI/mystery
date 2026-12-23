@@ -5,6 +5,7 @@ import type { AttachmentVo, UploadingVo } from '@/api/task'
 /** 填写页与附件题组件共享的状态：每个模块一页，页面切换时附件列表不能丢 */
 export const useFillStore = defineStore('fill', () => {
   const taskId = ref<string>('')
+  const versionId = ref<number | string>()
   const readonly = ref(false)
   const attachments = ref<Record<string, AttachmentVo[]>>({})
   /** 服务端记录的未完成上传 */
@@ -37,5 +38,5 @@ export const useFillStore = defineStore('fill', () => {
   function isUploading() {
     return Object.values(uploading.value).some(Boolean)
   }
-  return { taskId, readonly, attachments, partial, uploading, init, list, setList, partialList, setPartial, setUploading, isUploading }
+  return { taskId, versionId, readonly, attachments, partial, uploading, init, list, setList, partialList, setPartial, setUploading, isUploading }
 })

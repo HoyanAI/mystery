@@ -1,5 +1,6 @@
 import request from '@/utils/request';
 import {
+  PublishImpact,
   PublishResult,
   QuestionnaireCloneForm,
   QuestionnaireDetail,
@@ -11,6 +12,17 @@ import {
   VersionVO
 } from './types';
 import { AxiosPromise } from 'axios';
+
+interface DraftSaveOptions {
+  allowImmediateRetry?: boolean;
+}
+
+function draftSaveHeaders(silent: boolean, options?: DraftSaveOptions) {
+  if (options?.allowImmediateRetry) {
+    return silent ? { repeatSubmit: false, silentError: true } : { repeatSubmit: false };
+  }
+  return silent ? { silentError: true } : undefined;
+}
 
 // 问卷列表（按项目、名称、状态）
 export function listQuestionnaire(query: Partial<QuestionnaireQuery>): AxiosPromise<QuestionnaireVO[]> {
@@ -39,19 +51,21 @@ export function addQuestionnaire(data: QuestionnaireForm): AxiosPromise<number |
 }
 
 // 修改名称与计分模式
-export function updateQuestionnaire(data: QuestionnaireForm) {
+export function updateQuestionnaire(data: QuestionnaireForm, silent = false, options?: DraftSaveOptions) {
   return request({
     url: '/gs/questionnaire',
     method: 'put',
+    headers: draftSaveHeaders(silent, options),
     data
   });
 }
 
 // 保存草稿结构
-export function saveQuestionnaireDraft(id: string | number, schema: unknown) {
+export function saveQuestionnaireDraft(id: string | number, schema: unknown, silent = false, options?: DraftSaveOptions) {
   return request({
     url: '/gs/questionnaire/' + id + '/draft',
     method: 'put',
+    headers: draftSaveHeaders(silent, options),
     data: { schema }
   });
 }
@@ -65,11 +79,19 @@ export function trialQuestionnaire(id: string | number, answers: Record<string, 
   });
 }
 
+export function getPublishImpact(id: string | number): AxiosPromise<PublishImpact> {
+  return request({
+    url: '/gs/questionnaire/' + id + '/publishImpact',
+    method: 'get'
+  });
+}
+
 // 检查并发布
-export function publishQuestionnaire(id: string | number): AxiosPromise<PublishResult> {
+export function publishQuestionnaire(id: string | number, versionName?: string): AxiosPromise<PublishResult> {
   return request({
     url: '/gs/questionnaire/' + id + '/publish',
-    method: 'post'
+    method: 'post',
+    params: { versionName: versionName?.trim() || undefined }
   });
 }
 

@@ -298,6 +298,8 @@ gs:
   visitor:
     # 身份证号哈希（HMAC-SHA256）密钥，默认取字段加密密钥；更换后已有哈希失效
     id-hash-key: ${GS_VISITOR_ID_HASH_KEY:${mybatis-encryptor.password}}
+    # 访问员端公开地址（仅协议、主机及可选端口），用于生成邀请邮件链接
+    public-origin: ${GS_VISITOR_PUBLIC_ORIGIN:}
     sms:
       # 是否用 sms4j 真实发送访问员短信验证码。关闭且未配置 mock-code 时拒绝发送
       enabled: ${GS_VISITOR_SMS_ENABLED:false}

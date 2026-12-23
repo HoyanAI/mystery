@@ -6,11 +6,12 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.time.Duration;
 import java.util.List;
 
 /**
- * 对象存储实现：用默认对象存储配置（{@link OssFactory#instance()}）做分片上传。对象保持私有，只给预签名地址。
+ * 对象存储实现：用默认对象存储配置（{@link OssFactory#instance()}）做分片上传。访问员的附件预览经应用鉴权。
  * 部署时存储桶需允许跨域 PUT，并暴露 ETag 响应头。
  *
  * @author jin
@@ -59,6 +60,11 @@ public class GsS3ObjectStore implements GsObjectStore {
     @Override
     public String presignDownload(String key, Duration ttl) {
         return client().getPrivateUrl(key, ttl);
+    }
+
+    /** 鉴权后的访问员预览，直接写入响应流。 */
+    public void download(String key, OutputStream out) {
+        client().download(key, out, null);
     }
 
     @Override

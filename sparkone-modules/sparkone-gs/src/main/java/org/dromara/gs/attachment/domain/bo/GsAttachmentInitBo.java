@@ -16,6 +16,9 @@ public class GsAttachmentInitBo {
     @NotNull(message = "任务不能为空")
     private Long taskId;
 
+    /** 当前填写页使用的版本 */
+    private Long versionId;
+
     @NotBlank(message = "题目不能为空")
     @Size(max = 64, message = "题目标识过长")
     private String questionKey;

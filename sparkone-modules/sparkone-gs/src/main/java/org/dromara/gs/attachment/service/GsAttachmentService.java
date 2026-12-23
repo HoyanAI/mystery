@@ -46,7 +46,6 @@ import java.util.stream.Collectors;
 public class GsAttachmentService {
 
     private static final Duration PART_URL_TTL = Duration.ofHours(2);
-    private static final Duration PREVIEW_TTL = Duration.ofHours(1);
     private static final Set<String> LIVE = Set.of(GsAttachmentStatus.UPLOADING, GsAttachmentStatus.MERGING,
         GsAttachmentStatus.SAVED);
 
@@ -70,6 +69,7 @@ public class GsAttachmentService {
      */
     public GsAttachmentInitVo init(GsAttachmentInitBo bo) {
         return access.write(bo.getTaskId(), ctx -> {
+            GsAppTaskAccess.checkVersion(ctx.task(), bo.getVersionId());
             GsAnswerSheet sheet = access.ensureSheet(ctx);
             GsAppTaskAccess.Visible v = access.visibleSchema(ctx.task().getVersionId());
             QuestionnaireSchema.Question q = v.schema().questions().stream()
@@ -145,7 +145,7 @@ public class GsAttachmentService {
      */
     public GsAttachmentStateVo state(Long attachmentId) {
         GsAttachment a = requireOwned(attachmentId);
-        GsTask task = access.requireOwnedTask(a.getTaskId());
+        GsAppTaskAccess.requireContentReadable(access.requireOwnedTask(a.getTaskId()));
         GsAttachmentStateVo vo = new GsAttachmentStateVo();
         vo.setAttachmentId(a.getAttachmentId());
         vo.setQuestionKey(a.getQuestionKey());
@@ -155,7 +155,7 @@ public class GsAttachmentService {
         vo.setPartSize(a.getPartSize());
         vo.setPartCount(a.getPartCount());
         vo.setStatus(a.getStatus());
-        if (GsAttachmentStatus.UPLOADING.equals(a.getStatus()) && task != null) {
+        if (GsAttachmentStatus.UPLOADING.equals(a.getStatus())) {
             vo.setUploadedParts(store.listParts(a.getObjectKey(), a.getUploadId()).stream()
                 .map(GsObjectStore.StoredPart::partNumber).toList());
         } else if (GsAttachmentStatus.MERGING.equals(a.getStatus())) {
@@ -356,8 +356,8 @@ public class GsAttachmentService {
         vo.setContentType(a.getContentType());
         vo.setStatus(a.getStatus());
         if (GsAttachmentStatus.SAVED.equals(a.getStatus())) {
-            String url = store.presignDownload(a.getObjectKey(), PREVIEW_TTL);
-            vo.setPreviewUrl(url != null ? url : "/gs/m/attachments/" + a.getAttachmentId() + "/content");
+            // 访问员的旧链接也要按访问时的任务状态检查，不能直接交出存储签名。
+            vo.setPreviewUrl("/gs/m/attachments/" + a.getAttachmentId() + "/content");
         }
         return vo;
     }
@@ -389,9 +389,17 @@ public class GsAttachmentService {
         return vo;
     }
 
-    /**
-     * 本人的附件（跨租户查询，带本人条件）；不是本人的按不存在处理
-     */
+    /** 每次预览都检查附件归属、当前承接人和任务状态。 */
+    public GsAttachment requirePreview(Long attachmentId) {
+        GsAttachment file = requireOwned(attachmentId);
+        GsAppTaskAccess.requireContentReadable(access.requireOwnedTask(file.getTaskId()));
+        if (!GsAttachmentStatus.SAVED.equals(file.getStatus()) || !store.mode().equals(file.getStore())) {
+            throw new ServiceException("附件不存在");
+        }
+        return file;
+    }
+
+    /** 本人的附件（跨租户查询，带本人条件），不是本人的按不存在处理。 */
     public GsAttachment requireOwned(Long attachmentId) {
         GsAttachment a = VisitorScope.oneOwned(attachmentMapper,
             new LambdaQueryWrapper<GsAttachment>().eq(GsAttachment::getAttachmentId, attachmentId),

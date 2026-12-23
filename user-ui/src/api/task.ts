@@ -4,19 +4,19 @@ export type VisitorStatus = 'ready' | 'doing' | 'returned' | 'submitted'
 
 export interface TaskVo {
   taskId: number | string
-  tenantName: string
-  roundName: string
+  tenantName?: string
+  roundName?: string
   storeName: string
-  storeCode: string
-  city: string
-  address: string
+  storeCode?: string
+  city?: string
+  address?: string
   finalPrice: string
   startDate: string
   endDate: string
   status: string
   visitorStatus: VisitorStatus
   returnReason?: string
-  submitCount: number
+  submitCount?: number
 }
 
 export interface AttachmentSetting {
@@ -95,8 +95,8 @@ export function listTasks(visitorStatus?: VisitorStatus) {
   return request({ url: '/gs/m/tasks', method: 'get', params: visitorStatus ? { status: visitorStatus } : {} })
 }
 
-export function getTask(taskId: number | string) {
-  return request({ url: `/gs/m/tasks/${taskId}`, method: 'get' })
+export function getTask(taskId: number | string, silent = false) {
+  return request({ url: `/gs/m/tasks/${taskId}`, method: 'get', silent } as any)
 }
 
 export function getQuestionnaire(taskId: number | string) {
@@ -109,12 +109,12 @@ export function getSheet(taskId: number | string) {
 
 export function saveAnswers(
   taskId: number | string,
-  data: { items: { questionKey: string; value: unknown; clientTime: number }[]; currentModule: string | null }
+  data: { versionId?: number | string; items: { questionKey: string; value: unknown; clientTime: number }[]; currentModule: string | null }
 ) {
   return request({ url: `/gs/m/tasks/${taskId}/answers`, method: 'put', data, headers: { repeatSubmit: false }, silent: true } as any)
 }
 
 /** 提交；缺项时请求封装抛出带 data.missing 的错误 */
-export function submitTask(taskId: number | string) {
-  return request({ url: `/gs/m/tasks/${taskId}/submit`, method: 'post', headers: { repeatSubmit: false }, silent: true } as any)
+export function submitTask(taskId: number | string, versionId?: number | string) {
+  return request({ url: `/gs/m/tasks/${taskId}/submit`, method: 'post', params: { versionId }, headers: { repeatSubmit: false }, silent: true } as any)
 }

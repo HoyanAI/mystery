@@ -15,7 +15,7 @@ export const ratingControl = (q: ContractQuestion): 'slider' | 'stars' | 'number
   q.type === 'slider' ? 'slider' : (q.gs.maxRating ?? 5) <= 10 ? 'stars' : 'number';
 
 /** 需要手填判定得分的题：不是选择与评分，且计分 */
-export const needsJudged = (q: ContractQuestion): boolean => !CHOICE_OR_RATING.includes(q.gs.kind) && q.gs.score > 0;
+export const needsJudged = (q: ContractQuestion): boolean => !CHOICE_OR_RATING.includes(q.gs.kind) && q.gs.required && q.gs.score > 0;
 
 export const isAttachmentKind = (kind: string): boolean => ['image', 'audio', 'video', 'document'].includes(kind);
 
@@ -26,7 +26,7 @@ export const buildTrialAnswers = (modules: ContractModule[], inputs: Record<stri
     m.children.forEach((q) => {
       const inp = inputs[q.field];
       if (!inp) return;
-      if (inp.judged !== undefined && inp.judged !== null && !Number.isNaN(inp.judged)) {
+      if (needsJudged(q) && inp.judged !== undefined && inp.judged !== null && !Number.isNaN(inp.judged)) {
         answers[q.field] = { judged: inp.judged };
         return;
       }

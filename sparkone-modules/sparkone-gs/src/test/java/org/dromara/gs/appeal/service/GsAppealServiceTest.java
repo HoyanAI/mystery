@@ -79,9 +79,9 @@ class GsAppealServiceTest {
     private static final String SCHEMA = """
         [{"type":"gsModule","field":"m_1","title":"模块","children":[
           {"type":"radio","field":"q_a","title":"A","options":[{"label":"是","value":"o1","score":10},{"label":"否","value":"o2","score":0}],
-           "gs":{"kind":"single","score":10,"scoreSource":"visitor","jumps":{"o2":"q_c"}}},
-          {"type":"input","field":"q_b","title":"B","gs":{"kind":"text","score":10,"scoreSource":"ai"}},
-          {"type":"input","field":"q_c","title":"C","gs":{"kind":"text","score":20,"scoreSource":"ck"}}
+           "gs":{"kind":"single","score":10,"required":true,"scoreSource":"visitor","jumps":{"o2":"q_c"}}},
+          {"type":"input","field":"q_b","title":"B","gs":{"kind":"text","score":10,"required":true,"scoreSource":"ai"}},
+          {"type":"input","field":"q_c","title":"C","gs":{"kind":"text","score":20,"required":true,"scoreSource":"ck"}}
         ]}]
         """;
 

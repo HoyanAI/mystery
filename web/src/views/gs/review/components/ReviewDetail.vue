@@ -48,8 +48,8 @@
             <div class="qtitle">
               <div>{{ q.title }}</div>
               <div v-if="!draft" class="tags">
-                <el-tag size="small" type="info">分值 {{ q.score }}</el-tag>
-                <el-tag size="small" effect="plain">{{ SOURCE_TEXT[q.scoreSource] || q.scoreSource }}</el-tag>
+                <el-tag size="small" type="info">{{ Number(q.score) > 0 ? '分值 ' + q.score : '不计分' }}</el-tag>
+                <el-tag v-if="Number(q.score) > 0" size="small" effect="plain">{{ SOURCE_TEXT[q.scoreSource] || q.scoreSource }}</el-tag>
                 <el-tag v-if="q.hiddenFromVisitor" size="small" type="warning">访问员不可见</el-tag>
                 <el-tag v-if="q.changedByVisitor" size="small" type="danger">补正中修改过</el-tag>
                 <el-tag v-if="q.skipped" size="small" type="info">已跳过</el-tag>
@@ -122,7 +122,8 @@
               <span v-else class="muted">—</span>
             </div>
 
-            <div v-if="!draft && edits[q.questionKey]">
+            <div v-if="!draft && q.scoreSource !== 'visitor' && !q.needsJudge" class="muted">无需判分</div>
+            <div v-else-if="!draft && edits[q.questionKey]">
               <template v-if="q.scoreSource === 'visitor'">
                 <template v-if="canEdit(q) && !valueEditing[q.questionKey] && !edits[q.questionKey].valueDirty && !q.ck?.value">
                   <el-button link type="primary" @click="valueEditing[q.questionKey] = true">修改答案</el-button>

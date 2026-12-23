@@ -23,9 +23,9 @@ class JudgedValueShapeTest {
     /** q_a 单选（o2 跳到 q_c，跳过 q_b），q_b 文本、q_c 文本，都计分 */
     private static QuestionnaireSchema schema() {
         return TestSchemas.schema(TestSchemas.module("m_1",
-            TestSchemas.single("q_a", "\"score\":10,\"scoreSource\":\"ck\",\"jumps\":{\"o2\":\"q_c\"}"),
-            TestSchemas.text("q_b", "\"score\":10,\"scoreSource\":\"ck\""),
-            TestSchemas.text("q_c", "\"score\":10,\"scoreSource\":\"ck\"")));
+            TestSchemas.single("q_a", "\"required\":true,\"score\":10,\"scoreSource\":\"ck\",\"jumps\":{\"o2\":\"q_c\"}"),
+            TestSchemas.text("q_b", "\"required\":true,\"score\":10,\"scoreSource\":\"ck\""),
+            TestSchemas.text("q_c", "\"required\":true,\"score\":10,\"scoreSource\":\"ck\"")));
     }
 
     @Test
@@ -52,7 +52,7 @@ class JudgedValueShapeTest {
         QuestionnaireSchema s = schema();
         ScoreEngine.Result r = ScoreEngine.compute(s, Map.of("q_a", Map.of("value", "o1")), ScoreEngine.PASS_RATE);
         assertEquals(10.0, r.questionScores().get("q_a"), 1e-9);
-        assertTrue(r.missingRequired().isEmpty());
+        assertEquals(List.of("q_b", "q_c"), r.missingRequired());
     }
 
     @Test

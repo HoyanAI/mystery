@@ -79,7 +79,7 @@
               </div>
             </div>
             <div class="round-meta muted">
-              <span>{{ selectedRound.questionnaireName || expandedGroup?.name }} · {{ selectedRound.versionNo ? 'v' + selectedRound.versionNo : '版本不可用' }}</span>
+              <span>{{ selectedRound.questionnaireName || expandedGroup?.name }} · {{ selectedRound.versionNo ? 'v' + selectedRound.versionNo : '版本不可用' }} {{ selectedRound.versionName }}</span>
               <span>{{ selectedRound.startDate }} 至 {{ selectedRound.endDate }}</span>
               <span>{{ selectedRound.storeCount }} 家门店</span>
             </div>

@@ -53,6 +53,12 @@ describe('changedItems', () => {
     q({ questionKey: 'd', skipped: true })
   ];
   const edits = () => Object.fromEntries(qs.map((x) => [x.questionKey, initEdit(x)]));
+  it('选答题不提交或校验判定分', () => {
+    const optional = q({ score: 0, needsJudge: false, scoreSource: 'ai' });
+    const data = { q1: { ...initEdit(optional), judged: 5 } };
+    expect(changedItems([optional], data, false)).toEqual([]);
+    expect(firstEditError([optional], data, false)).toBe('');
+  });
   it('未改动为空', () => expect(changedItems(qs, edits(), false)).toEqual([]));
   it('只含改动过的题，跳过与 QC 不提交', () => {
     const e = edits();

@@ -48,11 +48,11 @@ class GsAiDispatchServiceTest {
         [{"type":"gsModule","field":"m_1","title":"模块","children":[
           {"type":"radio","field":"q_a","title":"A","options":[{"label":"是","value":"o1","score":0},{"label":"否","value":"o2","score":0}],
            "gs":{"kind":"single","jumps":{"o2":"q_d"}}},
-          {"type":"input","field":"q_b","title":"B","gs":{"kind":"text","score":10,"scoreSource":"ai"}},
-          {"type":"input","field":"q_c","title":"C","gs":{"kind":"text","score":10,"scoreSource":"ai"}},
-          {"type":"input","field":"q_d","title":"D","gs":{"kind":"text","score":5,"scoreSource":"ai"}},
-          {"type":"input","field":"q_hid","title":"隐藏","gs":{"kind":"text","score":5,"scoreSource":"ai","hiddenFromVisitor":true}},
-          {"type":"gsAttachment","field":"q_img","title":"图","gs":{"kind":"image","score":5,"scoreSource":"ai"}}
+          {"type":"input","field":"q_b","title":"B","gs":{"kind":"text","score":10,"required":true,"scoreSource":"ai"}},
+          {"type":"input","field":"q_c","title":"C","gs":{"kind":"text","score":10,"required":true,"scoreSource":"ai"}},
+          {"type":"input","field":"q_d","title":"D","gs":{"kind":"text","score":5,"required":true,"scoreSource":"ai"}},
+          {"type":"input","field":"q_hid","title":"隐藏","gs":{"kind":"text","score":5,"required":true,"scoreSource":"ai","hiddenFromVisitor":true}},
+          {"type":"gsAttachment","field":"q_img","title":"图","gs":{"kind":"image","score":5,"required":true,"scoreSource":"ai"}}
         ]}]
         """;
 
@@ -168,6 +168,14 @@ class GsAiDispatchServiceTest {
         existing.add(visitor("q_b", "\"有内容\""));
         assertEquals(1, service("mock").processItems(List.of(bad, pendingItem(0))));
         verify(itemMapper, times(1)).update(isNull(), any(Wrapper.class));
+    }
+
+    @Test
+    void optionalAiQuestionIsNotDispatchedEvenWithAnAnswer() {
+        reviewData.version(7L).schema().questions().get(1).required = false;
+        existing.add(visitor("q_b", "\"有内容\""));
+        service("mock").dispatch(task, sheet);
+        assertEquals(List.of("q_c", "q_d", "q_hid", "q_img"), inserted().stream().map(GsAnswerItem::getQuestionKey).toList());
     }
 
     @Test

@@ -115,6 +115,23 @@ class GsAttachmentServiceTest {
         when(attachmentMapper.selectOne(any(Wrapper.class), eq(false))).thenReturn(a);
     }
 
+    @Test
+    void visitorPreviewRechecksReleaseEvenWithAnExistingUrl() {
+        GsAttachment file = attachment(GsAttachmentStatus.SAVED, 1, 8);
+        stubOwned(file);
+        task.setStatus("qc");
+        for (String mode : List.of("local", "s3")) {
+            file.setStore(mode);
+            when(store.mode()).thenReturn(mode);
+            assertEquals("/gs/m/attachments/99/content", service.toVo(file).getPreviewUrl());
+            assertEquals(file, service.requirePreview(99L));
+        }
+        verify(store, never()).presignDownload(any(), any());
+        task.setStatus("released");
+        assertEquals(403, assertThrows(ServiceException.class, () -> service.requirePreview(99L)).getCode());
+        assertEquals(403, assertThrows(ServiceException.class, () -> service.state(99L)).getCode());
+    }
+
     // ------------------------------------------------------------ complete
 
     @Test

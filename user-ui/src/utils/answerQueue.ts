@@ -8,6 +8,7 @@ export interface AnswerItem {
 }
 
 export interface PendingState {
+  versionId?: number | string
   items: AnswerItem[]
   currentModule: string | null
 }
@@ -104,7 +105,7 @@ export function loadPending(taskId: string | number, storage: StorageLike | null
     const items = Array.isArray(p?.items)
       ? p.items.filter((i: any) => i && typeof i.questionKey === 'string' && typeof i.clientTime === 'number')
       : []
-    return { items, currentModule: typeof p?.currentModule === 'string' ? p.currentModule : null }
+    return { items, currentModule: typeof p?.currentModule === 'string' ? p.currentModule : null, versionId: p?.versionId }
   } catch {
     return empty
   }

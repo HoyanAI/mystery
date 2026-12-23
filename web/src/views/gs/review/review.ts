@@ -52,7 +52,7 @@ export const initEdit = (q: ReviewQuestion): QuestionEdit => ({
 });
 
 /** 题目是否可编辑：未被跳过，且当前不是 QC 步骤 */
-export const editable = (q: ReviewQuestion, isQcStep: boolean): boolean => !isQcStep && !q.skipped;
+export const editable = (q: ReviewQuestion, isQcStep: boolean): boolean => !isQcStep && !q.skipped && (q.scoreSource === 'visitor' || q.needsJudge);
 
 const sameValue = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 

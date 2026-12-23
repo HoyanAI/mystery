@@ -50,7 +50,7 @@
           <el-table-column v-if="!project" label="项目" align="center" prop="projectName" show-overflow-tooltip />
           <el-table-column label="轮次名称" :min-width="project ? 140 : undefined" align="center" prop="roundName" show-overflow-tooltip />
           <el-table-column label="问卷版本" :min-width="project ? 170 : undefined" align="center" show-overflow-tooltip>
-            <template #default="scope">{{ scope.row.questionnaireName }} v{{ scope.row.versionNo }}</template>
+            <template #default="scope">{{ scope.row.questionnaireName }} v{{ scope.row.versionNo }} {{ scope.row.versionName }}</template>
           </el-table-column>
           <el-table-column v-if="project" label="门店与任务" align="center" width="156">
             <template #default="{ row }">{{ row.storeCount }} 家店 · {{ row.taskCount }} 个任务</template>
@@ -134,7 +134,7 @@
         </el-form-item>
         <el-form-item label="问卷版本" prop="versionId">
           <el-select v-model="form.versionId" placeholder="选择可用版本" :no-data-text="project ? '暂无可用版本' : undefined" :disabled="!questionnaireId" style="width: 100%">
-            <el-option v-for="v in versions" :key="v.versionId" :label="'v' + v.versionNo" :value="v.versionId" />
+            <el-option v-for="v in versions" :key="v.versionId" :label="['v' + v.versionNo, v.versionName].filter(Boolean).join(' · ')" :value="v.versionId" />
           </el-select>
         </el-form-item>
         <el-form-item label="轮次名称" prop="roundName">
@@ -265,8 +265,10 @@ const loadVersions = async (qid: number | string, versionId?: number | string) =
     questionnaires.value = questionnaires.value.filter((q) => q.questionnaireId !== qid);
     proxy?.$modal.msgWarning('该问卷暂无可用版本，请重新选择');
   }
-  // 仅回显仍可用的原版本，已停用时让用户重新选。
-  form.value.versionId = versions.value.find((v) => String(v.versionId) === String(versionId))?.versionId;
+  // 新选问卷默认使用最新可用版本。编辑时保留原选择，已停用则要求重新选。
+  form.value.versionId = versionId === undefined
+    ? versions.value[0]?.versionId
+    : versions.value.find((v) => String(v.versionId) === String(versionId))?.versionId;
 };
 
 const loadQuestionnaires = async (projectId: number | string, paperId?: number | string, versionId?: number | string) => {
@@ -409,7 +411,7 @@ const handleDelete = async (row: RoundVO) => {
 };
 
 const handlePublish = async (row: RoundVO) => {
-  if (!(await ask(proxy?.$modal.confirm('发布后将按名单生成 ' + row.storeCount + ' 个单店任务，名单与问卷版本不可再改（可增补门店）。确认发布轮次"' + row.roundName + '"吗？')))) return;
+  if (!(await ask(proxy?.$modal.confirm('发布后将按名单生成 ' + row.storeCount + ' 个单店任务，名单仅可增补。本轮无人填写时，问卷发布新版会同步更新本轮。确认发布轮次"' + row.roundName + '"吗？')))) return;
   await publishRound(row.roundId);
   await refreshAfterChange();
   proxy?.$modal.msgSuccess('发布成功');

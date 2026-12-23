@@ -50,6 +50,15 @@ public final class QuestionnaireSchema {
         public Map<String, Object> extra = new LinkedHashMap<>();
         /** 位置描述，用于错误信息，例如“第 2 个模块「迎宾」第 3 题” */
         public String where;
+
+        /** 选答题保留分值配置和答案，不参与计分或判定。显隐与跳题由各业务环节另行处理。 */
+        public boolean scored() {
+            return required && score.signum() > 0;
+        }
+
+        public BigDecimal effectiveScore() {
+            return scored() ? score : BigDecimal.ZERO;
+        }
     }
 
     /** 模块 */

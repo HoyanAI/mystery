@@ -14,7 +14,7 @@ import java.util.List;
 public class GsAppQuestionnaireVo {
 
     private Long versionId;
-    /** 只读：任务已提交（评分中、待 QC、已放行）时为 true，只能查看不能再填写 */
+    /** 评分中、待 QC 时为 true，放行后不再下发 */
     private Boolean readonly;
     /** 过滤后的渲染结构（form-create 规则） */
     private JsonNode renderSchema;

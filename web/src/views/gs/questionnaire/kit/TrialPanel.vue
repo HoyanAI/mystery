@@ -14,20 +14,21 @@
           <template #label>
             <span>{{ mi + 1 }}.{{ qi + 1 }} {{ q.title || '(未命名题目)' }}</span>
             <el-tag v-if="q.gs.required" size="small" type="danger" class="ml-1">必答</el-tag>
+            <el-tag v-else size="small" type="info" class="ml-1">选答 · 不计分</el-tag>
             <el-tag v-if="q.gs.hiddenFromVisitor" size="small" type="warning" class="ml-1">CK 填写</el-tag>
             <el-tag v-if="q.gs.hiddenFromClient" size="small" type="info" class="ml-1">客户不可见</el-tag>
             <el-tag v-if="isSkipped(q.field)" size="small" type="info" class="ml-1">被跳过</el-tag>
             <el-tag v-if="missing(q.field)" size="small" type="danger" class="ml-1">必答未答</el-tag>
-            <span v-if="result?.questionScores?.[q.field] != null" class="ml-2 score">
+            <span v-if="q.gs.required && result?.questionScores?.[q.field] != null" class="ml-2 score">
               得分 {{ result.questionScores[q.field] }} / {{ q.gs.score }}
             </span>
           </template>
           <div class="trial-q">
             <el-radio-group v-if="q.gs.kind === 'single'" v-model="inputs[q.field].value">
-              <el-radio v-for="o in q.options ?? []" :key="o.value" :value="o.value">{{ o.label }}（{{ o.score }} 分）</el-radio>
+              <el-radio v-for="o in q.options ?? []" :key="o.value" :value="o.value">{{ o.label }}<template v-if="q.gs.required && q.gs.score > 0">（{{ o.score }} 分）</template></el-radio>
             </el-radio-group>
             <el-checkbox-group v-else-if="q.gs.kind === 'multi'" v-model="inputs[q.field].value">
-              <el-checkbox v-for="o in q.options ?? []" :key="o.value" :value="o.value">{{ o.label }}（{{ o.score }} 分）</el-checkbox>
+              <el-checkbox v-for="o in q.options ?? []" :key="o.value" :value="o.value">{{ o.label }}<template v-if="q.gs.required && q.gs.score > 0">（{{ o.score }} 分）</template></el-checkbox>
             </el-checkbox-group>
             <el-input v-else-if="isMultiline(q)" v-model="inputs[q.field].value" type="textarea" :rows="3" :placeholder="q.props?.placeholder || '文字作答'" />
             <el-input v-else-if="q.gs.kind === 'text'" v-model="inputs[q.field].value" :placeholder="q.props?.placeholder || '文字作答'" />

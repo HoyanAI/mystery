@@ -212,10 +212,10 @@
     </el-dialog>
 
     <!-- 版本列表 -->
-    <el-dialog v-model="versionDialog.visible" :title="'版本：' + (versionDialog.name ?? '')" width="720px" append-to-body>
+    <el-dialog v-model="versionDialog.visible" :title="'版本：' + (versionDialog.name ?? '')" width="min(880px, 96vw)" append-to-body>
       <el-table v-loading="versionDialog.loading" border :data="versionDialog.list">
-        <el-table-column label="版本" align="center" width="80">
-          <template #default="scope">v{{ scope.row.versionNo }}</template>
+        <el-table-column label="版本" min-width="175" show-overflow-tooltip>
+          <template #default="scope">{{ versionLabel(scope.row) }}</template>
         </el-table-column>
         <el-table-column label="计分模式" align="center" width="100">
           <template #default="scope">{{ scoreModeLabel(scope.row.scoreMode) }}</template>
@@ -228,7 +228,7 @@
         <el-table-column label="发布时间" align="center" prop="publishedTime" width="170">
           <template #default="scope">{{ proxy?.parseTime(scope.row.publishedTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作" align="center">
+        <el-table-column label="操作" align="center" width="155">
           <template #default="scope">
             <el-button v-hasPermi="['gs:questionnaire:query']" link type="primary" @click="handleVersionDetail(scope.row)">题目表</el-button>
             <el-button v-hasPermi="['gs:questionnaire:edit']" link type="primary" @click="handleVersionStatus(scope.row)">
@@ -240,7 +240,7 @@
     </el-dialog>
 
     <!-- 版本题目表 -->
-    <el-dialog v-model="detailDialog.visible" :title="'题目表：v' + (detailDialog.versionNo ?? '')" width="1000px" append-to-body>
+    <el-dialog v-model="detailDialog.visible" :title="'题目表：' + detailDialog.label" width="1000px" append-to-body>
       <el-table v-loading="detailDialog.loading" border :data="detailDialog.questions" max-height="520">
         <el-table-column label="#" type="index" width="50" align="center" />
         <el-table-column label="模块" align="center" width="140" show-overflow-tooltip>
@@ -250,7 +250,7 @@
         <el-table-column label="题型" align="center" width="90">
           <template #default="scope">{{ KIND_LABELS[scope.row.kind as Kind] ?? scope.row.kind }}</template>
         </el-table-column>
-        <el-table-column label="分值" prop="score" align="center" width="70" />
+        <el-table-column label="配置分值" prop="score" align="center" width="94" />
         <el-table-column label="权重" prop="weight" align="center" width="70" />
         <el-table-column label="必答" align="center" width="60">
           <template #default="scope">{{ scope.row.required ? '是' : '' }}</template>
@@ -341,7 +341,7 @@ const versionDialog = reactive({ visible: false, loading: false, name: '' as str
 const detailDialog = reactive({
   visible: false,
   loading: false,
-  versionNo: undefined as number | undefined,
+  label: '',
   questions: [] as VersionQuestionRow[],
   modules: [] as VersionDetail['modules']
 });
@@ -567,6 +567,8 @@ const submitFileForm = () => {
 
 // ---- 版本
 
+const versionLabel = (v: VersionVO) => 'v' + v.versionNo + (v.versionName ? ' · ' + v.versionName : '');
+
 const handleVersions = async (row: QuestionnaireVO) => {
   versionDialog.name = row.questionnaireName;
   versionDialog.list = [];
@@ -582,7 +584,7 @@ const handleVersions = async (row: QuestionnaireVO) => {
 
 const handleVersionStatus = async (v: VersionVO) => {
   const text = v.status === '0' ? '停用' : '启用';
-  await proxy?.$modal.confirm('确认要' + text + '版本 v' + v.versionNo + ' 吗？');
+  await proxy?.$modal.confirm('确认要' + text + '版本 ' + versionLabel(v) + ' 吗？');
   await changeVersionStatus(v.versionId, v.status === '0' ? '1' : '0');
   v.status = v.status === '0' ? '1' : '0';
   proxy?.$modal.msgSuccess(text + '成功');
@@ -590,7 +592,7 @@ const handleVersionStatus = async (v: VersionVO) => {
 };
 
 const handleVersionDetail = async (v: VersionVO) => {
-  detailDialog.versionNo = v.versionNo;
+  detailDialog.label = versionLabel(v);
   detailDialog.questions = [];
   detailDialog.modules = [];
   detailDialog.visible = true;

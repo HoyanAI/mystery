@@ -17,6 +17,7 @@ import org.dromara.gs.questionnaire.domain.bo.GsQuestionnaireCloneBo;
 import org.dromara.gs.questionnaire.domain.bo.GsQuestionnaireDraftBo;
 import org.dromara.gs.questionnaire.domain.bo.GsQuestionnaireTrialBo;
 import org.dromara.gs.questionnaire.domain.bo.GsStatusBo;
+import org.dromara.gs.questionnaire.domain.vo.GsPublishImpactVo;
 import org.dromara.gs.questionnaire.domain.vo.GsPublishResultVo;
 import org.dromara.gs.questionnaire.domain.vo.GsQuestionnaireDetailVo;
 import org.dromara.gs.questionnaire.domain.vo.GsQuestionnaireVersionVo;
@@ -153,8 +154,15 @@ public class GsQuestionnaireController extends BaseController {
     @SaCheckPermission("gs:questionnaire:publish")
     @Log(title = "问卷发布", businessType = BusinessType.UPDATE, isSaveResponseData = false)
     @PostMapping("/{id}/publish")
-    public R<GsPublishResultVo> publish(@PathVariable Long id) {
-        return R.ok(questionnaireService.publish(id));
+    public R<GsPublishResultVo> publish(@PathVariable Long id, @RequestParam(required = false) String versionName) {
+        return R.ok(questionnaireService.publish(id, versionName));
+    }
+
+    /** 查看本问卷执行中及收尾中的轮次和填写人数 */
+    @SaCheckPermission(value = {"gs:questionnaire:edit", "gs:questionnaire:publish"}, mode = SaMode.OR)
+    @GetMapping("/{id}/publishImpact")
+    public R<GsPublishImpactVo> publishImpact(@PathVariable Long id) {
+        return R.ok(questionnaireService.publishImpact(id));
     }
 
     /**

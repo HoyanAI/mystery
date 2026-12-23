@@ -28,6 +28,7 @@ import org.dromara.gs.questionnaire.domain.GsQuestionnaire;
 import org.dromara.gs.questionnaire.domain.GsQuestionnaireVersion;
 import org.dromara.gs.questionnaire.domain.bo.GsQuestionnaireBo;
 import org.dromara.gs.questionnaire.domain.bo.GsQuestionnaireCloneBo;
+import org.dromara.gs.questionnaire.domain.vo.GsPublishImpactVo;
 import org.dromara.gs.questionnaire.domain.vo.GsPublishResultVo;
 import org.dromara.gs.questionnaire.domain.vo.GsQuestionnaireDetailVo;
 import org.dromara.gs.questionnaire.domain.vo.GsQuestionnaireVersionVo;
@@ -84,6 +85,7 @@ public class GsQuestionnaireServiceImpl implements IGsQuestionnaireService {
     private final GsQuestionnaireVersionMapper versionMapper;
     private final GsQModuleMapper moduleMapper;
     private final GsQQuestionMapper questionMapper;
+    private final GsPublicationRounds publicationRounds;
 
     @Override
     public TableDataInfo<GsQuestionnaireVo> selectPage(GsQuestionnaireBo bo, PageQuery pageQuery) {
@@ -252,7 +254,7 @@ public class GsQuestionnaireServiceImpl implements IGsQuestionnaireService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public GsPublishResultVo publish(Long questionnaireId) {
+    public GsPublishResultVo publish(Long questionnaireId, String versionName) {
         GsTenantGuard.requireBrandTenant();
         GsQuestionnaire q = require(questionnaireId);
         if ("1".equals(q.getStatus())) {
@@ -263,6 +265,10 @@ public class GsQuestionnaireServiceImpl implements IGsQuestionnaireService {
         List<String> problems = PublishChecker.check(schema, publishedKinds(questionnaireId), isTrialPassed(q));
         if (!problems.isEmpty()) {
             throw new ServiceException("发布检查未通过：\n" + String.join("\n", problems));
+        }
+        String name = versionName == null || versionName.isBlank() ? null : versionName.strip();
+        if (name != null && name.length() > 64) {
+            throw new ServiceException("版本名称不能超过64个字符");
         }
         int versionNo = q.getLatestVersionNo() + 1;
         // 带条件更新当作乐观锁：并发发布时只有一个能把 latest_version_no 推进，同时要求草稿没有在检查后被改
@@ -280,6 +286,7 @@ public class GsQuestionnaireServiceImpl implements IGsQuestionnaireService {
         v.setVersionId(IdWorker.getId());
         v.setQuestionnaireId(questionnaireId);
         v.setVersionNo(versionNo);
+        v.setVersionName(name);
         v.setScoreMode(q.getScoreMode());
         v.setRenderSchema(q.getDraftSchema());
         v.setStatus("0");
@@ -287,7 +294,15 @@ public class GsQuestionnaireServiceImpl implements IGsQuestionnaireService {
         v.setPublishedTime(new Date());
         versionMapper.insert(v);
         compile(v.getVersionId(), schema);
-        return new GsPublishResultVo(v.getVersionId(), versionNo);
+        GsPublishImpactVo impact = publicationRounds.apply(questionnaireId, v.getVersionId());
+        return new GsPublishResultVo(v.getVersionId(), versionNo, name, impact.rounds());
+    }
+
+    @Override
+    public GsPublishImpactVo publishImpact(Long questionnaireId) {
+        GsTenantGuard.requireBrandTenant();
+        require(questionnaireId);
+        return publicationRounds.preview(questionnaireId);
     }
 
     /** 把结构编译成模块表、题目表 */
@@ -342,7 +357,7 @@ public class GsQuestionnaireServiceImpl implements IGsQuestionnaireService {
         require(questionnaireId);
         return versionMapper.selectVoList(new LambdaQueryWrapper<GsQuestionnaireVersion>()
             .select(GsQuestionnaireVersion::getVersionId, GsQuestionnaireVersion::getQuestionnaireId,
-                GsQuestionnaireVersion::getVersionNo, GsQuestionnaireVersion::getScoreMode,
+                GsQuestionnaireVersion::getVersionNo, GsQuestionnaireVersion::getVersionName, GsQuestionnaireVersion::getScoreMode,
                 GsQuestionnaireVersion::getStatus, GsQuestionnaireVersion::getPublishedTime)
             .eq(GsQuestionnaireVersion::getQuestionnaireId, questionnaireId)
             .orderByDesc(GsQuestionnaireVersion::getVersionNo));
@@ -442,6 +457,7 @@ public class GsQuestionnaireServiceImpl implements IGsQuestionnaireService {
         vo.setVersionId(v.getVersionId());
         vo.setQuestionnaireId(v.getQuestionnaireId());
         vo.setVersionNo(v.getVersionNo());
+        vo.setVersionName(v.getVersionName());
         vo.setScoreMode(v.getScoreMode());
         vo.setStatus(v.getStatus());
         List<GsQModule> modules = moduleMapper.selectList(new LambdaQueryWrapper<GsQModule>()

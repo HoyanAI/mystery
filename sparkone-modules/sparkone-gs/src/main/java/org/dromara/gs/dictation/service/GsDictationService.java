@@ -92,7 +92,7 @@ public class GsDictationService {
 
     // ---------------------------------------------------------------- 上传
 
-    public GsDictationSubmitVo upload(Long taskId, String questionKey, Integer durationSec, MultipartFile file) {
+    public GsDictationSubmitVo upload(Long taskId, String questionKey, Integer durationSec, MultipartFile file, Long versionId) {
         if (!enabled()) {
             throw new ServiceException(UNAVAILABLE);
         }
@@ -112,6 +112,7 @@ public class GsDictationService {
         GsTask owned = access.requireOwnedTask(taskId);
         // 无锁预检：题目、任务与答卷可写、数量。拒绝的请求不会写入存储
         access.read(owned, () -> {
+            GsAppTaskAccess.checkVersion(owned, versionId);
             precheck(owned, visitorId, key);
             return null;
         });
@@ -130,6 +131,7 @@ public class GsDictationService {
         }
         try {
             access.write(taskId, ctx -> {
+                GsAppTaskAccess.checkVersion(ctx.task(), versionId);
                 GsAnswerSheet existing = access.findSheet(taskId, ctx.visitorId());
                 GsAppTaskAccess.requireWritableSheet(existing);
                 requireQuestion(ctx.task(), existing, key);
@@ -225,13 +227,16 @@ public class GsDictationService {
     // ---------------------------------------------------------------- 查询
 
     public GsDictationVo get(Long id) {
-        return toVo(requireOwned(id));
+        GsDictation record = requireOwned(id);
+        GsAppTaskAccess.requireContentReadable(access.requireOwnedTask(record.getTaskId()));
+        return toVo(record);
     }
 
     public List<GsDictationVo> list(Long taskId, String questionKey) {
         if (taskId == null || questionKey == null || questionKey.isBlank()) {
             throw new ServiceException("任务编号与题目标识不能为空");
         }
+        GsAppTaskAccess.requireContentReadable(access.requireOwnedTask(taskId));
         return VisitorScope.listOwned(mapper, new LambdaQueryWrapper<GsDictation>()
                 .eq(GsDictation::getTaskId, taskId).eq(GsDictation::getQuestionKey, questionKey.trim())
                 .orderByDesc(GsDictation::getCreateTime).orderByDesc(GsDictation::getDictationId),

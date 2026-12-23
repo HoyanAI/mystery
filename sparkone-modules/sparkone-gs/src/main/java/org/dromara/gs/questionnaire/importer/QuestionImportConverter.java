@@ -188,7 +188,7 @@ public final class QuestionImportConverter {
                 errors.add("评分来源不合法：" + abbreviate(sourceText) + "，可填 访问员、AI、CK");
             }
         }
-        if (score != null && score.signum() > 0) {
+        if (Boolean.TRUE.equals(required) && score != null && score.signum() > 0) {
             if (sourceText.isEmpty()) {
                 errors.add("计分题必须填写评分来源");
             } else if (source != null && Boolean.TRUE.equals(hiddenVisitor) && !"ck".equals(source)) {

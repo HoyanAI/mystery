@@ -329,8 +329,9 @@ public class GsReportService {
         r.setTitle(q.title);
         r.setKind(q.kind);
         r.setSkipped(skipped);
-        r.setMaxScore(q.score);
         r.setScore(skipped ? null : decimal(score));
+        // 旧报告里的选答题可能已有得分，展示原快照，不按新规则抹掉历史分值。
+        r.setMaxScore(q.required || r.getScore() != null ? q.score : null);
         r.setAnswerText(skipped ? null : GsReportRules.displayText(q, valueOf(answer)));
         if (staff) {
             r.setHiddenFromClient(q.hiddenFromClient);

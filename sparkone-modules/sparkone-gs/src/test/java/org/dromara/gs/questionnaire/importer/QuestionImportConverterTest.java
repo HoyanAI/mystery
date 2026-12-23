@@ -130,6 +130,17 @@ class QuestionImportConverterTest {
     }
 
     @Test
+    void optionalQuestionKeepsItsConfigurationWithoutRequiringAScoreSource() {
+        var v = single("接待", "选答");
+        v.setRequired("否");
+        v.setScoreSource("");
+        var imported = QuestionImportConverter.convert(rows(v), null);
+        var q = QuestionnaireSchemaParser.parse(imported.schema()).questions().getFirst();
+        assertFalse(q.scored());
+        assertEquals(10, q.score.intValueExact());
+    }
+
+    @Test
     void hiddenScoredQuestionMustBeCk() {
         GsQuestionImportVo bad = single("A", "q");
         bad.setHiddenFromVisitor("是");

@@ -499,6 +499,7 @@ public class GsRoundServiceImpl implements IGsRoundService {
         int rows = baseMapper.update(null, new LambdaUpdateWrapper<GsRound>()
             .eq(GsRound::getRoundId, round.getRoundId())
             .eq(GsRound::getStatus, round.getStatus())
+            .eq(GsRound::getVersionId, round.getVersionId())
             .setSql("status = status"));
         if (rows == 0) {
             throw new ServiceException(STALE);
@@ -650,6 +651,7 @@ public class GsRoundServiceImpl implements IGsRoundService {
             GsQuestionnaireVersion v = versions.get(r.getVersionId());
             if (v != null) {
                 vo.setVersionNo(v.getVersionNo());
+                vo.setVersionName(v.getVersionName());
                 vo.setQuestionnaireId(v.getQuestionnaireId());
                 GsQuestionnaire q = questionnaires.get(v.getQuestionnaireId());
                 if (q != null) {

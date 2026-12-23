@@ -1,7 +1,8 @@
 <template>
   <div class="detail-page">
     <van-loading v-if="loading && !item" class="loading" vertical>加载中</van-loading>
-    <van-empty v-else-if="!item" description="任务不存在或已撤回">
+    <van-empty v-else-if="!item" :description="loadError || '任务不存在或已撤回'">
+      <van-button v-if="loadError" round size="small" @click="refresh">重试</van-button>
       <van-button round size="small" @click="router.replace('/tasks')">返回我的任务</van-button>
     </van-empty>
 
@@ -10,29 +11,32 @@
         <div class="return-title">任务被退回，请补正后重新提交</div>
         <div class="return-text">{{ item.returnReason || '未填写原因' }}</div>
       </div>
+      <div v-else-if="isReleased(item)" class="done-box">任务已放行，仅可查看任务摘要</div>
       <div v-else-if="item.visitorStatus === 'submitted'" class="done-box">已提交，等待评分，答卷不可修改</div>
 
       <SurfaceCard tier="lowest">
-        <SectionHeader :title="item.storeName" :subtitle="item.tenantName">
+        <SectionHeader :title="item.storeName" :subtitle="isReleased(item) ? undefined : item.tenantName">
           <template #actions>
             <van-tag :type="visitorStatusTag(item.visitorStatus)" plain round>
-              {{ visitorStatusText[item.visitorStatus] }}
+              {{ taskStatusText(item) }}
             </van-tag>
           </template>
         </SectionHeader>
         <van-cell-group :border="false">
-          <van-cell title="门店编号" :value="item.storeCode || '—'" />
-          <van-cell title="城市" :value="item.city || '—'" />
-          <van-cell title="门店地址" :value="item.address || '—'" is-link @click="copyAddress" />
-          <van-cell title="单价" :value="`¥${item.finalPrice}`" />
-          <van-cell title="轮次" :value="item.roundName" />
+          <template v-if="!isReleased(item)">
+            <van-cell title="门店编号" :value="item.storeCode || '—'" />
+            <van-cell title="城市" :value="item.city || '—'" />
+            <van-cell title="门店地址" :value="item.address || '—'" is-link @click="copyAddress" />
+            <van-cell title="轮次" :value="item.roundName" />
+          </template>
+          <van-cell :title="isReleased(item) ? '金额' : '单价'" :value="`¥${item.finalPrice}`" />
           <van-cell title="执行时间" :value="`${item.startDate} 至 ${item.endDate}`" />
-          <van-cell title="提交次数" :value="String(item.submitCount ?? 0)" />
+          <van-cell v-if="!isReleased(item)" title="提交次数" :value="String(item.submitCount ?? 0)" />
         </van-cell-group>
-        <p class="hint">点击门店地址可复制</p>
+        <p v-if="!isReleased(item)" class="hint">点击门店地址可复制</p>
       </SurfaceCard>
 
-      <div class="actions">
+      <div v-if="!isReleased(item)" class="actions">
         <van-button round block type="primary" @click="goFill">{{ fillButtonText(item.visitorStatus) }}</van-button>
       </div>
     </template>
@@ -46,28 +50,38 @@ import { showToast } from 'vant'
 import { getTask, type TaskVo } from '@/api/task'
 import SurfaceCard from '@/components/common/SurfaceCard.vue'
 import SectionHeader from '@/components/common/SectionHeader.vue'
-import { fillButtonText, visitorStatusTag, visitorStatusText } from '@/utils/task'
+import { fillButtonText, isReleased, taskStatusText, visitorStatusTag } from '@/utils/task'
+import { useTaskRefresh } from '@/composables/useTaskRefresh'
+import { savePending } from '@/utils/answerQueue'
 
 const route = useRoute()
 const router = useRouter()
 const taskId = String(route.params.id)
 const item = ref<TaskVo | null>(null)
 const loading = ref(false)
+const loadError = ref('')
 
-onMounted(async () => {
+async function refresh() {
+  if (loading.value) return
   loading.value = true
+  loadError.value = ''
   try {
     const res = await getTask(taskId)
     item.value = (res.data as TaskVo) || null
-  } catch {
+    if (item.value && isReleased(item.value)) savePending(taskId, { items: [], currentModule: null })
+  } catch (error: any) {
     item.value = null
+    loadError.value = error?.message || '任务加载失败，请稍后重试'
   } finally {
     loading.value = false
   }
-})
+}
+
+onMounted(refresh)
+useTaskRefresh(refresh, () => item.value?.visitorStatus === 'submitted' && !isReleased(item.value))
 
 function goFill() {
-  if (!item.value) return
+  if (!item.value || isReleased(item.value)) return
   const readonly = item.value.visitorStatus === 'submitted'
   router.push({ path: `/tasks/${taskId}/fill`, query: readonly ? { readonly: '1' } : {} })
 }

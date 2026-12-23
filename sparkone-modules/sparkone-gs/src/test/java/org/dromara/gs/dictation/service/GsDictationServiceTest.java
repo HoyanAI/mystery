@@ -38,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -114,10 +115,24 @@ class GsDictationServiceTest {
     }
 
     @Test
+    void releasedTaskHidesBothDictationDetailAndList() {
+        GsDictationService svc = service("mock", speech);
+        GsTask task = new GsTask();
+        task.setStatus(GsTaskStatus.RELEASED);
+        when(access.requireOwnedTask(100L)).thenReturn(task);
+        try (var visitor = mockStatic(VisitorScope.class)) {
+            visitor.when(() -> VisitorScope.oneOwned(eq(mapper), any(), any())).thenReturn(row(1, "done"));
+            assertEquals(403, assertThrows(ServiceException.class, () -> svc.get(5L)).getCode());
+            assertEquals(403, assertThrows(ServiceException.class, () -> svc.list(100L, "q_a")).getCode());
+            visitor.verify(() -> VisitorScope.listOwned(eq(mapper), any(), any()), never());
+        }
+    }
+
+    @Test
     void offModeRejectsUploadAndOrganizeWithoutTouchingStorage() {
         GsDictationService svc = service("off", speech);
         MockMultipartFile f = new MockMultipartFile("file", "a.webm", "audio/webm", new byte[]{0x1A, 0x45, (byte) 0xDF, (byte) 0xA3});
-        ServiceException e = assertThrows(ServiceException.class, () -> svc.upload(1L, "q_a", 10, f));
+        ServiceException e = assertThrows(ServiceException.class, () -> svc.upload(1L, "q_a", 10, f, null));
         assertEquals("口述转写服务未开通，请手工填写", e.getMessage());
         assertThrows(ServiceException.class, () -> svc.organize(5L, null));
         verify(store, never()).put(anyString(), any(), anyLong(), anyString());
@@ -195,7 +210,7 @@ class GsDictationServiceTest {
     private void uploadObservation(GsTask task) {
         byte[] webmHeader = {0x1A, 0x45, (byte) 0xDF, (byte) 0xA3};
         service("mock", speech).upload(task.getTaskId(), "q_a", 10,
-            new MockMultipartFile("file", "a.webm", "audio/webm", webmHeader));
+            new MockMultipartFile("file", "a.webm", "audio/webm", webmHeader), task.getVersionId());
     }
 
     @Test

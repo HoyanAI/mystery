@@ -24,11 +24,14 @@ public final class GsMailTemplates {
         return "【" + s(i.brand()) + "】神秘访客邀请：" + s(i.storeName());
     }
 
-    public static String invitationBody(Info i, Date expireTime) {
+    public static String invitationBody(Info i, Date expireTime, String invitationUrl) {
+        String response = invitationUrl == null
+            ? "请登录访问员端，在“邀请”页面接受或拒绝。"
+            : "请打开以下链接，登录访问员端后查看该邀请并接受或拒绝。\n" + invitationUrl;
         return "您好，" + s(i.brand()) + " 邀请您执行一次神秘访客任务。\n\n"
             + taskLines(i)
             + "邀请有效期至：" + fmt(expireTime) + "\n\n"
-            + "请登录访问员端，在“邀请”页面接受或拒绝。";
+            + response;
     }
 
     public static String unselectedSubject(Info i) {

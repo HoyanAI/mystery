@@ -22,7 +22,7 @@
               {{ detail.latestVersionNo > 0 ? '已发布 v' + detail.latestVersionNo : '未发布' }}
             </el-tag>
             <el-tag v-if="detail" size="small" :type="effectiveTrialPassed ? 'success' : 'warning'">
-              {{ structureDirty || modeDirty ? '草稿待保存' : effectiveTrialPassed ? '草稿已试填' : '草稿未试填' }}
+              {{ effectiveTrialPassed ? '草稿已试填' : '草稿未试填' }}
             </el-tag>
             <div v-if="detail" class="score-mode">
               <label for="questionnaire-score-mode">计分方式</label>
@@ -43,6 +43,19 @@
         </div>
       </SurfaceCard>
 
+      <PublishImpact
+        v-if="alive && detail && !loadIssues.length && checkPermi(['gs:questionnaire:edit', 'gs:questionnaire:publish'])"
+        :key="detail.questionnaireId"
+        ref="impactRef"
+        :questionnaire-id="detail.questionnaireId"
+        :latest-version-no="detail.latestVersionNo"
+        :dirty="isDirty()"
+        @published="detail.latestVersionNo = $event"
+        @error="showServerProblems('发布检查未通过', $event)"
+      />
+      <el-alert v-if="saveError" type="error" show-icon :closable="false" class="mb-2" title="草稿未完整保存">
+        {{ saveError }} 修改后会再次自动保存，也可以点击「保存草稿」重试。
+      </el-alert>
       <el-alert v-if="loadIssues.length" type="error" show-icon :closable="false" class="mb-2" title="草稿无法载入，为避免覆盖已有内容，已禁止保存">
         <div v-for="(m, i) in loadIssues" :key="i">{{ m }}</div>
       </el-alert>
@@ -76,9 +89,10 @@
         <span>{{ modules.length }} 个模块</span>
         <span>{{ totals.questions }} 道题</span>
         <span>{{ totals.scored }} 道计分题</span>
-        <el-tooltip content="合计所有模块中分值大于 0 的题，包含隐藏题和可能跳过的题，不应用权重。">
+        <el-tooltip content="只合计必答且分值大于 0 的题，包含隐藏题和可能跳过的题，不应用权重。选答题不计分。">
           <span tabindex="0">配置分值合计 <strong>{{ totals.points }}</strong> 分 <el-icon><InfoFilled /></el-icon></span>
         </el-tooltip>
+        <span v-if="detail && !loading && !loadIssues.length" class="draft-state">{{ draftState }}</span>
       </footer>
     </template>
 
@@ -100,7 +114,7 @@
 // 构建时随本页进入独立分包。
 import FcDesigner from '@form-create/vant-designer';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
-import { getQuestionnaire, publishQuestionnaire, saveQuestionnaireDraft, updateQuestionnaire } from '@/api/gs/questionnaire';
+import { getQuestionnaire, saveQuestionnaireDraft, updateQuestionnaire } from '@/api/gs/questionnaire';
 import { QuestionnaireDetail } from '@/api/gs/questionnaire/types';
 import { checkPermi } from '@/utils/permission';
 import { BRAND_TENANT_TIP_QUESTIONNAIRE, isDefaultTenant } from '../common/tenant';
@@ -110,6 +124,7 @@ import { ContractModule, ConvertError, contractToDesigner, findScriptMarkers, de
 import { buildConfig, buildMenu, designerModules, fixCopiedFields, installDesigner, registerGsDragRules, unwrapDesignerRule } from './kit/designerConfig';
 import { mountVantStyle, unmountVantStyle } from './kit/vantStyle';
 import TrialPanel from './kit/TrialPanel.vue';
+import PublishImpact from './PublishImpact.vue';
 
 const instance = getCurrentInstance() as ComponentInternalInstance;
 const { proxy } = instance;
@@ -133,6 +148,10 @@ const compactPane = ref<'left' | 'right' | ''>('');
 const loadIssues = ref<string[]>([]);
 const loading = ref(false);
 const saving = ref(false);
+const autoSaving = ref(false);
+const saveError = ref('');
+const savedAutomatically = ref(false);
+const impactRef = ref<InstanceType<typeof PublishImpact>>();
 const trialPassed = ref(false);
 const trialOpen = ref(false);
 const trialContract = ref<ContractModule[]>([]);
@@ -155,22 +174,29 @@ let vantMounted = false;
 const canEdit = computed(() => !!detail.value && !loading.value && !saving.value && !loadIssues.value.length && checkPermi(['gs:questionnaire:edit']));
 const nameDirty = computed(() => !!detail.value && metadata.name !== detail.value.questionnaireName);
 const modeDirty = computed(() => !!detail.value && metadata.mode !== detail.value.scoreMode);
-const structureDirty = computed(() => {
+const currentJson = computed(() => {
   try {
-    return !!snapshot.value && !!designerRef.value && designerRef.value.getJson() !== snapshot.value;
+    return snapshot.value && designerRef.value ? designerRef.value.getJson() : '';
   } catch {
-    return false;
+    return '';
   }
 });
+const structureDirty = computed(() => !!snapshot.value && currentJson.value !== snapshot.value);
 const effectiveTrialPassed = computed(() => trialPassed.value && !modeDirty.value && !structureDirty.value);
 const isDirty = () => nameDirty.value || modeDirty.value || structureDirty.value;
+const draftState = computed(() => {
+  if (saving.value || autoSaving.value) return '正在保存草稿…';
+  if (saveError.value) return '保存失败';
+  if (isDirty()) return '草稿待保存';
+  return savedAutomatically.value ? '草稿已自动保存' : '已开启自动保存';
+});
 
 const modules = computed(() => designerModules(designerRef.value));
 const liveQuestions = computed(() => modules.value.flatMap(({ children }) =>
   children.map(unwrapDesignerRule).filter(rule => isQuestionType(rule?.type))
 ));
 const totals = computed(() => {
-  const scores = liveQuestions.value.map(rule => Number(rule.gs?.score) || 0).filter(score => score > 0);
+  const scores = liveQuestions.value.filter(rule => rule.gs?.required === true).map(rule => Number(rule.gs?.score) || 0).filter(score => score > 0);
   return { questions: liveQuestions.value.length, scored: scores.length, points: scores.reduce((sum, score) => sum + Math.round(score * 100), 0) / 100 };
 });
 const selectedItem = computed(() => {
@@ -227,7 +253,7 @@ const toggleCompactPane = (pane: 'left' | 'right') => {
 watchEffect(() => {
   const entries = liveQuestions.value.map(rule => ({
     element: rule.__fc__?.parent?.exportEl?.$el as HTMLElement | undefined,
-    score: Number(rule.gs?.score) || 0
+    score: rule.gs?.required === true ? Number(rule.gs?.score) || 0 : 0
   }));
   for (const { element, score } of entries) {
     const title = element?.querySelector('.fc-form-title');
@@ -261,6 +287,9 @@ const waitDesigner = async (): Promise<any> => {
 
 const load = async () => {
   if (defaultTenant.value || !questionnaireId.value) return;
+  clearTimeout(saveTimer);
+  saveError.value = '';
+  savedAutomatically.value = false;
   const id = questionnaireId.value;
   const seq = ++loadSequence;
   loading.value = true;
@@ -314,19 +343,6 @@ const load = async () => {
   }
 };
 
-/** 把设计器规则转成契约；有问题时列出全部并返回空 */
-const buildContract = (): ContractModule[] | undefined => {
-  try {
-    return designerToContract(designerRef.value.getRule());
-  } catch (e) {
-    if (e instanceof ConvertError) {
-      showProblems('结构有问题，未保存', e.issues);
-      return undefined;
-    }
-    throw e;
-  }
-};
-
 const fieldsOf = (rules: unknown) => flattenQuestions(rules).map((q) => q.field).join(',');
 
 const rename = async () => {
@@ -355,47 +371,91 @@ const changeMode = async (mode: string) => {
   }
 };
 
-/** 保存草稿；成功返回保存的契约 */
-const saveDraft = async (): Promise<ContractModule[] | undefined> => {
-  if (!designerRef.value || !canEdit.value || !detail.value) return undefined;
+/** 两个接口分开记录已成功的部分，异步返回时只认发出请求时的那份内容。 */
+const persistDraft = async (automatic: boolean): Promise<ContractModule[] | undefined> => {
+  if (!designerRef.value || !detail.value || !loadedId) return;
   const id = loadedId;
+  const seq = loadSequence;
   const d = designerRef.value;
-  const needsDraft = structureDirty.value || (!hasSavedSchema && !nameDirty.value && !modeDirty.value);
-  const contract = buildContract();
-  if (!contract) return undefined;
-  saving.value = true;
+  const needsDraft = structureDirty.value || (!automatic && !hasSavedSchema && !nameDirty.value && !modeDirty.value);
+  const needsMetadata = nameDirty.value || modeDirty.value;
+  const { name: questionnaireName, mode: scoreMode } = metadata;
+  // 草稿保存已串行，网络失败后可以立刻重试相同内容。
+  const options = { allowImmediateRetry: true };
+  saveError.value = '';
   try {
+    const contract = designerToContract(d.getRule());
     if (needsDraft) {
       const submittedJson = d.getJson();
-      await saveQuestionnaireDraft(id, contract);
-      if (id !== loadedId) return undefined;
+      await saveQuestionnaireDraft(id, contract, automatic, options);
+      if (seq !== loadSequence) return;
       hasSavedSchema = true;
       if (d.getJson() === submittedJson && fieldsOf(d.getRule()) !== fieldsOf(contract)) {
         d.setRule(contractToDesigner(contract));
         await nextTick();
+        if (seq !== loadSequence) return;
         snapshot.value = d.getJson();
       } else {
         snapshot.value = submittedJson;
       }
       trialPassed.value = false;
     }
-    if (nameDirty.value || modeDirty.value) {
-      const { name: questionnaireName, mode: scoreMode } = metadata;
-      await updateQuestionnaire({ questionnaireId: id, questionnaireName, scoreMode });
-      if (id !== loadedId || !detail.value) return undefined;
+    if (needsMetadata) {
+      await updateQuestionnaire({ questionnaireId: id, questionnaireName, scoreMode }, automatic, options);
+      if (seq !== loadSequence || !detail.value) return;
       if (detail.value.scoreMode !== scoreMode) trialPassed.value = false;
       detail.value = { ...detail.value, questionnaireName, scoreMode };
     }
-    const { data } = await getQuestionnaire(id);
-    if (id !== loadedId) return undefined;
-    trialPassed.value = !!data.trialPassed;
-    detail.value = data;
+    if (needsDraft || needsMetadata) savedAutomatically.value = automatic;
     return contract;
   } catch (e) {
-    showServerProblems('保存草稿失败', e);
-    return undefined;
+    if (seq !== loadSequence) return;
+    saveError.value = e instanceof Error ? e.message.split(/\r?\n/)[0] : '保存失败，请检查网络或题目配置。';
+    if (!automatic) showServerProblems('保存草稿失败', e);
+  }
+};
+
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+let pendingSave: Promise<ContractModule[] | undefined> | undefined;
+const scheduleSave = () => {
+  clearTimeout(saveTimer);
+  if (!loadedId || !canEdit.value || !isDirty() || trialOpen.value || impactRef.value?.visible) return;
+  saveTimer = setTimeout(async () => {
+    if (!canEdit.value || !isDirty() || !loadedId || pendingSave || trialOpen.value || impactRef.value?.visible) return;
+    autoSaving.value = true;
+    pendingSave = persistDraft(true);
+    try {
+      await pendingSave;
+    } finally {
+      pendingSave = undefined;
+      autoSaving.value = false;
+      // 保存期间可继续输入，只有又发生了修改才继续保存。失败时等下一次编辑或手动重试。
+      if (!saveError.value) scheduleSave();
+    }
+  }, 1500);
+};
+watch([currentJson, () => metadata.name, () => metadata.mode], () => {
+  saveError.value = '';
+  scheduleSave();
+});
+watch([trialOpen, () => impactRef.value?.visible], () => {
+  if (!saveError.value) scheduleSave();
+});
+
+/** 手动保存、试填和发布先等正在进行的自动保存完成，再按最新画布一次性补齐差异。 */
+const saveDraft = async () => {
+  if (!canEdit.value || !loadedId) return;
+  const seq = loadSequence;
+  clearTimeout(saveTimer);
+  saving.value = true;
+  try {
+    await pendingSave;
+    if (seq !== loadSequence) return;
+    const contract = await persistDraft(false);
+    if (contract && !isDirty()) return contract;
   } finally {
     saving.value = false;
+    if (!saveError.value) scheduleSave();
   }
 };
 
@@ -411,16 +471,7 @@ const handleTrial = async () => {
 };
 
 const handlePublish = async () => {
-  const contract = await saveDraft();
-  if (!contract) return;
-  try {
-    await proxy?.$modal.confirm('发布后生成新的版本，已发布的版本不能再修改。确认发布？');
-    const res = await publishQuestionnaire(questionnaireId.value);
-    proxy?.$modal.msgSuccess('发布成功，版本 v' + res.data.versionNo);
-    if (detail.value) detail.value.latestVersionNo = res.data.versionNo;
-  } catch (e) {
-    showServerProblems('发布检查未通过', e);
-  }
+  if (await saveDraft()) impactRef.value?.confirm();
 };
 
 /** 复制、粘贴后把复制品的标识改成 q_/m_ 前缀的新标识 */
@@ -451,11 +502,18 @@ const unmountStyle = () => {
 };
 
 const confirmLeaving = async () => {
+  if (saving.value || impactRef.value?.publishing) {
+    proxy?.$modal.msgWarning('正在保存或发布，请稍后再离开');
+    return false;
+  }
+  await pendingSave;
   if (!isDirty()) return true;
+  clearTimeout(saveTimer);
   try {
     await ElMessageBox.confirm('有未保存的修改，离开后会丢失，确认离开？', '提示', { type: 'warning' });
     return true;
   } catch {
+    if (!saveError.value) scheduleSave();
     return false;
   }
 };
@@ -470,7 +528,7 @@ watch([questionnaireId, () => route.query.projectId], ([id]) => {
 });
 
 const beforeUnload = (event: BeforeUnloadEvent) => {
-  if (route.path === DESIGNER_PATH && isDirty()) {
+  if (route.path === DESIGNER_PATH && (isDirty() || saving.value || autoSaving.value || impactRef.value?.publishing)) {
     event.preventDefault();
     event.returnValue = '';
   }
@@ -492,6 +550,7 @@ onActivated(() => {
   }
 });
 onDeactivated(() => {
+  clearTimeout(saveTimer);
   loadSequence++;
   alive.value = false;
   maximized.value = false;
@@ -500,6 +559,7 @@ onDeactivated(() => {
   setTimeout(restoreGlobals, 0);
 });
 onBeforeUnmount(() => {
+  clearTimeout(saveTimer);
   loadSequence++;
   window.removeEventListener('beforeunload', beforeUnload);
   unmountStyle();
@@ -588,6 +648,7 @@ onBeforeUnmount(() => {
   line-height: 24px;
 }
 .designer-footer strong { font-size: 18px; color: var(--el-color-primary); }
+.draft-state { margin-left: auto; font-size: 14px; color: var(--el-text-color-regular); }
 .designer-footer .el-icon { vertical-align: middle; }
 /* 覆盖拖拽容器的 break-all，保留短英文和括号，超长单词才在行内拆分。 */
 .designer-wrap :deep(.gs-module__body .fc-form-title) { word-break: normal; overflow-wrap: anywhere; }

@@ -15,7 +15,7 @@ import java.util.Set;
  * <li>每题得分 earned 落在 [0, score]：single 取所选选项分；multi 取选项分之和并封顶；rating 为 作答值 / maxRating x score；
  * 其他题型取判定层给出的 {@code {"judged": 数值}}。任何题型只要作答带判定得分，都以判定得分为准；
  * 判定包装里的 {@code value} 是作答内容（跳转、选项计算用）。未作答记 0。</li>
- * <li>计入分母的题：score &gt; 0、未被跳过，且对访问员和客户均可见。</li>
+ * <li>计入分母的题：必答、score &gt; 0、未被跳过，且对访问员和客户均可见。</li>
  * <li>pass_rate：Σearned / Σscore x 100；weighted：Σ(weight x earned / score) / Σweight x 100。
  * 模块分按模块内计入题算；总分按全部计入题算。分母为 0 时为 null。</li>
  * <li>取整规则：全程 BigDecimal 精确计算（数值取 JSON 的十进制文本，不经 double；除法保留 34 位有效数字），
@@ -67,7 +67,7 @@ public final class ScoreEngine {
                 if (q.required && !AnswerValues.answered(a)) {
                     missing.add(q.key);
                 }
-                if (q.score.signum() <= 0 || q.hiddenFromVisitor || q.hiddenFromClient) {
+                if (!q.scored() || q.hiddenFromVisitor || q.hiddenFromClient) {
                     questionScores.put(q.key, null);
                     continue;
                 }

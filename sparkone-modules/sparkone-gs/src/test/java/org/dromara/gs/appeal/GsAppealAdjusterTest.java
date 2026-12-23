@@ -38,9 +38,9 @@ class GsAppealAdjusterTest {
     private static final String SCHEMA = """
         [{"type":"gsModule","field":"m_1","title":"模块","children":[
           {"type":"radio","field":"q_a","title":"A","options":[{"label":"是","value":"o1","score":10},{"label":"否","value":"o2","score":0}],
-           "gs":{"kind":"single","score":10,"scoreSource":"visitor","jumps":{"o2":"q_c"}}},
-          {"type":"input","field":"q_b","title":"B","gs":{"kind":"text","score":10,"scoreSource":"ai"}},
-          {"type":"input","field":"q_c","title":"C","gs":{"kind":"text","score":20,"scoreSource":"ck"}},
+           "gs":{"kind":"single","score":10,"required":true,"scoreSource":"visitor","jumps":{"o2":"q_c"}}},
+          {"type":"input","field":"q_b","title":"B","gs":{"kind":"text","score":10,"required":true,"scoreSource":"ai"}},
+          {"type":"input","field":"q_c","title":"C","gs":{"kind":"text","score":20,"required":true,"scoreSource":"ck"}},
           {"type":"gsAttachment","field":"q_i","title":"照片","gs":{"kind":"image"}}
         ]}]
         """;
@@ -67,6 +67,15 @@ class GsAppealAdjusterTest {
 
     private FinalAnswerComposer.Result compose(Map<String, List<LayerItem>> layers) {
         return FinalAnswerComposer.compose(schema, layers, "pass_rate");
+    }
+
+    @Test
+    void optionalQuestionsRejectScoreChangesAndKeepTheAnswer() {
+        schema.questions().get(1).required = false;
+        assertThrows(ServiceException.class, () -> GsAppealAdjuster.validate(schema, List.of(item("q_b", 9, null))));
+        var result = compose(base());
+        assertEquals("文本B", result.questions().get("q_b").answer());
+        assertNull(result.questions().get("q_b").earned());
     }
 
     @Test

@@ -4,6 +4,7 @@ import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.common.mybatis.core.page.TableDataInfo;
 import org.dromara.gs.questionnaire.domain.bo.GsQuestionnaireBo;
 import org.dromara.gs.questionnaire.domain.bo.GsQuestionnaireCloneBo;
+import org.dromara.gs.questionnaire.domain.vo.GsPublishImpactVo;
 import org.dromara.gs.questionnaire.domain.vo.GsPublishResultVo;
 import org.dromara.gs.questionnaire.domain.vo.GsQuestionnaireDetailVo;
 import org.dromara.gs.questionnaire.domain.vo.GsQuestionnaireVersionVo;
@@ -50,7 +51,10 @@ public interface IGsQuestionnaireService {
     GsTrialResultVo trial(Long questionnaireId, Map<String, Object> answers);
 
     /** 检查并发布，生成版本、模块表、题目表 */
-    GsPublishResultVo publish(Long questionnaireId);
+    GsPublishResultVo publish(Long questionnaireId, String versionName);
+
+    /** 预览当前各轮次的填写情况与换版范围 */
+    GsPublishImpactVo publishImpact(Long questionnaireId);
 
     /** 版本列表（新的在前） */
     List<GsQuestionnaireVersionVo> listVersions(Long questionnaireId);

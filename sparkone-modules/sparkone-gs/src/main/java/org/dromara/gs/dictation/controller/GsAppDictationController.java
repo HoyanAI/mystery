@@ -43,9 +43,10 @@ public class GsAppDictationController {
     @RateLimiter(key = "#{T(org.dromara.common.satoken.utils.LoginHelper).getUserId()}", time = 60, count = 5)
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public R<GsDictationSubmitVo> upload(@RequestParam Long taskId, @RequestParam String questionKey,
+                                         @RequestParam(required = false) Long versionId,
                                          @RequestParam Integer durationSec,
                                          @RequestPart("file") MultipartFile file) {
-        return R.ok(dictationService.upload(taskId, questionKey, durationSec, file));
+        return R.ok(dictationService.upload(taskId, questionKey, durationSec, file, versionId));
     }
 
     /** 本人这道题的口述记录，按时间倒序 */

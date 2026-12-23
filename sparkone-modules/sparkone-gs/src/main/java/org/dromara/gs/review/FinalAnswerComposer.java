@@ -19,7 +19,7 @@ import java.util.Set;
  * 跳转用最终答案计算，所以 CK 改了单选答案后跳过集合随之变化。</li>
  * <li>判定得分：取 申诉 &gt; CK &gt; AI（judge_status = ok）里最上层有 {@code judged} 的一层。</li>
  * <li>访问员计分题（scoreSource = visitor）得分由引擎按最终答案算出；AI、CK 计分题以判定得分为准。</li>
- * <li>“需要判定”的题：没被跳过、分值大于 0、评分来源是 ai 或 ck。包括对访问员隐藏的题。没有判定得分的列入 missing，
+ * <li>“需要判定”的题：没被跳过、必答、分值大于 0、评分来源是 ai 或 ck。包括对访问员隐藏的题。没有判定得分的列入 missing，
  * 这样 AI 失败的题（失败层不参与）自然转给 CK。</li>
  * </ul>
  * 层的作答值形状：访问员层是作答本身；AI 层是 {@code {"judged": 分数}}；CK、申诉层是 {@code {"judged": 分数, "value": 答案}}（两个键都可省）。
@@ -167,9 +167,9 @@ public final class FinalAnswerComposer {
             missing.isEmpty() ? score.total() : null, score);
     }
 
-    /** 该题的得分是否来自判定层（分值大于 0 且评分来源是 ai 或 ck） */
+    /** 该题的得分是否来自判定层（必答、分值大于 0 且评分来源是 ai 或 ck） */
     public static boolean judgeSource(QuestionnaireSchema.Question q) {
-        return q.score.signum() > 0 && ("ai".equals(q.scoreSource) || "ck".equals(q.scoreSource));
+        return q.scored() && ("ai".equals(q.scoreSource) || "ck".equals(q.scoreSource));
     }
 
     private static boolean changedByVisitor(List<LayerItem> items) {

@@ -27,6 +27,8 @@ public class GsQuestionnaireVersion extends TenantEntity {
 
     /** 版本号 */
     private Integer versionNo;
+    /** 可选显示名，版本编号始终由系统生成 */
+    private String versionName;
 
     /** 计分模式 */
     private String scoreMode;

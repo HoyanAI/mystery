@@ -57,14 +57,36 @@ class QuestionnaireVectorsTest {
     }
 
     @Test
+    void optionalAnswersAffectJumpsButNeverScoresOrRequiredChecks() {
+        var schema = TestSchemas.schema(
+            TestSchemas.module("m_optional",
+                TestSchemas.single("q_skip", "\"required\":false,\"score\":80,\"weight\":9,\"jumps\":{\"o1\":\"q_final\"}"),
+                TestSchemas.text("q_optional", "\"required\":false,\"score\":50,\"scoreSource\":\"ck\"")),
+            TestSchemas.module("m_required",
+                TestSchemas.single("q_final", "\"required\":true,\"score\":10,\"scoreSource\":\"visitor\"")));
+        assertTrue(PublishChecker.checkStructure(schema).isEmpty());
+        assertTrue(SubmitChecker.check(schema, Map.of("q_final", "o1"), Map.of()).isEmpty());
+        for (String mode : List.of(ScoreEngine.PASS_RATE, ScoreEngine.WEIGHTED)) {
+            var r = ScoreEngine.compute(schema, Map.of("q_skip", "o2", "q_optional", Map.of("judged", 7), "q_final", "o1"), mode);
+            assertEquals(100.0, r.total());
+            assertNull(r.moduleScores().get("m_optional"));
+            assertNull(r.questionScores().get("q_optional"));
+            assertNull(r.questionScores().get("q_skip"));
+            assertEquals(List.of(), r.missingRequired());
+            assertEquals(100.0, ScoreEngine.compute(schema, Map.of("q_final", "o1"), mode).total());
+            assertEquals(List.of("q_optional"), ScoreEngine.compute(schema, Map.of("q_skip", "o1"), mode).skipped());
+        }
+    }
+
+    @Test
     void customerHiddenQuestionContributesNeitherPointsNorWeight() {
         var schema = TestSchemas.schema(
             TestSchemas.module("m_visible",
-                TestSchemas.single("q_full", "\"score\":10,\"weight\":3,\"scoreSource\":\"visitor\""),
-                TestSchemas.single("q_zero", "\"score\":10,\"weight\":1,\"scoreSource\":\"visitor\"")),
+                TestSchemas.single("q_full", "\"required\":true,\"score\":10,\"weight\":3,\"scoreSource\":\"visitor\""),
+                TestSchemas.single("q_zero", "\"required\":true,\"score\":10,\"weight\":1,\"scoreSource\":\"visitor\"")),
             TestSchemas.module("m_hidden",
                 TestSchemas.single("q_internal",
-                    "\"score\":10,\"weight\":9,\"scoreSource\":\"visitor\",\"hiddenFromClient\":true")));
+                    "\"required\":true,\"score\":10,\"weight\":9,\"scoreSource\":\"visitor\",\"hiddenFromClient\":true")));
         Map<String, Object> answers = Map.of("q_full", "o1", "q_zero", "o2", "q_internal", "o1");
         var weighted = ScoreEngine.compute(schema, answers, ScoreEngine.WEIGHTED);
         assertEquals(75.0, weighted.total());
@@ -79,7 +101,7 @@ class QuestionnaireVectorsTest {
     @Test
     void allHiddenLeavesTotalEmpty() {
         var schema = TestSchemas.schema(TestSchemas.module("m_hidden",
-            TestSchemas.text("q_h", "\"score\":10,\"scoreSource\":\"ck\",\"hiddenFromVisitor\":true")));
+            TestSchemas.text("q_h", "\"required\":true,\"score\":10,\"scoreSource\":\"ck\",\"hiddenFromVisitor\":true")));
         var result = ScoreEngine.compute(schema, Map.of("q_h", Map.of("judged", 8)), ScoreEngine.PASS_RATE);
         assertNull(result.total());
         assertNull(result.moduleScores().get("m_hidden"));

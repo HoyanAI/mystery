@@ -14,7 +14,7 @@ const modules = [
     type: 'gsModule',
     field: 'm_1',
     title: 'm',
-    children: [q('q_s', 'radio'), q('q_m', 'checkbox'), q('q_t', 'input', { score: 5 }), q('q_n', 'stepper'), q('q_r', 'rate'), q('q_a', 'gsAttachment', { kind: 'audio', score: 3 })]
+    children: [q('q_s', 'radio'), q('q_m', 'checkbox'), q('q_t', 'input', { score: 5, required: true }), q('q_n', 'stepper'), q('q_r', 'rate'), q('q_a', 'gsAttachment', { kind: 'audio', score: 3, required: true })]
   }
 ] as unknown as ContractModule[];
 
@@ -42,6 +42,13 @@ describe('试填作答', () => {
   it('有判定得分时作答以判定得分为准', () => {
     const a = buildTrialAnswers(modules, { q_t: { value: '文字', judged: 2.5 }, q_a: { judged: 0 } });
     expect(a).toEqual({ q_t: { judged: 2.5 }, q_a: { judged: 0 } });
+  });
+
+  it('有分值的选答题保留实际答案，忽略旧判定分', () => {
+    const optional = q('q_note', 'input', { required: false, score: 5, scoreSource: 'ck' });
+    expect(needsJudged(optional)).toBe(false);
+    const group = [{ ...modules[0], children: [optional] }];
+    expect(buildTrialAnswers(group, { q_note: { value: '备注', judged: 4 } })).toEqual({ q_note: '备注' });
   });
 
   it('空多选、未作答的题不出现', () => {
