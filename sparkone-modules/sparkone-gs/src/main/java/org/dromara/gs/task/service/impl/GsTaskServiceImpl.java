@@ -30,6 +30,7 @@ import org.dromara.gs.task.domain.vo.GsTaskDetailVo;
 import org.dromara.gs.task.domain.vo.GsTaskVo;
 import org.dromara.gs.task.mapper.GsPriceAdjustMapper;
 import org.dromara.gs.task.mapper.GsTaskMapper;
+import org.dromara.gs.task.service.GsDispatchProgress;
 import org.dromara.gs.task.service.GsPriceRule;
 import org.dromara.gs.task.service.GsTaskStateMachine;
 import org.dromara.gs.task.service.GsTaskTransitionService;
@@ -72,6 +73,7 @@ public class GsTaskServiceImpl implements IGsTaskService {
     private final GsAuditLogMapper auditLogMapper;
     private final GsAuditLogService auditLogService;
     private final GsTaskTransitionService transitionService;
+    private final GsDispatchProgress dispatchProgress;
 
     @Override
     public TableDataInfo<GsTaskVo> selectPage(GsTaskBo bo, PageQuery pageQuery) {
@@ -80,8 +82,15 @@ public class GsTaskServiceImpl implements IGsTaskService {
     }
 
     @Override
-    public Map<String, Long> selectStatusCounts(Long projectId, Long roundId) {
+    public Map<String, Long> selectStatusCounts(Long projectId, Long roundId, boolean includeProgress) {
         GsTenantGuard.requireBrandTenant();
+        if (includeProgress) {
+            GsDispatchProgress.Progress progress = dispatchProgress.load(projectId, roundId);
+            return baseMapper.selectList(new LambdaQueryWrapper<GsTask>()
+                    .select(GsTask::getTaskId, GsTask::getStatus)
+                    .eq(GsTask::getProjectId, projectId).eq(GsTask::getRoundId, roundId))
+                .stream().collect(Collectors.groupingBy(progress::stage, Collectors.counting()));
+        }
         return baseMapper.selectMaps(new QueryWrapper<GsTask>()
                 .select("status", "count(*) as cnt")
                 .eq("project_id", projectId)
@@ -106,18 +115,24 @@ public class GsTaskServiceImpl implements IGsTaskService {
     }
 
     private TableDataInfo<GsTaskVo> pageTasks(GsTaskBo bo, PageQuery pageQuery) {
+        GsDispatchProgress.Progress progress = bo.isDispatchProgress()
+            ? dispatchProgress.load(bo.getProjectId(), bo.getRoundId()) : null;
         LambdaQueryWrapper<GsTask> lqw = new LambdaQueryWrapper<GsTask>()
             .eq(bo.getProjectId() != null, GsTask::getProjectId, bo.getProjectId())
             .eq(bo.getRoundId() != null, GsTask::getRoundId, bo.getRoundId())
             .eq(StrUtil.isNotBlank(bo.getStatus()), GsTask::getStatus, bo.getStatus())
-            .in(bo.getStatuses() != null && !bo.getStatuses().isEmpty(), GsTask::getStatus, bo.getStatuses())
             .eq(StrUtil.isNotBlank(bo.getCity()), GsTask::getCity, bo.getCity())
             .eq(StrUtil.isNotBlank(bo.getRegion()), GsTask::getRegion, bo.getRegion())
             .like(StrUtil.isNotBlank(bo.getStoreCode()), GsTask::getStoreCode, bo.getStoreCode())
             .eq(bo.getVisitorId() != null, GsTask::getVisitorId, bo.getVisitorId())
             .orderByDesc(GsTask::getTaskId);
+        if (progress != null) {
+            progress.filter(lqw, bo.getStatuses());
+        } else if (bo.getStatuses() != null && !bo.getStatuses().isEmpty()) {
+            lqw.in(GsTask::getStatus, bo.getStatuses());
+        }
         Page<GsTask> page = baseMapper.selectPage(pageQuery.build(), lqw);
-        TableDataInfo<GsTaskVo> info = TableDataInfo.build(toVos(page.getRecords()));
+        TableDataInfo<GsTaskVo> info = TableDataInfo.build(toVos(page.getRecords(), progress));
         info.setTotal(page.getTotal());
         return info;
     }
@@ -126,7 +141,7 @@ public class GsTaskServiceImpl implements IGsTaskService {
     public GsTaskDetailVo selectById(Long taskId) {
         GsTenantGuard.requireBrandTenant();
         GsTask task = requireTask(taskId);
-        GsTaskVo base = toVos(List.of(task)).get(0);
+        GsTaskVo base = toVos(List.of(task), null).get(0);
         GsTaskDetailVo vo = new GsTaskDetailVo();
         copy(base, vo);
         List<GsPriceAdjust> adjusts = priceAdjustMapper.selectList(new LambdaQueryWrapper<GsPriceAdjust>()
@@ -358,7 +373,7 @@ public class GsTaskServiceImpl implements IGsTaskService {
         to.setCreateTime(from.getCreateTime());
     }
 
-    private List<GsTaskVo> toVos(List<GsTask> tasks) {
+    private List<GsTaskVo> toVos(List<GsTask> tasks, GsDispatchProgress.Progress progress) {
         List<GsTaskVo> list = new ArrayList<>(tasks.size());
         if (tasks.isEmpty()) {
             return list;
@@ -367,10 +382,10 @@ public class GsTaskServiceImpl implements IGsTaskService {
         Set<Long> visitorIds = tasks.stream().map(GsTask::getVisitorId).filter(java.util.Objects::nonNull).collect(Collectors.toSet());
         Map<Long, String> roundNames = roundMapper.selectByIds(roundIds).stream()
             .collect(Collectors.toMap(GsRound::getRoundId, GsRound::getRoundName));
-        Map<Long, String> visitorNames = new HashMap<>();
+        Map<Long, GsVisitor> visitors = new HashMap<>();
         if (!visitorIds.isEmpty()) {
             for (GsVisitor v : visitorMapper.selectByIds(visitorIds)) {
-                visitorNames.put(v.getVisitorId(), displayName(v));
+                visitors.put(v.getVisitorId(), v);
             }
         }
         for (GsTask t : tasks) {
@@ -389,13 +404,17 @@ public class GsTaskServiceImpl implements IGsTaskService {
             vo.setBasePrice(t.getBasePrice());
             vo.setFinalPrice(t.getFinalPrice());
             vo.setVisitorId(t.getVisitorId());
-            vo.setVisitorName(t.getVisitorId() == null ? null : visitorNames.get(t.getVisitorId()));
+            GsVisitor visitor = visitors.get(t.getVisitorId());
+            vo.setVisitorName(visitor == null ? null : displayName(visitor));
             vo.setStatus(t.getStatus());
             vo.setCurrentStep(t.getCurrentStep());
             vo.setReadyTime(t.getReadyTime());
             vo.setCancelReason(t.getCancelReason());
             vo.setCreateTime(t.getCreateTime());
             list.add(vo);
+        }
+        if (progress != null) {
+            dispatchProgress.decorate(progress, list, visitors);
         }
         return list;
     }

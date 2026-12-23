@@ -20,8 +20,8 @@ public interface IGsTaskService {
     /** 任务分页列表 */
     TableDataInfo<GsTaskVo> selectPage(GsTaskBo bo, PageQuery pageQuery);
 
-    /** 按项目或项目下指定轮次统计真实任务状态。 */
-    Map<String, Long> selectStatusCounts(Long projectId, Long roundId);
+    /** 按项目或轮次统计任务状态，指定轮次时可按有效邀请细分待分配。 */
+    Map<String, Long> selectStatusCounts(Long projectId, Long roundId, boolean dispatchProgress);
 
     /** 派店工作台的执行中轮次任务。 */
     TableDataInfo<GsTaskVo> selectDispatchPage(Long roundId, boolean onlyUnassigned, PageQuery pageQuery);

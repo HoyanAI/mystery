@@ -63,7 +63,7 @@
             <el-input-number v-model="config.priceApprovalRatio" :min="0" :max="1000" /><span class="unit">%（上调超过该比例需审批）</span>
           </el-form-item>
           <el-form-item label="重复限制">
-            <el-input-number v-model="config.repeatLimitMonths" :min="0" :max="120" /><span class="unit">个月</span>
+            <el-input-number v-model="config.repeatLimitMonths" :min="0" :max="120" /><span class="unit">个月（设为 0 仅关闭跨轮限制，同轮每人限一家店）</span>
           </el-form-item>
           <el-form-item label="申诉窗口">
             <el-input-number v-model="config.appealWindowDays" :min="0" :max="365" /><span class="unit">天</span>

@@ -86,7 +86,7 @@
             <h3 v-if="isDraft" class="store-heading">待测门店名单</h3>
             <div v-else-if="canTasks" class="task-filters" aria-label="本轮任务状态">
               <el-button
-                v-for="group in TASK_GROUPS"
+                v-for="group in taskGroups"
                 :key="group.name"
                 :type="taskFilter === group.name ? 'primary' : 'default'"
                 :aria-pressed="taskFilter === group.name"
@@ -95,6 +95,7 @@
               >
                 {{ group.label }} {{ roundCounts ? groupCount(roundCounts, group) : '—' }}
               </el-button>
+              <el-button v-if="isRunning && canDispatch" link type="primary" icon="Refresh" @click="refreshRound">刷新</el-button>
             </div>
             <el-alert v-if="roundError || taskError" type="warning" show-icon :closable="false" title="轮次明细加载失败">
               <el-button link type="primary" @click="refreshRound">重新加载</el-button>
@@ -110,23 +111,32 @@
                 </el-table>
                 <el-empty v-else description="无权查看本轮名单" :image-size="68" />
               </template>
-              <el-table v-else-if="canTasks" v-loading="loadingTasks" :data="tasks" :empty-text="taskEmptyText" row-key="taskId">
+              <el-table v-else-if="canTasks" v-loading="loadingTasks && !tasks.length" :data="tasks" :empty-text="taskEmptyText" row-key="taskId">
                 <el-table-column prop="storeName" label="待测门店" min-width="155" show-overflow-tooltip />
                 <el-table-column prop="visitorName" label="承接人" min-width="100" show-overflow-tooltip>
                   <template #default="{ row }">{{ row.visitorId ? row.visitorName || '—' : '—' }}</template>
                 </el-table-column>
-                <el-table-column label="任务状态" min-width="95">
+                <el-table-column label="任务状态" min-width="145">
                   <template #default="{ row }">
-                    <el-tag size="small" :type="statusMeta(TASK_STATUS, row.status).type">{{ statusMeta(TASK_STATUS, row.status).label }}</el-tag>
+                    <el-tag size="small" :type="taskStage(row).type">{{ taskStage(row).label }}</el-tag>
+                    <div v-if="taskProgressHint(row)" class="muted">{{ taskProgressHint(row) }}</div>
                   </template>
                 </el-table-column>
-                <el-table-column v-if="canQueryTask || canDispatch" label="操作" width="190" align="center">
+                <el-table-column v-if="canQueryTask || canDispatch" label="操作" :width="canDispatch ? 240 : 80" align="center">
                   <template #default="{ row }">
                     <div class="task-row-actions">
+                      <template v-if="isRunning && canDispatch">
+                        <el-button
+                          v-if="row.dispatchStage === 'awaiting_selection' && canSelect"
+                          type="primary" link @click="openTaskAction('select', row)"
+                        >确认承接人</el-button>
+                        <el-button v-else-if="row.status === 'unassigned' && canInvite" type="primary" link @click="openTaskAction('invite', row)">
+                          {{ row.dispatchStage === 'awaiting_reply' || row.dispatchStage === 'awaiting_selection' ? '继续邀请' : '派店' }}
+                        </el-button>
+                        <el-button v-if="canAdmit && row.canAdmit && row.status === 'gated' && row.visitorId" type="primary" link @click="admit(row)">准入</el-button>
+                      </template>
                       <el-button v-if="canQueryTask" type="primary" link @click="openTaskAction('detail', row)">详情</el-button>
-                      <el-button v-if="canDispatch" type="primary" link @click="openTaskAction('dispatch', row)">
-                        {{ isRunning && row.status === 'unassigned' && canInvite ? '派店 / 邀请记录' : '邀请记录' }}
-                      </el-button>
+                      <el-button v-if="canDispatch" type="primary" link @click="openTaskAction('history', row)">邀请记录</el-button>
                     </div>
                   </template>
                 </el-table-column>
@@ -156,7 +166,7 @@
           </template>
         </Rounds>
         <Tasks v-else-if="panel === 'tasks' && selectedRound" :key="selectedRound.roundId" :round="selectedRound" @changed="loadOverview" />
-        <Dispatch v-else-if="panel === 'dispatch' && selectedRound" :key="selectedRound.roundId" :round="selectedRound" @changed="loadOverview" />
+        <Dispatch v-else-if="panel === 'dispatch' && selectedRound" :key="selectedRound.roundId" :round="selectedRound" @changed="refreshRound" />
       </el-drawer>
       <Tasks
         v-if="taskAction?.kind === 'detail'"
@@ -166,11 +176,12 @@
         @changed="loadOverview"
       />
       <Dispatch
-        v-if="taskAction?.kind === 'dispatch'"
+        v-else-if="taskAction"
         :key="actionKey"
         :round="taskAction.round"
         :initial-task="taskAction.task"
-        @changed="loadOverview"
+        :mode="taskAction.kind"
+        @changed="refreshRound"
       />
     </template>
   </div>
@@ -187,15 +198,17 @@ import { getProject, listProject } from '@/api/gs/project';
 import { listRound, listRoundStores } from '@/api/gs/round';
 import { listQuestionnaire } from '@/api/gs/questionnaire';
 import { getTaskStatusCounts, listTask } from '@/api/gs/task';
+import { markAdmission } from '@/api/gs/dispatch';
 import type { RoundStoreVO, RoundVO } from '@/api/gs/round/types';
 import type { ProjectVO } from '@/api/gs/project/types';
 import type { QuestionnaireVO } from '@/api/gs/questionnaire/types';
 import type { TaskVO } from '@/api/gs/task/types';
 import { checkPermi } from '@/utils/permission';
+import modal from '@/plugins/modal';
 import Rounds from '../round/index.vue';
 import { ROUND_STATUS, statusMeta } from '../round/status';
-import { TASK_STATUS } from '../task/status';
-import { allPages, countStatus, groupCount, groupQuestionnaires, TASK_GROUPS, totalTasks } from './workspace';
+import { ask } from '../common/confirm';
+import { allPages, countStatus, groupCount, groupQuestionnaires, TASK_GROUPS, taskProgressHint, taskStage, totalTasks } from './workspace';
 import type { TaskCounts } from './workspace';
 
 const Questionnaires = defineAsyncComponent(() => import('../questionnaire/index.vue'));
@@ -220,6 +233,9 @@ const canTasks = computed(() => checkPermi(['gs:task:list']));
 const canQueryTask = computed(() => checkPermi(['gs:task:query']));
 const canDispatch = computed(() => checkPermi(['gs:dispatch:list']));
 const canInvite = computed(() => checkPermi(['gs:dispatch:invite']));
+const canSelect = computed(() => checkPermi(['gs:dispatch:select']));
+const canAdmit = computed(() => checkPermi(['gs:dispatch:admission']));
+const taskGroups = computed(() => TASK_GROUPS.filter((group) => canDispatch.value || !group.dispatchOnly));
 const roundActions = ref<{
   openCreate: (questionnaireId?: string) => void;
   openRoster: (round: RoundVO) => void;
@@ -307,14 +323,25 @@ function openRoundPanel(name: 'tasks' | 'dispatch', round = selectedRound.value)
   if (round && String(round.projectId) === props.projectId) chooseRound(round, name);
 }
 
-const taskAction = ref<{ kind: 'detail' | 'dispatch'; task: TaskVO; round: RoundVO }>();
+type TaskAction = 'detail' | 'invite' | 'select' | 'history';
+const taskAction = ref<{ kind: TaskAction; task: TaskVO; round: RoundVO }>();
 const actionKey = ref(0);
 
-function openTaskAction(kind: 'detail' | 'dispatch', task: TaskVO) {
+function openTaskAction(kind: TaskAction, task: TaskVO) {
   const round = selectedRound.value;
   if (!round || String(task.roundId) !== String(round.roundId)) return;
   actionKey.value++;
   taskAction.value = { kind, task, round };
+}
+
+async function admit(task: TaskVO) {
+  const { roundId, visitorId, visitorName, storeName } = task;
+  if (!visitorId || !task.canAdmit || !canAdmit.value || !isRunning.value || String(roundId) !== String(selectedRound.value?.roundId)) return;
+  const message = `确认「${storeName}」的访问员「${visitorName || visitorId}」准入通过吗？请确认该访问员已通过本轮培训考试，准入通过且实名认证完成后将开放任务。`;
+  if (!(await ask(modal.confirm(message)))) return;
+  await markAdmission({ roundId, visitorId });
+  modal.msgSuccess('已标记准入通过');
+  refreshRound();
 }
 
 const stores = ref<RoundStoreVO[]>([]);
@@ -339,7 +366,13 @@ let disposed = false;
 let overviewRequest = 0;
 let roundRequest = 0;
 let tasksRequest = 0;
-onBeforeUnmount(() => { disposed = true; });
+let refreshTimer: number;
+onBeforeUnmount(() => {
+  disposed = true;
+  window.clearInterval(refreshTimer);
+  window.removeEventListener('focus', refreshVisibleRound);
+  document.removeEventListener('visibilitychange', refreshVisibleRound);
+});
 
 async function loadOverview() {
   if (!project.value || disposed) return;
@@ -372,12 +405,14 @@ async function loadOverview() {
   loadingOverview.value = false;
 }
 
-async function loadRoundMetadata() {
+async function loadRoundMetadata(background = false) {
   const requestId = ++roundRequest;
   roundError.value = false;
   loadingRound.value = false;
-  stores.value = [];
-  roundCounts.value = undefined;
+  if (!background) {
+    stores.value = [];
+    roundCounts.value = undefined;
+  }
   const round = selectedRound.value;
   if (!round) return;
   loadingRound.value = true;
@@ -387,7 +422,9 @@ async function loadRoundMetadata() {
       const res = await listRoundStores(roundId);
       if (!disposed && requestId === roundRequest) stores.value = res.data ?? [];
     } else if (round.status !== 'draft' && canTasks.value) {
-      const res = await getTaskStatusCounts(props.projectId, roundId);
+      const res = canDispatch.value
+        ? await getTaskStatusCounts(props.projectId, roundId, true)
+        : await getTaskStatusCounts(props.projectId, roundId);
       if (!disposed && requestId === roundRequest) roundCounts.value = res.data;
     }
   } catch {
@@ -397,23 +434,31 @@ async function loadRoundMetadata() {
   }
 }
 
-async function loadTasks() {
+async function loadTasks(background = false) {
   const requestId = ++tasksRequest;
-  tasks.value = [];
+  if (!background) tasks.value = [];
   taskError.value = false;
   loadingTasks.value = false;
   const round = selectedRound.value;
   if (!round || round.status === 'draft' || !canTasks.value) return;
   loadingTasks.value = true;
-  const statuses = TASK_GROUPS.find((group) => group.name === taskFilter.value)?.statuses?.join(',');
+  const statuses = taskGroups.value.find((group) => group.name === taskFilter.value)?.statuses?.join(',');
   try {
-    const res = await listTask({ projectId: props.projectId, roundId: round.roundId, pageNum: pageNum.value, pageSize: pageSize.value, statuses });
+    const res = await listTask({
+      projectId: props.projectId, roundId: round.roundId, pageNum: pageNum.value, pageSize: pageSize.value, statuses,
+      ...(canDispatch.value ? { dispatchProgress: true } : {})
+    });
     if (disposed || requestId !== tasksRequest) return;
-    tasks.value = res.rows.filter((row) => String(row.roundId) === String(round.roundId));
     taskTotal.value = Number(res.total);
+    const lastPage = Math.max(1, Math.ceil(taskTotal.value / pageSize.value));
+    if (pageNum.value > lastPage) {
+      pageNum.value = lastPage;
+      return;
+    }
+    tasks.value = res.rows.filter((row) => String(row.roundId) === String(round.roundId));
   } catch {
     if (!disposed && requestId === tasksRequest) {
-      taskTotal.value = 0;
+      if (!background) taskTotal.value = 0;
       taskError.value = true;
     }
   } finally {
@@ -426,16 +471,27 @@ function refreshRound() {
   void loadTasks();
 }
 
+// 只更新当前轮次计数和当前页。弹窗独立持有正在操作的任务，不重建问卷树或抽屉。
+function refreshVisibleRound() {
+  if (disposed || document.hidden || route.path !== workspacePath || panelVisible.value || !isRunning.value ||
+      !canTasks.value || !canDispatch.value || loadingRound.value || loadingTasks.value) return;
+  void loadRoundMetadata(true);
+  void loadTasks(true);
+}
+
 watch(() => selectedRound.value?.roundId, () => {
   taskFilter.value = 'all';
   pageNum.value = 1;
   taskTotal.value = 0;
   taskAction.value = undefined;
 });
-watch(selectedRound, loadRoundMetadata);
-watch([selectedRound, taskFilter, pageNum, pageSize], loadTasks);
+watch(selectedRound, () => loadRoundMetadata());
+watch([selectedRound, taskFilter, pageNum, pageSize], () => loadTasks());
 
 onMounted(async () => {
+  refreshTimer = window.setInterval(refreshVisibleRound, 30000);
+  window.addEventListener('focus', refreshVisibleRound);
+  document.addEventListener('visibilitychange', refreshVisibleRound);
   try {
     if (!/^\d{1,19}$/.test(props.projectId)) return;
     if (checkPermi(['gs:project:query'])) {

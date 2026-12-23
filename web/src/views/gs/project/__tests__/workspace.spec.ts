@@ -6,6 +6,8 @@ import { getProject, listProject } from '@/api/gs/project';
 import { listRound, listRoundStores } from '@/api/gs/round';
 import { listQuestionnaire } from '@/api/gs/questionnaire';
 import { getTaskStatusCounts, listTask } from '@/api/gs/task';
+import { markAdmission } from '@/api/gs/dispatch';
+import modal from '@/plugins/modal';
 import { checkPermi } from '@/utils/permission';
 import Workspace from '../ProjectWorkspace.vue';
 
@@ -22,6 +24,12 @@ vi.mock('@/api/gs/project', () => ({ getProject: vi.fn(), listProject: vi.fn() }
 vi.mock('@/api/gs/round', () => ({ listRound: vi.fn(), listRoundStores: vi.fn() }));
 vi.mock('@/api/gs/questionnaire', () => ({ listQuestionnaire: vi.fn() }));
 vi.mock('@/api/gs/task', () => ({ getTaskStatusCounts: vi.fn(), listTask: vi.fn() }));
+vi.mock('@/api/gs/dispatch', () => ({ markAdmission: vi.fn() }));
+vi.mock('@/plugins/modal', () => ({ default: { confirm: vi.fn(), msgSuccess: vi.fn() } }));
+vi.mock('../../dispatch/index.vue', () => ({
+  __esModule: true,
+  default: { props: ['mode', 'initialTask'], template: '<div class="dispatch-mode">{{ mode }}-{{ initialTask.taskId }}</div>' }
+}));
 vi.mock('@/utils/permission', () => ({ checkPermi: vi.fn() }));
 vi.mock('../../questionnaire/index.vue', () => ({ default: { props: ['project'], template: '<div>问卷-{{ project.projectId }}</div>' } }));
 vi.mock('../../round/index.vue', () => ({
@@ -49,6 +57,10 @@ const rounds = [
 const permissions = ['gs:project:query', 'gs:questionnaire:list', 'gs:questionnaire:query', 'gs:round:list', 'gs:round:add', 'gs:round:query', 'gs:task:list'];
 
 enableAutoUnmount(afterEach);
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 beforeEach(() => {
   vi.resetAllMocks();
   route.query = { projectId };
@@ -89,9 +101,84 @@ describe('项目问卷树与轮次详情', () => {
     expect(wrapper.text()).toContain('待派门店乙');
     expect(wrapper.text()).not.toContain('未确认邀请人');
     const executing = wrapper.findAll('.task-filters button').find((button) => button.text().startsWith('执行中'))!;
-    expect(executing.text()).toContain('执行中 2');
+    expect(executing.text()).toContain('执行中 1');
+    expect(wrapper.get('.task-filters').text()).toContain('待准入 1');
+    expect(wrapper.get('.task-filters').text()).not.toContain('待前台确认');
+    expect(getTaskStatusCounts).toHaveBeenCalledWith(projectId, 'newer');
     await executing.trigger('click');
-    expect(listTask).toHaveBeenLastCalledWith(expect.objectContaining({ projectId, roundId: 'newer', statuses: 'gated,ready,doing,returned' }));
+    expect(listTask).toHaveBeenLastCalledWith(expect.objectContaining({ projectId, roundId: 'newer', statuses: 'ready,doing,returned' }));
+    expect(vi.mocked(listTask).mock.lastCall?.[0]).not.toHaveProperty('dispatchProgress');
+  });
+
+  it('按店展示派店进度，选择承接人直达已接受名单，轮次统计与筛选使用同一口径', async () => {
+    vi.mocked(getTaskStatusCounts).mockResolvedValue({ data: { awaiting_reply: 2, awaiting_selection: 1, gated: 1, ready: 1 } });
+    vi.mocked(listTask).mockResolvedValue({ rows: [
+      { roundId: 'newer', taskId: 'T1', status: 'unassigned', dispatchStage: 'awaiting_selection', acceptedInviteCount: 2, pendingInviteCount: 1 }
+    ], total: 1 } as any);
+    const wrapper = await open([...permissions, 'gs:dispatch:list', 'gs:dispatch:select', 'gs:dispatch:invite']);
+    expect(getTaskStatusCounts).toHaveBeenCalledWith(projectId);
+    expect(getTaskStatusCounts).toHaveBeenCalledWith(projectId, 'newer', true);
+    expect(wrapper.get('.task-filters').text()).toContain('全部 5');
+    expect(wrapper.get('.task-filters').text()).toContain('待访问员回复 2');
+    await wrapper.findAll('.task-filters button').find((b) => b.text() === '待前台确认 1')!.trigger('click');
+    await flushPromises();
+    expect(listTask).toHaveBeenLastCalledWith(expect.objectContaining({ statuses: 'awaiting_selection', dispatchProgress: true }));
+    expect(wrapper.text()).toContain('2 人已接受，1 人待回复');
+    await wrapper.findAll('.task-row-actions button').find((b) => b.text() === '确认承接人')!.trigger('click');
+    await flushPromises();
+    expect(wrapper.get('.dispatch-mode').text()).toBe('select-T1');
+    await wrapper.findAll('.task-row-actions button').find((b) => b.text() === '邀请记录')!.trigger('click');
+    await flushPromises();
+    expect(wrapper.get('.dispatch-mode').text()).toBe('history-T1');
+  });
+
+  it('只有可手工准入的门店显示操作，准入后刷新当前筛选', async () => {
+    const task = { roundId: 'newer', status: 'gated', visitorId: 'V1', visitorName: '小李', storeName: '甲店' };
+    vi.mocked(listTask).mockResolvedValue({ rows: [
+      { ...task, taskId: 'T1', canAdmit: true },
+      { ...task, taskId: 'T2', visitorId: 'V2', canAdmit: false, gateReason: '待实名认证' }
+    ], total: 2 } as any);
+    const wrapper = await open([...permissions, 'gs:dispatch:list', 'gs:dispatch:admission']);
+    await wrapper.findAll('.task-filters button').find((b) => b.text().startsWith('待准入'))!.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('待实名认证');
+    const buttons = wrapper.findAll('.task-row-actions button').filter((b) => b.text() === '准入');
+    expect(buttons).toHaveLength(1);
+    vi.mocked(modal.confirm).mockRejectedValueOnce('cancel');
+    await buttons[0].trigger('click');
+    await flushPromises();
+    expect(markAdmission).not.toHaveBeenCalled();
+    await buttons[0].trigger('click');
+    await flushPromises();
+    expect(modal.confirm).toHaveBeenCalledWith(expect.stringMatching(/甲店.*小李.*培训考试.*实名认证/));
+    expect(markAdmission).toHaveBeenCalledWith({ roundId: 'newer', visitorId: 'V1' });
+    expect(listTask).toHaveBeenCalledTimes(3);
+    expect(listTask).toHaveBeenLastCalledWith(expect.objectContaining({ statuses: 'gated' }));
+    expect(getTaskStatusCounts).toHaveBeenCalledTimes(3);
+  });
+
+  it('可见时每 30 秒刷新，恢复焦点立即更新，保留当前筛选和已打开的抽屉', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const wrapper = await open([...permissions, 'gs:dispatch:list']);
+    await wrapper.findAll('.task-filters button').find((b) => b.text().startsWith('待分配'))!.trigger('click');
+    await flushPromises();
+    await wrapper.get('.task-row-actions button').trigger('click');
+    await flushPromises();
+    vi.mocked(listTask).mockClear();
+    vi.advanceTimersByTime(30000);
+    await flushPromises();
+    expect(listTask).toHaveBeenCalledTimes(1);
+    hidden.mockReturnValue(true);
+    vi.advanceTimersByTime(30000);
+    expect(listTask).toHaveBeenCalledTimes(1);
+    hidden.mockReturnValue(false);
+    window.dispatchEvent(new Event('focus'));
+    await flushPromises();
+    expect(listTask).toHaveBeenCalledTimes(2);
+    expect(listTask).toHaveBeenLastCalledWith(expect.objectContaining({ statuses: 'unassigned' }));
+    expect(wrapper.get('.dispatch-mode').text()).toBe('history-t1');
+    expect(listRound).toHaveBeenCalledTimes(1);
   });
 
   it('切问卷清空明细与筛选，选草稿只查名单并进入共用抽屉', async () => {

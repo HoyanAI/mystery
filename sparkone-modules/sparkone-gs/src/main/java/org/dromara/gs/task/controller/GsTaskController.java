@@ -46,8 +46,9 @@ public class GsTaskController extends BaseController {
     /** 项目工作台的任务状态统计。 */
     @SaCheckPermission("gs:task:list")
     @GetMapping("/status-counts")
-    public R<Map<String, Long>> statusCounts(@RequestParam Long projectId, @RequestParam(required = false) Long roundId) {
-        return R.ok(taskService.selectStatusCounts(projectId, roundId));
+    public R<Map<String, Long>> statusCounts(@RequestParam Long projectId, @RequestParam(required = false) Long roundId,
+                                             @RequestParam(defaultValue = "false") boolean dispatchProgress) {
+        return R.ok(taskService.selectStatusCounts(projectId, roundId, dispatchProgress));
     }
 
     /**

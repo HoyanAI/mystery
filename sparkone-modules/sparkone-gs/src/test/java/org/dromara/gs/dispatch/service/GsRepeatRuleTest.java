@@ -9,12 +9,14 @@ import org.dromara.gs.round.domain.GsRound;
 import org.dromara.gs.task.GsTaskStatus;
 import org.dromara.gs.task.domain.GsTask;
 import org.dromara.gs.task.mapper.GsTaskMapper;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,6 +38,11 @@ import static org.mockito.Mockito.when;
 @Tag("prod")
 class GsRepeatRuleTest {
 
+    @BeforeAll
+    static void initTableInfo() {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), GsTask.class);
+    }
+
     private static Date at(int year, int month, int day) {
         Calendar c = Calendar.getInstance();
         c.clear();
@@ -50,7 +57,7 @@ class GsRepeatRuleTest {
     }
 
     @Test
-    void zeroOrNegativeMeansNoLimit() {
+    void zeroOrNegativeDisablesOnlyProjectWindow() {
         assertNull(GsRepeatRule.cutoff(new Date(), 0));
         assertFalse(GsRepeatRule.blocked(0, true));
         assertFalse(GsRepeatRule.blocked(-1, true));
@@ -79,7 +86,6 @@ class GsRepeatRuleTest {
 
     @Test
     void checksAcrossRoundsForTheSameProjectAndVisitorAtInclusiveCutoff() {
-        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), GsTask.class);
         GsTaskMapper mapper = mock(GsTaskMapper.class);
         GsRepeatRule rule = new GsRepeatRule(mapper);
         GsTask target = new GsTask();
@@ -99,9 +105,10 @@ class GsRepeatRuleTest {
             assertTrue(sql.contains("visitor_id IN"));
             assertTrue(sql.contains("status IN"));
             assertTrue(sql.contains("assigned_time >="));
-            assertFalse(sql.contains("round_id"));
+            assertTrue(sql.contains("round_id ="));
+            assertTrue(sql.contains(" OR "));
             Set<?> params = Set.copyOf(query.getParamNameValuePairs().values());
-            assertTrue(params.containsAll(List.of(20L, 10L, 40L, at(2026, 6, 14))));
+            assertTrue(params.containsAll(List.of(20L, 10L, 30L, 40L, at(2026, 6, 14))));
             assertTrue(params.containsAll(GsRepeatRule.COUNTED_STATUSES));
             assertFalse(params.contains(GsTaskStatus.CANCELLED));
             assertFalse(params.contains(GsTaskStatus.UNASSIGNED));
@@ -114,16 +121,55 @@ class GsRepeatRuleTest {
     }
 
     @Test
-    void noLimitSkipsAssignmentQueryAndMissingSnapshotUsesDefault() {
+    void zeroMonthsStillChecksSameRoundAndMissingSnapshotUsesDefault() {
         GsTaskMapper mapper = mock(GsTaskMapper.class);
         GsRepeatRule rule = new GsRepeatRule(mapper);
         GsRound round = new GsRound();
+        round.setProjectId(20L);
+        round.setRoundId(30L);
         round.setConfigSnapshot("{\"repeatLimitMonths\": 0}");
-        rule.requireEligible(new GsTask(), round, 40L, at(2026, 12, 14));
+        assertEquals(Map.of(), rule.blockedReasons(round, List.of(), new Date()));
         verifyNoInteractions(mapper);
+        GsTask existing = new GsTask();
+        existing.setRoundId(30L);
+        existing.setVisitorId(40L);
+        when(mapper.selectList(any())).thenAnswer(invocation -> {
+            LambdaQueryWrapper<GsTask> query = invocation.getArgument(0);
+            String sql = query.getSqlSegment();
+            assertTrue(sql.contains("round_id ="));
+            assertFalse(sql.contains("assigned_time"));
+            assertFalse(sql.contains("task_id <>"));
+            assertTrue(query.getParamNameValuePairs().values().containsAll(List.of(20L, 30L, 40L, 41L)));
+            return List.of(existing);
+        });
+        assertEquals(Map.of(40L, GsRepeatRule.SAME_ROUND_REASON),
+            rule.blockedReasons(round, List.of(40L, 41L), new Date()));
 
         round.setConfigSnapshot("{}");
         assertEquals(6, GsRepeatRule.monthsOf(round));
+    }
+
+    @Test
+    void sameRoundReasonTakesPriorityRegardlessOfAssignmentOrder() {
+        GsTaskMapper mapper = mock(GsTaskMapper.class);
+        GsRepeatRule rule = new GsRepeatRule(mapper);
+        GsRound round = new GsRound();
+        round.setProjectId(20L);
+        round.setRoundId(30L);
+        GsTask current = new GsTask();
+        current.setRoundId(30L);
+        current.setVisitorId(40L);
+        GsTask previous = new GsTask();
+        previous.setRoundId(31L);
+        previous.setVisitorId(40L);
+        GsTask other = new GsTask();
+        other.setRoundId(31L);
+        other.setVisitorId(41L);
+        when(mapper.selectList(any())).thenReturn(List.of(previous, current, other))
+            .thenReturn(List.of(current, previous, other));
+        Map<Long, String> expected = Map.of(40L, GsRepeatRule.SAME_ROUND_REASON, 41L, GsRepeatRule.reason(6));
+        assertEquals(expected, rule.blockedReasons(round, List.of(40L, 41L), new Date()));
+        assertEquals(expected, rule.blockedReasons(round, List.of(40L, 41L), new Date()));
     }
 
     @Test

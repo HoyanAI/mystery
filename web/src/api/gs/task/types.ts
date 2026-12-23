@@ -18,6 +18,12 @@ export interface TaskVO {
   visitorId?: number | string;
   visitorName?: string;
   status: TaskStatus | string;
+  /** 项目详情的派店进度，保留 status 供原任务操作判断。 */
+  dispatchStage?: TaskStatus | 'awaiting_reply' | 'awaiting_selection';
+  pendingInviteCount?: number;
+  acceptedInviteCount?: number;
+  gateReason?: string;
+  canAdmit?: boolean;
   currentStep?: string;
   readyTime?: string;
   cancelReason?: string;
@@ -58,7 +64,8 @@ export interface TaskQuery extends PageQuery {
   projectId?: number | string;
   roundId?: number | string;
   status: string;
-  /** 逗号分隔的实际任务状态，供工作台的组合筛选使用 */
+  dispatchProgress?: boolean;
+  /** 逗号分隔，启用派店进度时按 dispatchStage 筛选，否则按任务状态筛选。 */
   statuses?: string;
   city: string;
   region: string;

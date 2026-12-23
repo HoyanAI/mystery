@@ -1,17 +1,41 @@
 import type { QuestionnaireVO } from '@/api/gs/questionnaire/types';
 import type { RoundVO } from '@/api/gs/round/types';
+import type { TaskVO } from '@/api/gs/task/types';
+import { TASK_STATUS, statusMeta } from '../task/status';
 
 export type TaskCounts = Record<string, number | string>;
 
-type TaskGroup = { name: string; label: string; statuses?: string[] };
+type TaskGroup = { name: string; label: string; statuses?: string[]; dispatchOnly?: boolean };
 
 export const TASK_GROUPS: TaskGroup[] = [
   { name: 'all', label: '全部' },
   { name: 'unassigned', label: '待分配', statuses: ['unassigned'] },
-  { name: 'executing', label: '执行中', statuses: ['gated', 'ready', 'doing', 'returned'] },
+  { name: 'awaiting_reply', label: '待访问员回复', statuses: ['awaiting_reply'], dispatchOnly: true },
+  { name: 'awaiting_selection', label: '待前台确认', statuses: ['awaiting_selection'], dispatchOnly: true },
+  { name: 'gated', label: '待准入', statuses: ['gated'] },
+  { name: 'executing', label: '执行中', statuses: ['ready', 'doing', 'returned'] },
   { name: 'reviewing', label: '审核中', statuses: ['scoring', 'qc'] },
   { name: 'released', label: '已放行', statuses: ['released'] }
 ];
+
+const WORKSPACE_STATUS = {
+  ...TASK_STATUS,
+  awaiting_reply: { label: '待访问员回复', type: 'primary' },
+  awaiting_selection: { label: '待前台确认', type: 'warning' }
+} as const;
+
+export function taskStage(row: TaskVO) {
+  return statusMeta(WORKSPACE_STATUS, row.dispatchStage ?? row.status);
+}
+
+export function taskProgressHint(row: TaskVO) {
+  if (row.status === 'gated') return row.gateReason;
+  if (row.status !== 'unassigned') return;
+  return [
+    row.acceptedInviteCount && `${row.acceptedInviteCount} 人已接受`,
+    row.pendingInviteCount && `${row.pendingInviteCount} 人待回复`
+  ].filter(Boolean).join('，');
+}
 
 export function countStatus(counts: TaskCounts | undefined, status: string) {
   return Number(counts?.[status] ?? 0);

@@ -97,7 +97,7 @@
       </SurfaceCard>
     </template>
 
-    <el-drawer v-model="drawer.visible" :title="(showCandidates ? '派店：' : '邀请记录：') + (drawer.task?.storeName ?? '')" size="75%" append-to-body>
+    <el-drawer v-model="drawer.visible" :title="drawerTitle + (drawer.task?.storeName ?? '')" size="75%" append-to-body>
       <template v-if="showCandidates">
       <div class="drawer-section">候选访问员</div>
       <el-form :inline="true" :model="candQuery" @submit.prevent>
@@ -161,8 +161,8 @@
       </div>
       </template>
 
-      <div class="drawer-section mt-4">邀请记录</div>
-      <el-table v-loading="invLoading" border :data="invList">
+      <div class="drawer-section mt-4">{{ selectionOnly ? '已接受邀请的访问员' : '邀请记录' }}</div>
+      <el-table v-loading="invLoading" border :data="visibleInvitations" :empty-text="selectionOnly ? '暂无已接受的邀请' : '暂无邀请记录'">
         <el-table-column label="访问员" align="center" prop="visitorName" show-overflow-tooltip />
         <el-table-column label="状态" align="center" width="100">
           <template #default="scope">
@@ -178,9 +178,10 @@
         <el-table-column label="响应时间" align="center" width="160">
           <template #default="scope">{{ scope.row.respondTime ? proxy?.parseTime(scope.row.respondTime) : '-' }}</template>
         </el-table-column>
-        <el-table-column v-if="!initialTask || round?.status === 'running'" label="操作" align="center" width="200">
+        <el-table-column v-if="!initialTask || round?.status === 'running'" label="操作" align="center" width="220">
           <template #default="scope">
-            <el-button v-if="canSelectInvitation(scope.row.status)" v-hasPermi="['gs:dispatch:select']" link type="success" @click="handleSelect(scope.row)">确认承接人</el-button>
+            <span v-if="scope.row.blockedReason" class="blocked-reason">{{ scope.row.blockedReason }}</span>
+            <el-button v-else-if="canSelectInvitation(scope.row.status)" v-hasPermi="['gs:dispatch:select']" link type="success" @click="handleSelect(scope.row)">确认承接人</el-button>
             <el-button v-if="canRevokeInvitation(scope.row.status)" v-hasPermi="['gs:dispatch:revoke']" link type="danger" @click="handleRevoke(scope.row)">撤销</el-button>
           </template>
         </el-table-column>
@@ -206,7 +207,7 @@ import { AUTH_STATUS, INVITATION_STATUS, admissionMeta, authStatusOptions, canIn
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const defaultTenant = computed(() => isDefaultTenant());
 
-const props = defineProps<{ round?: RoundVO; initialTask?: TaskVO }>();
+const props = defineProps<{ round?: RoundVO; initialTask?: TaskVO; mode?: 'invite' | 'select' | 'history' }>();
 const emit = defineEmits<{ changed: [] }>();
 const activeTab = ref('dispatch');
 const roundId = ref(props.round?.roundId);
@@ -279,7 +280,11 @@ const handleRoundChange = () => {
 const drawer = reactive<{ visible: boolean; task?: TaskVO }>({ visible: false });
 const canDispatch = computed(() => drawer.task?.status === 'unassigned');
 const canInviteVisitors = computed(() => checkPermi(['gs:dispatch:invite']));
-const showCandidates = computed(() => !props.initialTask || (props.round?.status === 'running' && canDispatch.value && canInviteVisitors.value));
+const selectionOnly = computed(() => props.mode === 'select');
+const showCandidates = computed(() => !props.initialTask || (
+  props.mode === 'invite' && props.round?.status === 'running' && canDispatch.value && canInviteVisitors.value
+));
+const drawerTitle = computed(() => selectionOnly.value ? '确认承接人：' : showCandidates.value ? '派店：' : '邀请记录：');
 const candQuery = ref<Partial<CandidateQuery>>({ pageNum: 1, pageSize: 10, city: '', keyword: '', authStatus: '' });
 const candList = ref<CandidateVO[]>([]);
 const candTotal = ref(0);
@@ -287,6 +292,7 @@ const candLoading = ref(false);
 const selectedIds = ref<Array<number | string>>([]);
 const inviting = ref(false);
 const invList = ref<InvitationVO[]>([]);
+const visibleInvitations = computed(() => selectionOnly.value ? invList.value.filter((row) => row.status === 'accepted') : invList.value);
 const invLoading = ref(false);
 
 const getCandidates = async () => {
@@ -335,6 +341,7 @@ const handleInvite = async () => {
   try {
     const res = await inviteVisitors({ taskId: drawer.task.taskId, visitorIds: selectedIds.value });
     const results = res.data ?? [];
+    if (results.some((item) => item.success)) emit('changed');
     const nameOf = (id: number | string) => candList.value.find((c) => String(c.visitorId) === String(id))?.nickName ?? String(id);
     results.forEach((r) => {
       const text = nameOf(r.visitorId) + (r.success ? '：邀请已发送' : '：' + (r.message || '邀请失败'));
@@ -349,6 +356,7 @@ const handleInvite = async () => {
 };
 
 const handleSelect = async (row: InvitationVO) => {
+  if (row.blockedReason || !canSelectInvitation(row.status)) return;
   if (!(await ask(proxy?.$modal.confirm('确认"' + row.visitorName + '"为承接人吗？该任务其他有效邀请将变为未选中并通知对方。')))) return;
   await selectInvitation(row.invitationId);
   proxy?.$modal.msgSuccess('已确认承接人');
@@ -360,6 +368,7 @@ const handleRevoke = async (row: InvitationVO) => {
   if (!(await ask(proxy?.$modal.confirm('确认撤销给"' + row.visitorName + '"的邀请吗？')))) return;
   await revokeInvitation(row.invitationId);
   proxy?.$modal.msgSuccess('已撤销');
+  emit('changed');
   getInvitations();
 };
 
@@ -373,6 +382,10 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.blocked-reason {
+  color: var(--el-color-warning-dark-2);
+  margin-right: 8px;
+}
 .drawer-section {
   margin-bottom: 8px;
   font-weight: 600;

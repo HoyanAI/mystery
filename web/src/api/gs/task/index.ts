@@ -7,9 +7,9 @@ export function listTask(query: Partial<TaskQuery>): AxiosPromise<TaskVO[]> {
   return request({ url: '/gs/task/list', method: 'get', params: query });
 }
 
-export function getTaskStatusCounts(projectId: string | number, roundId?: string | number) {
+export function getTaskStatusCounts(projectId: string | number, roundId?: string | number, dispatchProgress?: boolean) {
   return request<unknown, { data: Record<string, number | string> }>({
-    url: '/gs/task/status-counts', method: 'get', params: { projectId, roundId }
+    url: '/gs/task/status-counts', method: 'get', params: { projectId, roundId, dispatchProgress }
   });
 }
 

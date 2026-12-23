@@ -14,6 +14,8 @@ public class GsTaskBo {
     private Long projectId;
     private Long roundId;
     private String status;
+    /** 项目详情按本轮有效邀请细分待分配状态。 */
+    private boolean dispatchProgress;
     private List<String> statuses;
     private String city;
     private String region;

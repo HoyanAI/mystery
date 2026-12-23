@@ -121,7 +121,7 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
     public TableDataInfo<GsCandidateVo> candidates(GsCandidateBo bo, PageQuery pageQuery) {
         GsTenantGuard.requireBrandTenant();
         GsTask task = requireTask(bo.getTaskId());
-        GsRound round = roundMapper.selectById(task.getRoundId());
+        GsRound round = requireRound(task.getRoundId());
         LambdaQueryWrapper<GsVisitor> lqw = new LambdaQueryWrapper<GsVisitor>()
             .eq(GsVisitor::getStatus, GsVisitorConstants.STATUS_NORMAL)
             .eq(StrUtil.isNotBlank(bo.getCity()), GsVisitor::getCity, bo.getCity())
@@ -140,7 +140,6 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
         Map<Long, BigDecimal> avgPrice = new HashMap<>();
         Map<Long, Date> lastAssigned = new HashMap<>();
         Set<Long> visited = new HashSet<>();
-        int months = GsRepeatRule.monthsOf(round);
         if (!ids.isEmpty()) {
             // 本租户内历史平均单价、最近承接时间：一条分组查询
             List<Map<String, Object>> stats = taskMapper.selectMaps(new QueryWrapper<GsTask>()
@@ -163,7 +162,7 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
                     .in(GsTask::getStatus, VISITED_STATUSES))
                 .forEach(t -> visited.add(t.getVisitorId()));
         }
-        Set<Long> recent = repeatRule.recentAssignees(task, ids, months, new Date());
+        Map<Long, String> blocked = repeatRule.blockedReasons(round, ids, new Date());
         List<GsCandidateVo> rows = new ArrayList<>(visitors.size());
         for (GsVisitor v : visitors) {
             GsCandidateVo vo = new GsCandidateVo();
@@ -177,9 +176,8 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
             vo.setAvgPrice(avgPrice.get(v.getVisitorId()));
             vo.setLastAssignedTime(lastAssigned.get(v.getVisitorId()));
             vo.setVisitedThisStore(visited.contains(v.getVisitorId()));
-            boolean blocked = GsRepeatRule.blocked(months, recent.contains(v.getVisitorId()));
-            vo.setRepeatBlocked(blocked);
-            vo.setRepeatReason(blocked ? GsRepeatRule.reason(months) : null);
+            vo.setRepeatBlocked(blocked.containsKey(v.getVisitorId()));
+            vo.setRepeatReason(blocked.get(v.getVisitorId()));
             rows.add(vo);
         }
         TableDataInfo<GsCandidateVo> info = TableDataInfo.build(rows);
@@ -191,7 +189,7 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
 
     @Override
     public List<GsInviteResultVo> invite(GsInviteBo bo) {
-        GsTenantGuard.requireBrandTenant();
+        String tenantId = GsTenantGuard.requireBrandTenant();
         GsTask task = requireTask(bo.getTaskId());
         if (!GsTaskStatus.UNASSIGNED.equals(task.getStatus())) {
             throw new ServiceException("只有待分配的任务才能发送邀请");
@@ -204,29 +202,23 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
         Map<Long, GsVisitor> visitors = visitorMapper.selectList(new LambdaQueryWrapper<GsVisitor>()
                 .in(GsVisitor::getVisitorId, ids))
             .stream().collect(Collectors.toMap(GsVisitor::getVisitorId, Function.identity()));
-        Set<Long> hasActive = invitationMapper.selectList(new LambdaQueryWrapper<GsInvitation>()
-                .select(GsInvitation::getVisitorId)
+        Map<Long, GsInvitation> active = invitationMapper.selectList(new LambdaQueryWrapper<GsInvitation>()
                 .eq(GsInvitation::getTaskId, task.getTaskId())
                 .in(GsInvitation::getVisitorId, ids)
                 .in(GsInvitation::getStatus, GsInvitationStatus.ACTIVE))
-            .stream().map(GsInvitation::getVisitorId).collect(Collectors.toSet());
-        int months = GsRepeatRule.monthsOf(round);
-        Set<Long> recent = repeatRule.recentAssignees(task, ids, months, new Date());
+            .stream().collect(Collectors.toMap(GsInvitation::getVisitorId, Function.identity()));
         int hours = expireHours(round);
         Long sender = LoginHelper.getUserId();
 
         List<GsInviteResultVo> results = new ArrayList<>(ids.size());
         for (Long vid : ids) {
             GsVisitor v = visitors.get(vid);
+            GsInvitation previous = active.get(vid);
             String problem = null;
             if (v == null) {
                 problem = "访问员不存在";
             } else if (!GsVisitorConstants.STATUS_NORMAL.equals(v.getStatus())) {
                 problem = "访问员已停用或被拉黑";
-            } else if (GsRepeatRule.blocked(months, recent.contains(vid))) {
-                problem = GsRepeatRule.reason(months);
-            } else if (hasActive.contains(vid)) {
-                problem = "已有有效邀请";
             }
             if (problem != null) {
                 results.add(result(vid, false, problem));
@@ -234,7 +226,15 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
             }
             try {
                 // 每个访问员一个独立事务：单个失败（含唯一索引冲突）不影响其他人
-                tx.executeWithoutResult(s -> createInvitation(task, round, v, hours, sender));
+                tx.executeWithoutResult(s -> {
+                    repeatRule.lockAssignment(tenantId, task, vid);
+                    Date now = new Date();
+                    repeatRule.requireEligible(task, round, vid, now);
+                    if (previous != null && !expired(previous, now)) {
+                        throw new ServiceException("已有有效邀请");
+                    }
+                    createInvitation(task, round, v, hours, sender, previous);
+                });
                 results.add(result(vid, true, "已发送"));
             } catch (DuplicateKeyException e) {
                 results.add(result(vid, false, "已有有效邀请"));
@@ -245,7 +245,8 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
         return results;
     }
 
-    private void createInvitation(GsTask task, GsRound round, GsVisitor visitor, int hours, Long sender) {
+    private void createInvitation(GsTask task, GsRound round, GsVisitor visitor, int hours, Long sender,
+                                  GsInvitation expiredInvitation) {
         // 锁任务行并确认仍是待分配，防止与确认承接人并发
         int rows = taskMapper.update(null, new LambdaUpdateWrapper<GsTask>()
             .eq(GsTask::getTaskId, task.getTaskId())
@@ -253,6 +254,10 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
             .setSql("status = status"));
         if (rows == 0) {
             throw new ServiceException("任务已不是待分配状态");
+        }
+        if (expiredInvitation != null) {
+            // 与确认承接保持一致，先锁任务、再变更邀请，允许在定时任务处理前重发。
+            invitationService.transit(expiredInvitation, GsInvitationStatus.EXPIRED, "邀请过期");
         }
         Date now = new Date();
         GsInvitation inv = new GsInvitation();
@@ -274,10 +279,16 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
     @Override
     public List<GsInvitationVo> invitations(Long taskId) {
         GsTenantGuard.requireBrandTenant();
-        requireTask(taskId);
+        GsTask task = requireTask(taskId);
         List<GsInvitation> list = invitationMapper.selectList(new LambdaQueryWrapper<GsInvitation>()
             .eq(GsInvitation::getTaskId, taskId).orderByDesc(GsInvitation::getInvitationId));
         Map<Long, GsVisitor> visitors = loadVisitors(list.stream().map(GsInvitation::getVisitorId).toList());
+        Date now = new Date();
+        Set<Long> openVisitors = list.stream()
+            .filter(i -> GsInvitationStatus.OPEN.contains(i.getStatus()) && !expired(i, now))
+            .map(GsInvitation::getVisitorId).collect(Collectors.toSet());
+        Map<Long, String> blocked = openVisitors.isEmpty() ? Map.of()
+            : repeatRule.blockedReasons(requireRound(task.getRoundId()), openVisitors, now);
         List<GsInvitationVo> rows = new ArrayList<>(list.size());
         for (GsInvitation inv : list) {
             GsInvitationVo vo = new GsInvitationVo();
@@ -286,7 +297,10 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
             vo.setRoundId(inv.getRoundId());
             vo.setVisitorId(inv.getVisitorId());
             vo.setVisitorName(displayName(visitors.get(inv.getVisitorId())));
-            vo.setStatus(inv.getStatus());
+            vo.setStatus(expired(inv, now) ? GsInvitationStatus.EXPIRED : inv.getStatus());
+            if (GsInvitationStatus.OPEN.contains(vo.getStatus())) {
+                vo.setBlockedReason(blocked.get(inv.getVisitorId()));
+            }
             vo.setSentTime(inv.getSentTime());
             vo.setExpireTime(inv.getExpireTime());
             vo.setRespondTime(inv.getRespondTime());
@@ -468,6 +482,12 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
     }
 
     // ---------------------------------------------------------------- 辅助
+
+    /** 回复截止时间只影响尚未响应的邀请。 */
+    private static boolean expired(GsInvitation inv, Date now) {
+        return GsInvitationStatus.SENT.equals(inv.getStatus()) && inv.getExpireTime() != null
+            && !inv.getExpireTime().after(now);
+    }
 
     private GsTask requireTask(Long taskId) {
         GsTask task = taskId == null ? null : taskMapper.selectById(taskId);

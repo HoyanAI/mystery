@@ -3,7 +3,7 @@ import ElementPlus, { ElRadioGroup, ElSelect, ElTable } from 'element-plus';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Vue from 'vue';
 import { getAppeal, listAppeals, listAppealRoundOptions } from '@/api/gs/appeal';
-import { listAdmissions, listCandidates, listDispatchRoundOptions, listDispatchTasks, listInvitations } from '@/api/gs/dispatch';
+import { listAdmissions, listCandidates, listDispatchRoundOptions, listDispatchTasks, listInvitations, selectInvitation } from '@/api/gs/dispatch';
 import { listRound } from '@/api/gs/round';
 import type { RoundVO } from '@/api/gs/round/types';
 import { listTask } from '@/api/gs/task';
@@ -19,7 +19,7 @@ vi.mock('@/utils/permission', () => ({ checkPermi: (codes: string[]) => codes.so
 vi.mock('@/plugins/auth', () => ({ default: { hasPermiAnd: (codes: string[]) => codes.every((code) => permissions.has(code)) } }));
 vi.mock('../tenant', () => ({ isDefaultTenant: () => false }));
 vi.mock('@/api/gs/dispatch', () => ({
-  listDispatchRoundOptions: vi.fn(), listDispatchTasks: vi.fn(), listCandidates: vi.fn(), listInvitations: vi.fn(), listAdmissions: vi.fn()
+  listDispatchRoundOptions: vi.fn(), listDispatchTasks: vi.fn(), listCandidates: vi.fn(), listInvitations: vi.fn(), listAdmissions: vi.fn(), selectInvitation: vi.fn()
 }));
 vi.mock('@/api/gs/review', () => ({
   listReviewRoundOptions: vi.fn(), listReviewTasks: vi.fn(), getReviewTask: vi.fn()
@@ -70,7 +70,7 @@ async function open(page: Vue.Component, ...granted: string[]) {
       directives: {
         hasPermi: { mounted: (el, { value }) => { if (!value.some((code: string) => permissions.has(code))) el.remove(); } }
       },
-      config: { globalProperties: { parseTime: () => '', animate: { searchAnimate: {} } } },
+      config: { globalProperties: { parseTime: () => '', animate: { searchAnimate: {} }, $modal: { confirm: vi.fn(), msgSuccess: vi.fn() } } },
       stubs: {
         ElDrawer: { props: { modelValue: Boolean }, template: '<section v-if="modelValue"><slot /></section>' },
         ElDialog: true,
@@ -142,6 +142,25 @@ describe('最小岗位权限的筛选选项', () => {
     await click('派店');
     expect(wrapper.text()).toContain('确认承接人');
     expect(wrapper.text()).not.toContain('发送邀请');
+  });
+
+  it('确认承接人只列已接受者，受限者显示原因并保留撤销', async () => {
+    vi.mocked(listInvitations).mockResolvedValueOnce({ data: [
+      { invitationId: 'I1', status: 'accepted', visitorName: '受限人', blockedReason: '本轮已承接其他门店' },
+      { invitationId: 'I2', status: 'accepted', visitorName: '可确认人' },
+      { invitationId: 'I3', status: 'sent', visitorName: '未回复人' }
+    ] } as any);
+    const initialTask = { ...task, roundId: round.roundId } as any;
+    const { wrapper, click } = await open(() => Vue.h(Dispatch, { round, initialTask, mode: 'select' }),
+      'gs:dispatch:list', 'gs:dispatch:invite', 'gs:dispatch:select', 'gs:dispatch:revoke');
+    expect(listCandidates).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain('本轮已承接其他门店');
+    expect(wrapper.text()).not.toContain('未回复人');
+    const buttons = wrapper.findAll('button').map((b) => b.text());
+    expect(buttons.filter((b) => b === '撤销')).toHaveLength(2);
+    expect(buttons.filter((b) => b === '确认承接人')).toHaveLength(1);
+    await click('确认承接人');
+    expect(selectInvitation).toHaveBeenCalledWith('I2');
   });
 
   it('派店列表岗位可看执行中轮次任务、候选与邀请，保留待分配筛选', async () => {

@@ -35,6 +35,9 @@ public class GsInvitationVo implements Serializable {
     /** 状态 */
     private String status;
 
+    /** 仍未选定时的承接限制，保留访问员原始响应状态 */
+    private String blockedReason;
+
     /** 发送时间 */
     private Date sentTime;
 

@@ -15,12 +15,12 @@ import tools.jackson.databind.JsonNode;
 
 import java.util.Collection;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.Map;
 
 /**
- * “N 个月内做过本项目”的重复限制判断（N 取轮次快照里的 repeatLimitMonths，0 表示不限制）。
+ * 同一轮每人只能承接一家门店。轮次快照的 repeatLimitMonths 只控制跨轮次的项目限制。
  * “做过”按本项目内该访问员已选中或已放行的任务判断：即已确认承接（待准入、待执行、执行中、评分中、待 QC、待补正）或已放行，
  * 时间以确认承接的时间（assigned_time）为准。已取消和待分配（承接人已清空）的不算
  *
@@ -37,6 +37,7 @@ public final class GsRepeatRule {
 
     /** 默认限制月数（轮次没有快照时） */
     public static final int DEFAULT_MONTHS = 6;
+    public static final String SAME_ROUND_REASON = "本轮已承接其他门店";
 
     private final GsTaskMapper taskMapper;
 
@@ -51,20 +52,35 @@ public final class GsRepeatRule {
         return DEFAULT_MONTHS;
     }
 
-    /** 在当前品牌中按项目查询，范围覆盖各轮次，排除当前任务。 */
-    public Set<Long> recentAssignees(GsTask task, Collection<Long> visitorIds, int months, Date now) {
-        Date cutoff = cutoff(now, months);
-        if (cutoff == null || visitorIds.isEmpty()) {
-            return Set.of();
+    /** 本轮未分配任务共用的限制，按访问员返回。已发出和已接受的邀请均不占名额。 */
+    public Map<Long, String> blockedReasons(GsRound round, Collection<Long> visitorIds, Date now) {
+        return blockedReasons(round.getProjectId(), round.getRoundId(), null, visitorIds, monthsOf(round), now);
+    }
+
+    /** 一次查出本轮全部承接记录及项目窗口内的其他轮次记录，本轮限制优先。 */
+    private Map<Long, String> blockedReasons(Long projectId, Long roundId, Long excludeTaskId,
+                                              Collection<Long> visitorIds, int months, Date now) {
+        if (visitorIds.isEmpty()) {
+            return Map.of();
         }
-        return taskMapper.selectList(new LambdaQueryWrapper<GsTask>()
-                .select(GsTask::getVisitorId)
-                .eq(GsTask::getProjectId, task.getProjectId())
-                .ne(GsTask::getTaskId, task.getTaskId())
-                .in(GsTask::getVisitorId, visitorIds)
-                .in(GsTask::getStatus, COUNTED_STATUSES)
-                .ge(GsTask::getAssignedTime, cutoff))
-            .stream().map(GsTask::getVisitorId).collect(Collectors.toSet());
+        Date cutoff = cutoff(now, months);
+        List<GsTask> assignments = taskMapper.selectList(new LambdaQueryWrapper<GsTask>()
+            .select(GsTask::getVisitorId, GsTask::getRoundId)
+            .eq(GsTask::getProjectId, projectId)
+            .ne(excludeTaskId != null, GsTask::getTaskId, excludeTaskId)
+            .in(GsTask::getVisitorId, visitorIds)
+            .in(GsTask::getStatus, COUNTED_STATUSES)
+            .and(w -> w.eq(GsTask::getRoundId, roundId)
+                .or(cutoff != null).ge(cutoff != null, GsTask::getAssignedTime, cutoff)));
+        Map<Long, String> reasons = new HashMap<>();
+        for (GsTask assignment : assignments) {
+            if (roundId.equals(assignment.getRoundId())) {
+                reasons.put(assignment.getVisitorId(), SAME_ROUND_REASON);
+            } else {
+                reasons.putIfAbsent(assignment.getVisitorId(), reason(months));
+            }
+        }
+        return reasons;
     }
 
     /** 调用方在业务事务内、锁定任务行前取得项目承接锁。 */
@@ -74,9 +90,10 @@ public final class GsRepeatRule {
 
     /** 在项目承接锁内复查，避免读到尚未更新的承接记录。 */
     public void requireEligible(GsTask task, GsRound round, Long visitorId, Date now) {
-        int months = monthsOf(round);
-        if (blocked(months, recentAssignees(task, List.of(visitorId), months, now).contains(visitorId))) {
-            throw new ServiceException(reason(months));
+        String reason = blockedReasons(task.getProjectId(), task.getRoundId(), task.getTaskId(),
+            List.of(visitorId), monthsOf(round), now).get(visitorId);
+        if (reason != null) {
+            throw new ServiceException(reason);
         }
     }
 

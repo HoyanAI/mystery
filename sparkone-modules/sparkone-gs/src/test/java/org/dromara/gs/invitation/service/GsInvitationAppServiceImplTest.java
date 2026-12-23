@@ -23,6 +23,8 @@ import org.dromara.system.mapper.SysTenantMapper;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -50,6 +52,7 @@ class GsInvitationAppServiceImplTest {
     @BeforeAll
     static void initTableInfo() {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), GsInvitation.class);
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), GsTask.class);
     }
 
     private final GsInvitationMapper invitations = mock(GsInvitationMapper.class);
@@ -61,19 +64,21 @@ class GsInvitationAppServiceImplTest {
     private final GsInvitationAppServiceImpl service = new GsInvitationAppServiceImpl(
         invitations, tasks, rounds, visitors, mock(SysTenantMapper.class), audit, new GsRepeatRule(tasks), tx);
 
-    @Test
-    void acceptingAnOwnedInvitationRechecksTheProjectWithinItsBrand() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void acceptingAnOwnedInvitationRechecksRoundAndProjectWithinItsBrand(boolean sameRound) {
         GsInvitation invitation = sentInvitation();
         GsTask task = new GsTask();
         task.setTaskId(10L);
         task.setProjectId(20L);
         task.setRoundId(30L);
         GsRound round = new GsRound();
-        round.setConfigSnapshot("{\"repeatLimitMonths\": 6}");
+        round.setConfigSnapshot(sameRound ? "{\"repeatLimitMonths\": 0}" : "{\"repeatLimitMonths\": 6}");
         GsVisitor visitor = new GsVisitor();
         visitor.setStatus(GsVisitorConstants.STATUS_NORMAL);
         GsTask previous = new GsTask();
         previous.setVisitorId(40L);
+        previous.setRoundId(sameRound ? 30L : 31L);
         when(visitors.selectById(40L)).thenReturn(visitor);
         when(tasks.selectById(10L)).thenReturn(task);
         when(rounds.selectById(30L)).thenReturn(round);
@@ -82,7 +87,7 @@ class GsInvitationAppServiceImplTest {
 
         respondInBrand(invitation, () -> {
             ServiceException error = assertThrows(ServiceException.class, () -> service.accept(5L));
-            assertEquals(GsRepeatRule.reason(6), error.getMessage());
+            assertEquals(sameRound ? GsRepeatRule.SAME_ROUND_REASON : GsRepeatRule.reason(6), error.getMessage());
         });
 
         var order = inOrder(tasks);

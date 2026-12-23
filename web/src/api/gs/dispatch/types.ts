@@ -41,6 +41,7 @@ export interface InvitationVO {
   sentTime?: string;
   expireTime?: string;
   respondTime?: string;
+  blockedReason?: string;
 }
 
 export interface AdmissionVO {
