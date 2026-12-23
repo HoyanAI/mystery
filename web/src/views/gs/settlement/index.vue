@@ -94,11 +94,11 @@
           <el-table-column label="创建时间" align="center" width="170">
             <template #default="scope">{{ proxy?.parseTime(scope.row.createTime) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="80" align="center" fixed="right">
+          <el-table-column v-if="showActions" label="操作" width="80" align="center" fixed="right">
             <template #default="scope">
               <el-button
-                v-if="scope.row.kind === 'compensation' && scope.row.status === 'pending'"
-                v-hasPermi="['gs:settlement:remove']"
+                v-if="isPendingCompensation(scope.row)"
+                v-hasPermi="removePermission"
                 link
                 type="danger"
                 icon="Delete"
@@ -106,6 +106,7 @@
               >
                 删除
               </el-button>
+              <span v-else>—</span>
             </template>
           </el-table-column>
         </el-table>
@@ -209,6 +210,7 @@ import {
   SettlementRoundOption, SettlementVisitorOption
 } from '@/api/gs/settlement/types';
 import { useDynamicTenantStore } from '@/store/modules/dynamicTenant';
+import { checkPermi } from '@/utils/permission';
 import { ask } from '../common/confirm';
 import { isDefaultTenant } from '../common/tenant';
 import { toOptions, statusMeta } from '../visitor/status';
@@ -224,6 +226,9 @@ const statusOptions = toOptions(SETTLEMENT_STATUS);
 const kindOptions = toOptions(SETTLEMENT_KIND);
 
 const itemList = ref<SettlementItemVO[]>([]);
+const removePermission = ['gs:settlement:remove'];
+const isPendingCompensation = (row: SettlementItemVO) => row.kind === 'compensation' && row.status === 'pending';
+const showActions = computed(() => checkPermi(removePermission) && itemList.value.some(isPendingCompensation));
 const loading = ref(false);
 const showSearch = ref(true);
 const total = ref(0);
