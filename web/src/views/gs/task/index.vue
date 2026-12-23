@@ -89,7 +89,7 @@
     </template>
 
     <!-- 详情抽屉 -->
-    <el-drawer v-model="detail.visible" title="任务详情" size="720px" append-to-body>
+    <el-drawer v-model="detail.visible" title="任务详情" size="min(900px, 100vw)" append-to-body>
       <div v-loading="detail.loading">
         <template v-if="detail.data">
           <el-descriptions title="门店快照" :column="2" border>
@@ -134,7 +134,7 @@
                 <span v-else>-</span>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="130" align="center">
+            <el-table-column label="操作" width="130" align="center" fixed="right">
               <template #default="scope">
                 <template v-if="scope.row.status === 'pending'">
                   <el-button v-hasPermi="['gs:task:priceApprove']" link type="success" @click="handleApprove(scope.row, true)">通过</el-button>
