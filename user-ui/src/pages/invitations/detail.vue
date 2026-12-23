@@ -1,9 +1,10 @@
 <template>
   <div class="detail-page">
+    <van-button class="back-button" icon="arrow-left" round size="small" @click="router.replace('/invitations')">
+      返回我的邀请
+    </van-button>
     <van-loading v-if="loading && !item" class="loading" vertical>加载中</van-loading>
-    <van-empty v-else-if="!item" description="邀请不存在或已被撤销">
-      <van-button round size="small" @click="router.replace('/invitations')">返回我的邀请</van-button>
-    </van-empty>
+    <van-empty v-else-if="!item" description="邀请不存在或已被撤销" />
 
     <template v-else>
       <SurfaceCard tier="lowest">
@@ -144,6 +145,7 @@ onBeforeUnmount(() => clearInterval(timer))
   padding: var(--space-3);
   padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom));
 }
+.back-button { align-self: flex-start; }
 .loading { padding: var(--space-8) 0; }
 .countdown { font-size: var(--fs-small); color: var(--text-muted); margin-bottom: var(--space-2); }
 .countdown.urgent { color: var(--color-danger); font-weight: 600; }

@@ -1,9 +1,11 @@
 <template>
   <div class="detail-page">
+    <van-button class="back-button" icon="arrow-left" round size="small" @click="router.replace('/tasks')">
+      返回我的任务
+    </van-button>
     <van-loading v-if="loading && !item" class="loading" vertical>加载中</van-loading>
     <van-empty v-else-if="!item" :description="loadError || '任务不存在或已撤回'">
       <van-button v-if="loadError" round size="small" @click="refresh">重试</van-button>
-      <van-button round size="small" @click="router.replace('/tasks')">返回我的任务</van-button>
     </van-empty>
 
     <template v-else>
@@ -117,6 +119,7 @@ async function copyAddress() {
   gap: var(--space-3);
   padding: var(--space-3);
 }
+.back-button { align-self: flex-start; }
 .loading { padding: var(--space-8) 0; }
 .return-box {
   background: var(--color-danger-soft);

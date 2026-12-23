@@ -17,6 +17,7 @@
       >
         <van-icon :name="item.icon" class="icon" :aria-hidden="true" />
         <span class="label">{{ item.label }}</span>
+        <van-badge v-if="item.badge" class="nav-badge" :content="item.badge" />
       </router-link>
     </nav>
 
@@ -46,23 +47,37 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useInvitationStore } from '@/stores/invitation'
+import { useTaskStore } from '@/stores/task'
 import defaultLogo from '@/assets/logo2.svg'
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const invitationStore = useInvitationStore()
+const taskStore = useTaskStore()
 const menuOpen = ref(false)
 
 const brandName = '神秘访客'
 const displayLogoUrl = defaultLogo
 
-const navItems = [
-  { to: '/', label: '首页', icon: 'wap-home-o' },
-  { to: '/profile', label: '我的', icon: 'user-o' }
-]
+onMounted(() => {
+  // 首页、邀请页和任务列表已自行刷新对应数据。
+  if (route.path !== '/' && !route.path.startsWith('/invitations')) {
+    invitationStore.refresh().catch(() => {})
+  }
+  if (route.path !== '/tasks') taskStore.refresh().catch(() => {})
+})
+
+const navItems = computed(() => [
+  { to: '/', label: '首页', icon: 'wap-home-o', badge: 0 },
+  { to: '/invitations', label: '邀请', icon: 'envelop-o', badge: invitationStore.pendingCount },
+  { to: '/tasks', label: '任务', icon: 'orders-o', badge: taskStore.returnedCount },
+  { to: '/profile', label: '我的', icon: 'user-o', badge: 0 }
+])
 
 function isActive(to: string) {
   if (to === '/') return route.path === '/'
@@ -160,6 +175,9 @@ function doLogout() {
 .nav-item.active {
   background: var(--surface-container);
   color: var(--color-primary);
+}
+.nav-badge {
+  margin-left: auto;
 }
 .nav-item .icon {
   width: 20px;
