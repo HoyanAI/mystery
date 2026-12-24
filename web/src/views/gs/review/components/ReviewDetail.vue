@@ -513,11 +513,6 @@ const handleSave = async () => {
   }
 };
 
-const finishReviewAction = () => {
-  window.dispatchEvent(new Event('gs:refresh-review-returns'));
-  emit('done');
-};
-
 const handlePass = async () => {
   if (!detail.value || !actionable.value) return;
   if (!(await ask(proxy?.$modal.confirm(`确认通过，进入「${nextName.value}」？`)))) return;
@@ -525,7 +520,7 @@ const handlePass = async () => {
   try {
     await passReview(props.taskId, detail.value.currentStep as string);
     proxy?.$modal.msgSuccess('已通过');
-    finishReviewAction();
+    emit('done');
   } finally {
     acting.value = false;
   }
@@ -538,7 +533,7 @@ const handleRelease = async () => {
   try {
     await releaseReview(props.taskId, detail.value.currentStep as string);
     proxy?.$modal.msgSuccess('已放行');
-    finishReviewAction();
+    emit('done');
   } finally {
     acting.value = false;
   }
@@ -574,7 +569,7 @@ const submitReturn = () => {
       await returnReview(props.taskId, detail.value.currentStep as string, returnDialog.target, returnDialog.reason.trim(), keys);
       proxy?.$modal.msgSuccess('已退回');
       returnDialog.visible = false;
-      finishReviewAction();
+      emit('done');
     } finally {
       returnDialog.submitting = false;
     }

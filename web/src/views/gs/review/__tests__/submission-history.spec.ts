@@ -174,12 +174,9 @@ describe('审核详情提交历史', () => {
     expect(wrapper.get('details').text()).toContain('请核对迎宾话术');
     expect(wrapper.get('details').text()).not.toContain(pending.reason);
 
-    const refresh = vi.fn();
-    window.addEventListener('gs:refresh-review-returns', refresh, { once: true });
     await wrapper.findAll('button').find((button) => button.text().startsWith('通过'))!.trigger('click');
     await flushPromises();
     expect(passReview).toHaveBeenCalledExactlyOnceWith('task-a', 'ck');
-    expect(refresh).toHaveBeenCalledTimes(1);
     expect(wrapper.emitted('done')).toHaveLength(1);
     vi.mocked(getReviewTask).mockResolvedValueOnce({
       data: { ...detail, steps, currentStep: 'qc', isQcStep: true, task: { ...detail.task, status: 'qc' }, returnHistory }

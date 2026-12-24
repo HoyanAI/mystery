@@ -198,14 +198,12 @@ describe('最小岗位权限的筛选选项', () => {
     expect(wrapper.findAllComponents(ElOption).some((opt) => opt.props('value') === 'pendingReturn')).toBe(false);
     expect(vi.mocked(listReviewTasks).mock.lastCall![0].pendingReturn).toBeUndefined();
     expect(vi.mocked(listReviewTasks).mock.lastCall![0].status).toBe('');
-    window.dispatchEvent(new Event('gs:show-review-returns'));
-    await flushPromises();
     expect(listReviewTasks).toHaveBeenCalledOnce();
     await click('查看');
     expect(getReviewTask).toHaveBeenCalledWith('T1');
   });
 
-  it('从退回通知打开工作台，按待办筛选并展示退回来源、原因和访问员提交次数', async () => {
+  it('在审核工作台筛选退回待办并展示退回来源、原因和访问员提交次数', async () => {
     vi.stubGlobal('useRoute', () => ({ query: { pendingReturn: '1' } }));
     vi.mocked(listReviewTasks).mockResolvedValue({ rows: [{ ...task, status: 'scoring', submitCount: 1,
       pendingReturn: { fromStepName: 'QC 终审', reason: '请核对第 3 题录音' } }], total: 1 } as any);
@@ -219,9 +217,10 @@ describe('最小岗位权限的筛选选项', () => {
     await click('重置');
     expect(vi.mocked(listReviewTasks).mock.lastCall![0].pendingReturn).toBeUndefined();
     await changeRound();
-    window.dispatchEvent(new Event('gs:show-review-returns'));
-    await flushPromises();
-    expect(listReviewTasks).toHaveBeenLastCalledWith(expect.objectContaining({ pendingReturn: true, roundId: undefined, pageNum: 1 }));
+    const statusSelect = wrapper.findAllComponents(ElSelect).find((select) => select.props('placeholder') === '状态')!;
+    statusSelect.vm.$emit('update:modelValue', 'pendingReturn');
+    await click('搜索');
+    expect(listReviewTasks).toHaveBeenLastCalledWith(expect.objectContaining({ pendingReturn: true, pageNum: 1 }));
   });
 
   it('同品牌 CK 可接手 QC 退回和其他 CK 退回后补正的答卷，普通初审仍显示评分中', async () => {

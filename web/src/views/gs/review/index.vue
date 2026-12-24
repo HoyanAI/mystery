@@ -182,7 +182,6 @@ const showReturns = () => {
 let mountedOnce = false;
 onMounted(() => {
   if (defaultTenant.value) return;
-  window.addEventListener('gs:show-review-returns', showReturns);
   if (canViewReturns.value && route.query.pendingReturn === '1') queryParams.value.status = 'pendingReturn';
   getList();
   loadRounds();
@@ -191,7 +190,6 @@ onActivated(() => {
   if (mountedOnce && route.query.pendingReturn === '1') showReturns();
   mountedOnce = true;
 });
-onBeforeUnmount(() => window.removeEventListener('gs:show-review-returns', showReturns));
 </script>
 
 <style scoped>
