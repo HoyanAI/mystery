@@ -1,5 +1,6 @@
 package org.dromara.gs.review.service;
 
+import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
@@ -14,6 +15,7 @@ import org.dromara.gs.answer.mapper.GsAnswerSheetMapper;
 import org.dromara.gs.attachment.mapper.GsAttachmentMapper;
 import org.dromara.gs.attachment.store.GsObjectStore;
 import org.dromara.gs.audit.service.GsAuditLogService;
+import org.dromara.gs.common.GsStaffGuard;
 import org.dromara.gs.common.GsTenantGuard;
 import org.dromara.gs.dictation.mapper.GsDictationMapper;
 import org.dromara.gs.mail.service.GsNotifyService;
@@ -102,7 +104,9 @@ class GsReviewReturnDisabledVisitorTest {
         back.setStep("ck");
         back.setReason("门头照不清楚");
 
-        try (var guard = mockStatic(GsTenantGuard.class)) {
+        try (var guard = mockStatic(GsTenantGuard.class); var staff = mockStatic(GsStaffGuard.class);
+             var permissions = mockStatic(StpUtil.class)) {
+            permissions.when(() -> StpUtil.hasPermission("gs:review:judge")).thenReturn(true);
             assertThrows(ServiceException.class, () -> service.returnTask(7L, back));
             for (String invalid : List.of("greeting", "internal", "unknown")) {
                 back.setQuestionKeys(List.of("front", invalid));

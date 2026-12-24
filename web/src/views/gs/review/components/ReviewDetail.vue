@@ -216,7 +216,7 @@
       </el-collapse>
 
       <div v-if="!draft && detail.task.ckReadOnly" class="footer">
-        <span class="muted">{{ detail.isQcStep ? '当前答卷待 QC 处理，当前账号仅可查看。' : '仅首次通过这份答卷的 CK 可继续审核，当前账号仅可查看。' }}</span>
+        <span class="muted">{{ detail.isQcStep ? '当前答卷待 QC 处理，当前账号仅可查看。' : '当前账号没有评分权限，仅可查看。' }}</span>
       </div>
       <div v-else-if="!draft && !actionable" class="footer"><span class="muted">任务当前状态为「{{ statusText }}」，不在审核步骤中，仅可查看</span></div>
       <div v-else-if="actionable" class="footer">

@@ -1,5 +1,6 @@
 package org.dromara.gs;
 
+import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
 import org.apache.ibatis.mapping.Environment;
@@ -18,6 +19,7 @@ import org.dromara.gs.answer.service.GsAppTaskAccess;
 import org.dromara.gs.attachment.mapper.GsAttachmentMapper;
 import org.dromara.gs.attachment.service.GsAttachmentService;
 import org.dromara.gs.audit.service.GsAuditLogService;
+import org.dromara.gs.common.GsStaffGuard;
 import org.dromara.gs.common.GsTenantGuard;
 import org.dromara.gs.mail.service.GsNotifyService;
 import org.dromara.gs.questionnaire.engine.QuestionnaireJson;
@@ -207,7 +209,9 @@ class AnswerProgressDatabaseTest {
         request.setTarget("visitor");
         request.setQuestionKeys(List.of("q_3"));
         request.setReason("请核实接待情况");
-        try (var ignored = mockStatic(GsTenantGuard.class)) {
+        try (var guard = mockStatic(GsTenantGuard.class); var staff = mockStatic(GsStaffGuard.class);
+             var permissions = mockStatic(StpUtil.class)) {
+            permissions.when(() -> StpUtil.hasPermission("gs:review:judge")).thenReturn(true);
             review.returnTask(2L, request);
         }
         task.setStatus("returned");

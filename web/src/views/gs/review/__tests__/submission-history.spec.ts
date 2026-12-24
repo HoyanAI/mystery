@@ -192,7 +192,7 @@ describe('审核详情提交历史', () => {
     expect(listReviewSubmissions).not.toHaveBeenCalled();
   });
 
-  it('同一答卷首次通过人能改分和退回，其他 CK 只看判定与历史', async () => {
+  it('同品牌有评分权限的 CK 可改分、退回或通过，缺少当前步骤权限时只看判定与历史', async () => {
     const pendingReturn = { reason: '核对第 2 题录音' };
     const row = { ...detail.task, status: 'scoring', pendingReturn };
     const data = {
@@ -204,18 +204,18 @@ describe('审核详情提交历史', () => {
       ]
     };
     vi.mocked(getReviewTask).mockResolvedValueOnce({ data: { ...data, task: { ...row, ckReadOnly: false } } } as any);
-    const owner = await openDetail();
-    expect(owner.get('.el-alert').text()).toContain(pendingReturn.reason);
-    expect(owner.text()).toContain('修改答案');
-    expect(owner.get('.qrow input').attributes('disabled')).toBeUndefined();
-    expect(owner.get('.footer').text()).toContain('保存判定');
-    expect(owner.get('.footer').text()).toContain('退回');
-    expect(owner.get('.footer').text()).toContain('通过（QC 终审）');
+    const reviewer = await openDetail();
+    expect(reviewer.get('.el-alert').text()).toContain(pendingReturn.reason);
+    expect(reviewer.text()).toContain('修改答案');
+    expect(reviewer.get('.qrow input').attributes('disabled')).toBeUndefined();
+    expect(reviewer.get('.footer').text()).toContain('保存判定');
+    expect(reviewer.get('.footer').text()).toContain('退回');
+    expect(reviewer.get('.footer').text()).toContain('通过（QC 终审）');
 
     vi.mocked(getReviewTask).mockResolvedValueOnce({ data: { ...data, task: { ...row, ckReadOnly: true } } } as any);
     const other = await openDetail();
     expect(other.find('.el-alert').exists()).toBe(false);
-    expect(other.get('.footer').text()).toContain('当前账号仅可查看');
+    expect(other.get('.footer').text()).toContain('没有评分权限，仅可查看');
     expect(other.find('.footer button, .qrow input, .qrow button').exists()).toBe(false);
     expect(other.text()).toContain('8 / 10');
     expect(other.text()).toContain('问候不完整');
@@ -243,6 +243,7 @@ describe('审核详情提交历史', () => {
     } as any);
     const wrapper = await openDetail();
     expect(wrapper.get('.el-alert').text()).toBe('补正待复核 · 原退回原因：请补拍门头照片');
+    expect(wrapper.get('.footer').text()).toContain('通过');
     expect(wrapper.findAll('.return-reason').map((reason) => reason.text())).toEqual([
       '补正待复核 · 原退回原因：请补拍门头照片', '此前质检退回原因'
     ]);

@@ -1,5 +1,5 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import ElementPlus, { ElRadioGroup, ElSelect, ElTable } from 'element-plus';
+import ElementPlus, { ElOption, ElRadioGroup, ElSelect, ElTable } from 'element-plus';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Vue from 'vue';
 import { getAppeal, listAppeals, listAppealRoundOptions } from '@/api/gs/appeal';
@@ -191,12 +191,27 @@ describe('最小岗位权限的筛选选项', () => {
     expect(wrapper.text()).not.toContain('查看放行');
   });
 
+  it('没有评分权限时不显示退回筛选，打开待办链接仍查询普通列表', async () => {
+    vi.stubGlobal('useRoute', () => ({ query: { pendingReturn: '1' } }));
+    vi.mocked(listReviewTasks).mockResolvedValue({ rows: [{ ...task, status: 'scoring', ckReadOnly: true }], total: 1 } as any);
+    const { wrapper, click } = await open(Review, 'gs:review:list', 'gs:review:query');
+    expect(wrapper.findAllComponents(ElOption).some((opt) => opt.props('value') === 'pendingReturn')).toBe(false);
+    expect(vi.mocked(listReviewTasks).mock.lastCall![0].pendingReturn).toBeUndefined();
+    expect(vi.mocked(listReviewTasks).mock.lastCall![0].status).toBe('');
+    window.dispatchEvent(new Event('gs:show-review-returns'));
+    await flushPromises();
+    expect(listReviewTasks).toHaveBeenCalledOnce();
+    await click('查看');
+    expect(getReviewTask).toHaveBeenCalledWith('T1');
+  });
+
   it('从退回通知打开工作台，按待办筛选并展示退回来源、原因和访问员提交次数', async () => {
     vi.stubGlobal('useRoute', () => ({ query: { pendingReturn: '1' } }));
     vi.mocked(listReviewTasks).mockResolvedValue({ rows: [{ ...task, status: 'scoring', submitCount: 1,
       pendingReturn: { fromStepName: 'QC 终审', reason: '请核对第 3 题录音' } }], total: 1 } as any);
     const { wrapper, changeRound, click } = await open(Review, 'gs:review:list', 'gs:review:judge', 'gs:review:query');
     expect(listReviewTasks).toHaveBeenLastCalledWith(expect.objectContaining({ pendingReturn: true, status: 'scoring', pageNum: 1 }));
+    expect(wrapper.findAllComponents(ElOption).find((opt) => opt.props('value') === 'pendingReturn')?.props('label')).toBe('退回待处理');
     expect(wrapper.text()).toContain('QC 终审');
     expect(wrapper.text()).toContain('请核对第 3 题录音');
     expect(wrapper.text()).toContain('访问员提交次数');
@@ -208,26 +223,27 @@ describe('最小岗位权限的筛选选项', () => {
     expect(listReviewTasks).toHaveBeenLastCalledWith(expect.objectContaining({ pendingReturn: true, roundId: undefined, pageNum: 1 }));
   });
 
-  it('普通列表区分初审、内部退回和本人退回的补正答卷，其他 CK 负责的答卷仍可查看', async () => {
+  it('同品牌 CK 可接手 QC 退回和其他 CK 退回后补正的答卷，普通初审仍显示评分中', async () => {
     const row = { ...task, status: 'scoring', currentStep: 'ck', currentStepName: 'CK 评分' };
     vi.mocked(listReviewTasks).mockResolvedValue({ rows: [
-      { ...row, pendingReturn: { reason: '本人退回原因' } },
-      { ...row, taskId: 'T2', ckReadOnly: true, pendingReturn: { reason: '他人退回原因' } },
+      { ...row, pendingReturn: { reason: '请核实录音' } },
       { ...row, taskId: 'T3', storeCode: 'QIMU06', storeName: '栖木咖啡·黄浦店',
-        pendingReturn: { visitorCorrection: true, reason: '请补拍门头照片' } },
-      { ...row, taskId: 'T4' }
-    ], total: 4 } as any);
-    const { wrapper, click } = await open(Review, 'gs:review:list', 'gs:review:judge', 'gs:review:query');
-    expect(wrapper.text()).toContain('本人退回原因');
-    expect(wrapper.text()).not.toContain('他人退回原因');
-    expect(wrapper.text()).toContain('退回待处理');
+        pendingReturn: { visitorCorrection: true, operatorName: '另一位评分员', reason: '请补拍门头照片' } },
+      { ...row, taskId: 'T4', storeCode: 'QIMU07' }
+    ], total: 3 } as any);
+    const { wrapper } = await open(Review, 'gs:review:list', 'gs:review:judge', 'gs:review:query');
+    const returned = wrapper.findAll('tbody tr').find((row) => row.text().includes('请核实录音'))!;
+    expect(returned.text()).toContain('退回待处理');
+    expect(returned.get('button').text()).toBe('审核');
     const corrected = wrapper.findAll('tbody tr').find((row) => row.text().includes('QIMU06'))!;
     expect(corrected.text()).toContain('栖木咖啡·黄浦店');
     expect(corrected.text()).toContain('补正待复核');
     expect(corrected.text()).toContain('请补拍门头照片');
-    expect(wrapper.findAll('.el-table__body .el-tag').map((tag) => tag.text())).toContain('评分中');
-    await click('查看');
-    expect(getReviewTask).toHaveBeenCalledWith('T2');
+    expect(corrected.get('button').text()).toBe('审核');
+    expect(wrapper.findAll('tbody tr').find((row) => row.text().includes('QIMU07'))!.text()).toContain('评分中');
+    await corrected.get('button').trigger('click');
+    await flushPromises();
+    expect(getReviewTask).toHaveBeenCalledWith('T3');
   });
 
   it('有审核查询权的 QC 岗位点击行可以打开详情', async () => {

@@ -12,7 +12,7 @@
           </el-form-item>
           <el-form-item label="状态" prop="status">
             <el-select v-model="queryParams.status" placeholder="状态" clearable style="width: 150px">
-              <el-option label="退回给我" value="pendingReturn" />
+              <el-option v-if="canViewReturns" label="退回待处理" value="pendingReturn" />
               <el-option label="评分中" value="scoring" />
               <el-option label="待 QC" value="qc" />
             </el-select>
@@ -45,16 +45,16 @@
           <el-table-column label="承接人" align="center" prop="visitorName" width="100" />
           <el-table-column label="状态" align="center" width="124">
             <template #default="scope">
-              <el-tag v-if="hasMyReturn(scope.row)" type="danger">
+              <el-tag v-if="hasPendingReturn(scope.row)" type="danger">
                 {{ scope.row.pendingReturn.visitorCorrection ? '补正待复核' : '退回待处理' }}
               </el-tag>
               <el-tag v-else :type="statusMeta(TASK_STATUS, scope.row.status).type">{{ statusMeta(TASK_STATUS, scope.row.status).label }}</el-tag>
             </template>
           </el-table-column>
           <el-table-column label="当前步骤" align="center" prop="currentStepName" width="110" />
-          <el-table-column v-if="list.some(hasMyReturn)" label="退回步骤与原因" min-width="220">
+          <el-table-column v-if="list.some(hasPendingReturn)" label="退回步骤与原因" min-width="220">
             <template #default="{ row }">
-              <template v-if="hasMyReturn(row)">
+              <template v-if="hasPendingReturn(row)">
                 <div class="return-meta">{{ row.pendingReturn.fromStepName }} · {{ proxy?.parseTime(row.pendingReturn.returnedAt) }}</div>
                 <el-tooltip :content="row.pendingReturn.reason" placement="top" :show-after="300">
                   <div class="return-reason">{{ row.pendingReturn.reason }}</div>
@@ -116,7 +116,8 @@ import { scoreText } from './review';
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const defaultTenant = computed(() => isDefaultTenant());
 const canViewDetail = computed(() => checkPermi(['gs:review:query']));
-const hasMyReturn = (row: ReviewTaskVO) => !row.ckReadOnly && !!row.pendingReturn;
+const canViewReturns = computed(() => checkPermi(['gs:review:judge']));
+const hasPendingReturn = (row: ReviewTaskVO) => canViewReturns.value && !row.ckReadOnly && !!row.pendingReturn;
 const route = useRoute();
 
 const list = ref<ReviewTaskVO[]>([]);
@@ -135,8 +136,8 @@ const getList = async () => {
   try {
     const params = { ...queryParams.value };
     if (params.status === 'pendingReturn') {
-      params.status = 'scoring';
-      params.pendingReturn = true;
+      params.status = canViewReturns.value ? 'scoring' : '';
+      if (canViewReturns.value) params.pendingReturn = true;
     }
     const res = await listReviewTasks(params);
     list.value = res.rows;
@@ -178,12 +179,14 @@ const onDone = () => {
   getList();
 };
 
-const showReturns = () => resetQuery(true);
+const showReturns = () => {
+  if (canViewReturns.value) resetQuery(true);
+};
 let mountedOnce = false;
 onMounted(() => {
   if (defaultTenant.value) return;
   window.addEventListener('gs:show-review-returns', showReturns);
-  if (route.query.pendingReturn === '1') queryParams.value.status = 'pendingReturn';
+  if (canViewReturns.value && route.query.pendingReturn === '1') queryParams.value.status = 'pendingReturn';
   getList();
   loadRounds();
 });
