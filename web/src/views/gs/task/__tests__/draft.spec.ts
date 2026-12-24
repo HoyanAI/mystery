@@ -76,7 +76,7 @@ const draftData = {
 };
 
 async function mountTask(canQueryReview: boolean, taskStatus = task.status) {
-  vi.mocked(auth.hasPermiAnd).mockReturnValue(canQueryReview);
+  vi.mocked(auth.hasPermiAnd).mockImplementation((codes) => canQueryReview && codes.includes('gs:review:query'));
   const row = { ...task, status: taskStatus };
   vi.mocked(listTask).mockResolvedValue({ rows: [row], total: 1 } as any);
   vi.mocked(getTask).mockResolvedValue({ data: row } as any);

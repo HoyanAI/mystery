@@ -7,6 +7,12 @@ export function listTask(query: Partial<TaskQuery>): AxiosPromise<TaskVO[]> {
   return request({ url: '/gs/task/list', method: 'get', params: query });
 }
 
+export function getPendingPriceCount(query: Partial<TaskQuery>) {
+  return request<unknown, { data: number | string }>({
+    url: '/gs/task/pending-price-count', method: 'get', params: query
+  });
+}
+
 export function getTaskStatusCounts(projectId: string | number, roundId?: string | number, dispatchProgress?: boolean) {
   return request<unknown, { data: Record<string, number | string> }>({
     url: '/gs/task/status-counts', method: 'get', params: { projectId, roundId, dispatchProgress }

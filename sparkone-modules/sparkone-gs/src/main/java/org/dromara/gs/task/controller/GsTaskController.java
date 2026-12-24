@@ -35,12 +35,19 @@ public class GsTaskController extends BaseController {
     private final IGsTaskService taskService;
 
     /**
-     * 任务分页列表（按轮次、状态、城市、大区、门店编码、承接人）
+     * 任务分页列表，按轮次、状态、城市、大区、门店编码、承接人和待调价审批筛选。
      */
     @SaCheckPermission("gs:task:list")
     @GetMapping("/list")
     public TableDataInfo<GsTaskVo> list(GsTaskBo bo, PageQuery pageQuery) {
         return taskService.selectPage(bo, pageQuery);
+    }
+
+    /** 当前品牌下符合任务筛选条件且本人可审批的调价数。 */
+    @SaCheckPermission({"gs:task:list", "gs:task:priceApprove"})
+    @GetMapping("/pending-price-count")
+    public R<Long> pendingPriceCount(GsTaskBo bo) {
+        return R.ok(taskService.pendingPriceCount(bo));
     }
 
     /** 项目工作台的任务状态统计。 */

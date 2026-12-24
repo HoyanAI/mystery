@@ -63,6 +63,8 @@ export interface TaskDetail extends TaskVO {
 export interface TaskQuery extends PageQuery {
   projectId?: number | string;
   roundId?: number | string;
+  /** 仅查询当前用户可审批的调价任务，独立于执行状态。 */
+  pendingPriceApproval?: boolean;
   status: string;
   dispatchProgress?: boolean;
   /** 逗号分隔，启用派店进度时按 dispatchStage 筛选，否则按任务状态筛选。 */

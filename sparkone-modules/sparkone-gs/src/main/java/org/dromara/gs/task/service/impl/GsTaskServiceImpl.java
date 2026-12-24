@@ -1,5 +1,6 @@
 package org.dromara.gs.task.service.impl;
 
+import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -78,7 +79,16 @@ public class GsTaskServiceImpl implements IGsTaskService {
     @Override
     public TableDataInfo<GsTaskVo> selectPage(GsTaskBo bo, PageQuery pageQuery) {
         GsTenantGuard.requireBrandTenant();
+        if (bo.isPendingPriceApproval()) {
+            StpUtil.checkPermission("gs:task:priceApprove");
+        }
         return pageTasks(bo, pageQuery);
+    }
+
+    @Override
+    public long pendingPriceCount(GsTaskBo bo) {
+        GsTenantGuard.requireBrandTenant();
+        return baseMapper.selectCount(taskFilter(bo, loadProgress(bo), true));
     }
 
     @Override
@@ -115,8 +125,22 @@ public class GsTaskServiceImpl implements IGsTaskService {
     }
 
     private TableDataInfo<GsTaskVo> pageTasks(GsTaskBo bo, PageQuery pageQuery) {
-        GsDispatchProgress.Progress progress = bo.isDispatchProgress()
+        GsDispatchProgress.Progress progress = loadProgress(bo);
+        LambdaQueryWrapper<GsTask> lqw = taskFilter(bo, progress, bo.isPendingPriceApproval())
+            .orderByDesc(GsTask::getTaskId);
+        Page<GsTask> page = baseMapper.selectPage(pageQuery.build(), lqw);
+        TableDataInfo<GsTaskVo> info = TableDataInfo.build(toVos(page.getRecords(), progress));
+        info.setTotal(page.getTotal());
+        return info;
+    }
+
+    private GsDispatchProgress.Progress loadProgress(GsTaskBo bo) {
+        return bo.isDispatchProgress()
             ? dispatchProgress.load(bo.getProjectId(), bo.getRoundId()) : null;
+    }
+
+    /** 计数和分页共用查询条件，待调价审批不改变任务状态。 */
+    private LambdaQueryWrapper<GsTask> taskFilter(GsTaskBo bo, GsDispatchProgress.Progress progress, boolean pendingPrice) {
         LambdaQueryWrapper<GsTask> lqw = new LambdaQueryWrapper<GsTask>()
             .eq(bo.getProjectId() != null, GsTask::getProjectId, bo.getProjectId())
             .eq(bo.getRoundId() != null, GsTask::getRoundId, bo.getRoundId())
@@ -124,17 +148,19 @@ public class GsTaskServiceImpl implements IGsTaskService {
             .eq(StrUtil.isNotBlank(bo.getCity()), GsTask::getCity, bo.getCity())
             .eq(StrUtil.isNotBlank(bo.getRegion()), GsTask::getRegion, bo.getRegion())
             .like(StrUtil.isNotBlank(bo.getStoreCode()), GsTask::getStoreCode, bo.getStoreCode())
-            .eq(bo.getVisitorId() != null, GsTask::getVisitorId, bo.getVisitorId())
-            .orderByDesc(GsTask::getTaskId);
+            .eq(bo.getVisitorId() != null, GsTask::getVisitorId, bo.getVisitorId());
+        if (pendingPrice) {
+            lqw.notIn(GsTask::getStatus, GsTaskStatus.RELEASED, GsTaskStatus.CANCELLED)
+                .exists("select 1 from gs_price_adjust pa where pa.task_id = gs_task.task_id"
+                    + " and pa.status = {0} and (pa.applicant is null or pa.applicant <> {1})",
+                    PENDING, LoginHelper.getUserId());
+        }
         if (progress != null) {
             progress.filter(lqw, bo.getStatuses());
         } else if (bo.getStatuses() != null && !bo.getStatuses().isEmpty()) {
             lqw.in(GsTask::getStatus, bo.getStatuses());
         }
-        Page<GsTask> page = baseMapper.selectPage(pageQuery.build(), lqw);
-        TableDataInfo<GsTaskVo> info = TableDataInfo.build(toVos(page.getRecords(), progress));
-        info.setTotal(page.getTotal());
-        return info;
+        return lqw;
     }
 
     @Override

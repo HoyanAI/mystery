@@ -46,10 +46,19 @@
       <SurfaceCard tier="lowest" no-pad class="table-card">
         <div class="table-actions">
           <el-row :gutter="10" class="mb8">
+            <el-button
+              v-if="canApprovePrice"
+              :type="pendingOnly ? 'primary' : pendingCount ? 'warning' : 'default'"
+              :aria-pressed="pendingOnly"
+              plain
+              @click="togglePending"
+            >
+              待调价审批 {{ pendingCount ?? '—' }}
+            </el-button>
             <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
           </el-row>
         </div>
-        <el-table v-loading="loading" border :data="taskList">
+        <el-table v-loading="loading" border :data="taskList" :empty-text="pendingOnly ? '暂无符合条件的待审批调价申请' : undefined">
           <el-table-column v-if="!round" label="轮次" align="center" prop="roundName" show-overflow-tooltip />
           <el-table-column label="门店编码" align="center" prop="storeCode" width="130" />
           <el-table-column label="门店名称" :min-width="round ? 150 : undefined" align="center" prop="storeName" show-overflow-tooltip />
@@ -217,8 +226,9 @@
 
 <script setup name="GsTask" lang="ts">
 import PageHeader from '@/components/common/PageHeader.vue';
+import { onActivated } from 'vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
-import { listTask, getTask, adjustTaskPrice, approvePrice, rejectPrice, cancelTask, withdrawTask } from '@/api/gs/task';
+import { listTask, getPendingPriceCount, getTask, adjustTaskPrice, approvePrice, rejectPrice, cancelTask, withdrawTask } from '@/api/gs/task';
 import { PriceAdjustVO, PriceForm, TaskDetail, TaskQuery, TaskVO } from '@/api/gs/task/types';
 import { listRound } from '@/api/gs/round';
 import { RoundVO } from '@/api/gs/round/types';
@@ -235,6 +245,9 @@ const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const props = defineProps<{ round?: RoundVO; initialDetail?: TaskVO }>();
 const emit = defineEmits<{ changed: [] }>();
 const defaultTenant = computed(() => isDefaultTenant());
+const canApprovePrice = computed(() => auth.hasPermiAnd(['gs:task:list', 'gs:task:priceApprove']));
+const pendingOnly = ref(false);
+const pendingCount = ref<number>();
 
 const taskList = ref<TaskVO[]>([]);
 const loading = ref(false);
@@ -261,15 +274,41 @@ const searchRounds = async (keyword = '') => {
   }
 };
 
-const getList = async () => {
+let listRequest = 0;
+const getList = async (): Promise<void> => {
   if (defaultTenant.value || props.initialDetail) return;
+  const request = ++listRequest;
+  const params = { ...queryParams.value };
+  if (props.round) params.roundId = props.round.roundId;
+  if (canApprovePrice.value && pendingOnly.value) params.pendingPriceApproval = true;
   loading.value = true;
+  pendingCount.value = undefined;
+  if (canApprovePrice.value && !params.pendingPriceApproval) {
+    getPendingPriceCount(params).then(({ data }) => {
+      if (request === listRequest) pendingCount.value = Number(data);
+    }).catch(() => { /* 请求层提示错误，保留筛选入口和未知数量。 */ });
+  }
   try {
-    const res = await listTask(props.round ? { ...queryParams.value, roundId: props.round.roundId } : queryParams.value);
+    const res = await listTask(params);
+    if (request !== listRequest) return;
+    if (params.pendingPriceApproval) {
+      pendingCount.value = Number(res.total);
+      const lastPage = Math.max(1, Math.ceil(res.total / params.pageSize));
+      if (params.pageNum > lastPage) {
+        queryParams.value.pageNum = lastPage;
+        return getList();
+      }
+    }
     taskList.value = res.rows;
     total.value = res.total;
+  } catch (error) {
+    if (request === listRequest) {
+      taskList.value = [];
+      total.value = 0;
+    }
+    throw error;
   } finally {
-    loading.value = false;
+    if (request === listRequest) loading.value = false;
   }
 };
 
@@ -278,9 +317,15 @@ const handleQuery = () => {
   getList();
 };
 
+const togglePending = () => {
+  pendingOnly.value = !pendingOnly.value;
+  handleQuery();
+};
+
 const resetQuery = () => {
   queryFormRef.value?.resetFields();
   queryParams.value.roundId = undefined;
+  pendingOnly.value = false;
   handleQuery();
 };
 
@@ -352,6 +397,7 @@ const submitPrice = () => {
       if (res.data?.applied === false) proxy?.$modal.msgSuccess('已提交审批');
       else proxy?.$modal.msgSuccess('调价成功');
       priceDialog.visible = false;
+      emit('changed');
       await getList();
       if (detail.visible && detail.data) await loadDetail(detail.data.taskId);
     } finally {
@@ -370,6 +416,7 @@ const handleApprove = async (adj: PriceAdjustVO, pass: boolean) => {
   }
   await (pass ? approvePrice : rejectPrice)(adj.adjustId, (value ?? '').trim());
   proxy?.$modal.msgSuccess(text + '成功');
+  emit('changed');
   await getList();
   if (detail.data) await loadDetail(detail.data.taskId);
 };
@@ -403,6 +450,12 @@ const submitReason = () => {
     }
   });
 };
+
+let activated = false;
+onActivated(() => {
+  if (activated && canApprovePrice.value && !props.round) getList();
+  activated = true;
+});
 
 onMounted(() => {
   if (props.initialDetail) {

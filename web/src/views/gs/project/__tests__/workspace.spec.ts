@@ -5,7 +5,7 @@ import ElementPlus from 'element-plus';
 import { getProject, listProject } from '@/api/gs/project';
 import { listRound, listRoundStores } from '@/api/gs/round';
 import { listQuestionnaire } from '@/api/gs/questionnaire';
-import { getTaskStatusCounts, listTask } from '@/api/gs/task';
+import { getPendingPriceCount, getTaskStatusCounts, listTask } from '@/api/gs/task';
 import { markAdmission } from '@/api/gs/dispatch';
 import modal from '@/plugins/modal';
 import { checkPermi } from '@/utils/permission';
@@ -23,12 +23,20 @@ vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push, 
 vi.mock('@/api/gs/project', () => ({ getProject: vi.fn(), listProject: vi.fn() }));
 vi.mock('@/api/gs/round', () => ({ listRound: vi.fn(), listRoundStores: vi.fn() }));
 vi.mock('@/api/gs/questionnaire', () => ({ listQuestionnaire: vi.fn() }));
-vi.mock('@/api/gs/task', () => ({ getTaskStatusCounts: vi.fn(), listTask: vi.fn() }));
+vi.mock('@/api/gs/task', () => ({ getPendingPriceCount: vi.fn(), getTaskStatusCounts: vi.fn(), listTask: vi.fn() }));
 vi.mock('@/api/gs/dispatch', () => ({ markAdmission: vi.fn() }));
 vi.mock('@/plugins/modal', () => ({ default: { confirm: vi.fn(), msgSuccess: vi.fn() } }));
 vi.mock('../../dispatch/index.vue', () => ({
   __esModule: true,
   default: { props: ['mode', 'initialTask'], template: '<div class="dispatch-mode">{{ mode }}-{{ initialTask.taskId }}</div>' }
+}));
+vi.mock('../../task/index.vue', () => ({
+  __esModule: true,
+  default: {
+    props: ['initialDetail', 'round'],
+    emits: ['changed'],
+    template: `<button class="approve" @click="$emit('changed')">通过 {{ initialDetail?.storeName }}</button>`
+  }
 }));
 vi.mock('@/utils/permission', () => ({ checkPermi: vi.fn() }));
 vi.mock('../../questionnaire/index.vue', () => ({ default: { props: ['project'], template: '<div>问卷-{{ project.projectId }}</div>' } }));
@@ -70,6 +78,7 @@ beforeEach(() => {
   vi.mocked(listQuestionnaire).mockResolvedValue({ rows: papers, total: papers.length } as any);
   vi.mocked(listRound).mockResolvedValue({ rows: rounds, total: rounds.length } as any);
   vi.mocked(listRoundStores).mockResolvedValue({ data: [{ id: 'entry', storeName: '待测门店甲', basePrice: '200.00' }] } as any);
+  vi.mocked(getPendingPriceCount).mockResolvedValue({ data: 0 });
   vi.mocked(getTaskStatusCounts).mockImplementation(async (_, roundId) => ({
     data: roundId ? { unassigned: 1, gated: 1, returned: 1, scoring: 1, released: 1, cancelled: 1 } : { released: 3, ready: 3, cancelled: 1 }
   }));
@@ -104,10 +113,69 @@ describe('项目问卷树与轮次详情', () => {
     expect(executing.text()).toContain('执行中 1');
     expect(wrapper.get('.task-filters').text()).toContain('待准入 1');
     expect(wrapper.get('.task-filters').text()).not.toContain('待前台确认');
+    expect(wrapper.get('.task-filters').text()).not.toContain('待调价审批');
+    expect(getPendingPriceCount).not.toHaveBeenCalled();
     expect(getTaskStatusCounts).toHaveBeenCalledWith(projectId, 'newer');
     await executing.trigger('click');
     expect(listTask).toHaveBeenLastCalledWith(expect.objectContaining({ projectId, roundId: 'newer', statuses: 'ready,doing,returned' }));
     expect(vi.mocked(listTask).mock.lastCall?.[0]).not.toHaveProperty('dispatchProgress');
+  });
+
+  it('AM 筛选本轮待调价审批，保留任务进度，详情审批后只刷新一次并保留筛选', async () => {
+    vi.mocked(getPendingPriceCount).mockResolvedValueOnce({ data: '1' });
+    const wrapper = await open([...permissions, 'gs:task:priceApprove', 'gs:task:query']);
+    expect(getPendingPriceCount).toHaveBeenCalledWith({ projectId, roundId: 'newer' });
+    const filters = wrapper.get('.task-filters');
+    expect(filters.text()).toContain('全部 6');
+    const pending = filters.findAll('button').find((button) => button.text() === '待调价审批 1')!;
+    await filters.findAll('button').find((button) => button.text().startsWith('待准入'))!.trigger('click');
+    await pending.trigger('click');
+    await flushPromises();
+    expect(pending.attributes('aria-pressed')).toBe('true');
+    expect(listTask).toHaveBeenLastCalledWith(expect.objectContaining({
+      projectId, roundId: 'newer', pageNum: 1, statuses: undefined, pendingPriceApproval: true
+    }));
+    expect(wrapper.get('.detail-scroll').text()).toContain('待分配');
+    await wrapper.get('.task-row-actions button').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('.approve').text()).toContain('待派门店乙');
+    vi.mocked(listTask).mockClear().mockResolvedValue({ rows: [], total: 0 } as any);
+    await wrapper.get('.approve').trigger('click');
+    await flushPromises();
+    expect(listTask).toHaveBeenCalledTimes(1);
+    expect(listTask).toHaveBeenCalledWith(expect.objectContaining({ pendingPriceApproval: true }));
+    expect(getPendingPriceCount).toHaveBeenCalledTimes(2);
+    expect(pending.text()).toBe('待调价审批 0');
+    expect(wrapper.text()).toContain('本轮暂无待审批的调价申请');
+    await filters.findAll('button').find((button) => button.text().startsWith('全部'))!.trigger('click');
+    expect(vi.mocked(listTask).mock.lastCall?.[0]).not.toHaveProperty('pendingPriceApproval');
+  });
+
+  it('切换轮次清除调价筛选，忽略旧轮次迟到的待审批数', async () => {
+    let finishCount!: (result: { data: number }) => void;
+    vi.mocked(getPendingPriceCount).mockReturnValueOnce(new Promise((resolve) => { finishCount = resolve; }));
+    const wrapper = await open([...permissions, 'gs:task:priceApprove']);
+    await wrapper.findAll('.task-filters button').find((button) => button.text().startsWith('待调价审批'))!.trigger('click');
+    route.query = { projectId, roundId: 'same-date' };
+    await flushPromises();
+    finishCount({ data: 8 });
+    await flushPromises();
+    expect(getPendingPriceCount).toHaveBeenLastCalledWith({ projectId, roundId: 'same-date' });
+    expect(wrapper.get('.task-filters').text()).toContain('待调价审批 0');
+    expect(wrapper.get('.task-filters [aria-pressed="true"]').text()).toContain('全部');
+    expect(vi.mocked(listTask).mock.lastCall?.[0]).not.toHaveProperty('pendingPriceApproval');
+  });
+
+  it('调价统计失败时保留正常任务数量，允许 AM 刷新重试', async () => {
+    vi.mocked(getPendingPriceCount).mockRejectedValueOnce(new Error('加载失败'));
+    const wrapper = await open([...permissions, 'gs:task:priceApprove']);
+    expect(wrapper.get('.task-filters').text()).toContain('全部 6');
+    expect(wrapper.get('.task-filters').text()).toContain('待调价审批 —');
+    expect(wrapper.text()).toContain('轮次明细加载失败');
+    await wrapper.findAll('.task-filters button').find((button) => button.text() === '刷新')!.trigger('click');
+    await flushPromises();
+    expect(wrapper.get('.task-filters').text()).toContain('待调价审批 0');
+    expect(wrapper.text()).not.toContain('轮次明细加载失败');
   });
 
   it.each([true, false])('评分中、待重评和待 QC 分别计数、独立筛选（有派店权限：%s）', async (canDispatch) => {

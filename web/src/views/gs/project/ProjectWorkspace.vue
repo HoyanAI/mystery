@@ -95,7 +95,14 @@
               >
                 {{ group.label }} {{ roundCounts ? groupCount(roundCounts, group) : '—' }}
               </el-button>
-              <el-button v-if="isRunning && canDispatch" link type="primary" icon="Refresh" @click="refreshRound">刷新</el-button>
+              <el-button
+                v-if="canApprovePrice"
+                :type="pendingPriceOnly ? 'primary' : pendingPriceCount ? 'warning' : 'default'"
+                :aria-pressed="pendingPriceOnly"
+                plain
+                @click="chooseTaskFilter('pendingPrice')"
+              >待调价审批 {{ pendingPriceCount ?? '—' }}</el-button>
+              <el-button v-if="isRunning && (canDispatch || canApprovePrice)" link type="primary" icon="Refresh" @click="refreshRound">刷新</el-button>
             </div>
             <el-alert v-if="roundError || taskError" type="warning" show-icon :closable="false" title="轮次明细加载失败">
               <el-button link type="primary" @click="refreshRound">重新加载</el-button>
@@ -173,7 +180,7 @@
         :key="actionKey"
         :round="taskAction.round"
         :initial-detail="taskAction.task"
-        @changed="loadOverview"
+        @changed="refreshRound"
       />
       <Dispatch
         v-else-if="taskAction"
@@ -197,7 +204,7 @@ import StatTile from '@/components/common/StatTile.vue';
 import { getProject, listProject } from '@/api/gs/project';
 import { listRound, listRoundStores } from '@/api/gs/round';
 import { listQuestionnaire } from '@/api/gs/questionnaire';
-import { getTaskStatusCounts, listTask } from '@/api/gs/task';
+import { getPendingPriceCount, getTaskStatusCounts, listTask } from '@/api/gs/task';
 import { markAdmission } from '@/api/gs/dispatch';
 import type { RoundStoreVO, RoundVO } from '@/api/gs/round/types';
 import type { ProjectVO } from '@/api/gs/project/types';
@@ -230,6 +237,7 @@ const canCreateRound = computed(() =>
   checkPermi(['gs:round:add']) && checkPermi(['gs:questionnaire:query'])
 );
 const canTasks = computed(() => checkPermi(['gs:task:list']));
+const canApprovePrice = computed(() => canTasks.value && checkPermi(['gs:task:priceApprove']));
 const canQueryTask = computed(() => checkPermi(['gs:task:query']));
 const canDispatch = computed(() => checkPermi(['gs:dispatch:list']));
 const canInvite = computed(() => checkPermi(['gs:dispatch:invite']));
@@ -347,7 +355,9 @@ async function admit(task: TaskVO) {
 const stores = ref<RoundStoreVO[]>([]);
 const tasks = ref<TaskVO[]>([]);
 const roundCounts = ref<TaskCounts>();
+const pendingPriceCount = ref<number>();
 const taskFilter = ref('all');
+const pendingPriceOnly = computed(() => canApprovePrice.value && taskFilter.value === 'pendingPrice');
 const pageNum = ref(1);
 const pageSize = ref(10);
 const taskTotal = ref(0);
@@ -355,7 +365,11 @@ const loadingRound = ref(false);
 const loadingTasks = ref(false);
 const roundError = ref(false);
 const taskError = ref(false);
-const taskEmptyText = computed(() => taskError.value ? '任务加载失败' : taskFilter.value === 'all' ? '本轮尚未生成任务' : '本轮暂无该状态的任务');
+const taskEmptyText = computed(() => {
+  if (taskError.value) return '任务加载失败';
+  if (pendingPriceOnly.value) return '本轮暂无待审批的调价申请';
+  return taskFilter.value === 'all' ? '本轮尚未生成任务' : '本轮暂无该状态的任务';
+});
 
 function chooseTaskFilter(filter: string) {
   pageNum.value = 1;
@@ -412,6 +426,7 @@ async function loadRoundMetadata(background = false) {
   if (!background) {
     stores.value = [];
     roundCounts.value = undefined;
+    pendingPriceCount.value = undefined;
   }
   const round = selectedRound.value;
   if (!round) return;
@@ -422,10 +437,14 @@ async function loadRoundMetadata(background = false) {
       const res = await listRoundStores(roundId);
       if (!disposed && requestId === roundRequest) stores.value = res.data ?? [];
     } else if (round.status !== 'draft' && canTasks.value) {
-      const res = canDispatch.value
-        ? await getTaskStatusCounts(props.projectId, roundId, true)
-        : await getTaskStatusCounts(props.projectId, roundId);
-      if (!disposed && requestId === roundRequest) roundCounts.value = res.data;
+      const [counts, pending] = await Promise.allSettled([
+        canDispatch.value ? getTaskStatusCounts(props.projectId, roundId, true) : getTaskStatusCounts(props.projectId, roundId),
+        canApprovePrice.value && getPendingPriceCount({ projectId: props.projectId, roundId })
+      ]);
+      if (disposed || requestId !== roundRequest) return;
+      if (counts.status === 'fulfilled') roundCounts.value = counts.value.data;
+      pendingPriceCount.value = pending.status === 'fulfilled' && pending.value ? Number(pending.value.data) : undefined;
+      roundError.value = counts.status === 'rejected' || pending.status === 'rejected';
     }
   } catch {
     if (requestId === roundRequest && !disposed) roundError.value = true;
@@ -446,6 +465,7 @@ async function loadTasks(background = false) {
   try {
     const res = await listTask({
       projectId: props.projectId, roundId: round.roundId, pageNum: pageNum.value, pageSize: pageSize.value, statuses,
+      ...(pendingPriceOnly.value ? { pendingPriceApproval: true } : {}),
       ...(canDispatch.value ? { dispatchProgress: true } : {})
     });
     if (disposed || requestId !== tasksRequest) return;
@@ -474,7 +494,7 @@ function refreshRound() {
 // 只更新当前轮次计数和当前页。弹窗独立持有正在操作的任务，不重建问卷树或抽屉。
 function refreshVisibleRound() {
   if (disposed || document.hidden || route.path !== workspacePath || panelVisible.value || !isRunning.value ||
-      !canTasks.value || !canDispatch.value || loadingRound.value || loadingTasks.value) return;
+      !canTasks.value || (!canDispatch.value && !canApprovePrice.value) || loadingRound.value || loadingTasks.value) return;
   void loadRoundMetadata(true);
   void loadTasks(true);
 }

@@ -6,7 +6,7 @@ import { getAppeal, listAppeals, listAppealRoundOptions } from '@/api/gs/appeal'
 import { listAdmissions, listCandidates, listDispatchRoundOptions, listDispatchTasks, listInvitations, selectInvitation } from '@/api/gs/dispatch';
 import { listRound } from '@/api/gs/round';
 import type { RoundVO } from '@/api/gs/round/types';
-import { listTask } from '@/api/gs/task';
+import { approvePrice, getPendingPriceCount, getTask, listTask, rejectPrice } from '@/api/gs/task';
 import { getReviewTask, listReviewRoundOptions, listReviewTasks } from '@/api/gs/review';
 import Dispatch from '../../dispatch/index.vue';
 import Task from '../../task/index.vue';
@@ -28,7 +28,9 @@ vi.mock('@/api/gs/appeal', () => ({
   listAppealRoundOptions: vi.fn(), listAppeals: vi.fn(), getAppeal: vi.fn()
 }));
 vi.mock('@/api/gs/report', () => ({}));
-vi.mock('@/api/gs/task', () => ({ listTask: vi.fn() }));
+vi.mock('@/api/gs/task', () => ({
+  listTask: vi.fn(), getPendingPriceCount: vi.fn(), getTask: vi.fn(), approvePrice: vi.fn(), rejectPrice: vi.fn()
+}));
 vi.mock('@/api/gs/round', () => ({ listRound: vi.fn() }));
 vi.mock('async-validator', async (original) => {
   const module = await original<any>();
@@ -97,6 +99,42 @@ async function open(page: Vue.Component, ...granted: string[]) {
 
 describe('最小岗位权限的筛选选项', () => {
   const round = { roundId: '9876543210987654321', roundName: '指定轮次', status: 'running' } as RoundVO;
+
+  it('前台能调价但没有待审批入口，也不请求审批数量', async () => {
+    vi.mocked(listRound).mockResolvedValue(rounds as any);
+    const { wrapper, click } = await open(Task, 'gs:task:list', 'gs:task:query', 'gs:task:price');
+    expect(wrapper.get('tbody').text()).toContain('调价');
+    expect(wrapper.text()).not.toContain('待调价审批');
+    await click('搜索');
+    expect(getPendingPriceCount).not.toHaveBeenCalled();
+    expect(vi.mocked(listTask).mock.lastCall![0]).not.toHaveProperty('pendingPriceApproval');
+  });
+
+  it.each(['通过', '驳回'])('AM 按轮次筛选待调价审批，在详情%s后清空待办，重置回到普通列表', async (decision) => {
+    vi.stubGlobal('ElMessageBox', { prompt: async () => ({ value: '已核对' }) });
+    vi.mocked(listRound).mockResolvedValue(rounds as any);
+    vi.mocked(getPendingPriceCount).mockResolvedValue({ data: '1' });
+    const row = { ...task, roundId: 'R1', auditLogs: [], priceAdjusts: [{ adjustId: 'P1', status: 'pending' }] };
+    vi.mocked(getTask).mockResolvedValueOnce({ data: row } as any).mockResolvedValue({ data: { ...row, priceAdjusts: [] } } as any);
+    const { wrapper, changeRound, click } = await open(Task, 'gs:task:list', 'gs:task:query', 'gs:task:priceApprove');
+    await changeRound();
+    await click('搜索');
+    expect(getPendingPriceCount).toHaveBeenLastCalledWith(expect.objectContaining({ roundId: 'R1' }));
+    await click('待调价审批 1');
+    expect(listTask).toHaveBeenLastCalledWith(expect.objectContaining({ roundId: 'R1', pageNum: 1, pendingPriceApproval: true, status: '' }));
+    expect(wrapper.get('tbody').text()).toContain('待准入');
+    expect(wrapper.text()).not.toContain('驳回');
+    await click('详情');
+    vi.mocked(listTask).mockResolvedValueOnce({ rows: [], total: 0 } as any);
+    await click(decision);
+    expect(decision === '通过' ? approvePrice : rejectPrice).toHaveBeenCalledWith('P1', '已核对');
+    expect(wrapper.emitted('changed')).toHaveLength(1);
+    expect(wrapper.text()).toContain('待调价审批 0');
+    expect(wrapper.get('tbody').text()).not.toContain('甲店');
+    await click('重置');
+    expect(vi.mocked(listTask).mock.lastCall![0]).not.toHaveProperty('pendingPriceApproval');
+    expect(wrapper.get('tbody').text()).toContain('甲店');
+  });
 
   it('项目内查看任务锁定指定轮次，重置后仍展示本轮门店、承接人与状态', async () => {
     const { wrapper, click } = await open(() => Vue.h(Task, { round }), 'gs:round:list', 'gs:task:list');

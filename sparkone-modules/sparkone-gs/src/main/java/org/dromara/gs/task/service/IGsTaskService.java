@@ -20,6 +20,9 @@ public interface IGsTaskService {
     /** 任务分页列表 */
     TableDataInfo<GsTaskVo> selectPage(GsTaskBo bo, PageQuery pageQuery);
 
+    /** 当前用户可审批的调价数，沿用任务列表的筛选条件。 */
+    long pendingPriceCount(GsTaskBo bo);
+
     /** 按项目或轮次统计任务状态，指定轮次时可按有效邀请细分待分配。 */
     Map<String, Long> selectStatusCounts(Long projectId, Long roundId, boolean dispatchProgress);
 
