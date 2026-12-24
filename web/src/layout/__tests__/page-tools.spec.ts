@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({ toggle: vi.fn(), settings: { theme: '#123456',
 vi.mock('@/store/modules/app', () => ({ useAppStore: () => ({ sidebar: { hide: false, opened: true }, device: 'desktop', toggleDevice: vi.fn() }) }));
 vi.mock('@/store/modules/settings', () => ({ useSettingsStore: () => mocks.settings }));
 vi.mock('@/utils/sse', () => ({ initSSE: vi.fn() }));
+vi.mock('@/views/gs/review/components/ReviewReturnNotice.vue', () => ({ default: { template: '<span />' } }));
 vi.mock('@/layout/components/Sidebar/index.vue', () => ({ default: { template: '<aside />' } }));
 vi.mock('@/layout/components', () => ({
   AppMain: { template: '<main>QA content</main>' },

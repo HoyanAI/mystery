@@ -6,6 +6,7 @@
       <div class="content-header">
         <div class="page-tools">
           <breadcrumb />
+          <ReviewReturnNotice />
           <screenfull />
         </div>
         <tags-view v-if="needTagsView" />
@@ -24,6 +25,7 @@ import { useSettingsStore } from '@/store/modules/settings';
 import { initSSE } from '@/utils/sse';
 import Breadcrumb from '@/components/Breadcrumb/index.vue';
 import Screenfull from '@/components/Screenfull/index.vue';
+import ReviewReturnNotice from '@/views/gs/review/components/ReviewReturnNotice.vue';
 
 const settingsStore = useSettingsStore();
 const theme = computed(() => settingsStore.theme);
