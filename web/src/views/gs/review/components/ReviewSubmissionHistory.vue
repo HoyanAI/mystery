@@ -17,8 +17,10 @@
       <el-descriptions :column="2" border>
         <el-descriptions-item label="访问员">{{ visitorLabel(selected) }}</el-descriptions-item>
         <el-descriptions-item label="提交时间">{{ formattedTime(selected.submittedAt) || '未记录' }}</el-descriptions-item>
-        <el-descriptions-item v-if="selected.returnedAt" label="退回时间">{{ formattedTime(selected.returnedAt) }}</el-descriptions-item>
-        <el-descriptions-item v-if="selected.returnReason" label="退回原因">{{ selected.returnReason }}</el-descriptions-item>
+        <el-descriptions-item v-if="selected.returnedAt" label="退回访问员的时间">{{ formattedTime(selected.returnedAt) }}</el-descriptions-item>
+        <el-descriptions-item v-if="selected.returnReason" label="退回访问员的原因">
+          <span class="original-value">{{ selected.returnReason }}</span>
+        </el-descriptions-item>
       </el-descriptions>
       <el-alert v-if="!selected.available" class="mt-3" title="该次未留存原文" type="info" :closable="false" />
       <el-empty v-else-if="!questions.length" description="该次没有保存答案或附件" />

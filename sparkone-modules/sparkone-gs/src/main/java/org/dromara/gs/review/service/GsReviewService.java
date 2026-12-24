@@ -22,7 +22,9 @@ import org.dromara.gs.attachment.GsAttachmentStatus;
 import org.dromara.gs.attachment.domain.GsAttachment;
 import org.dromara.gs.attachment.mapper.GsAttachmentMapper;
 import org.dromara.gs.attachment.store.GsObjectStore;
+import org.dromara.gs.audit.domain.GsAuditLog;
 import org.dromara.gs.audit.service.GsAuditLogService;
+import org.dromara.gs.common.GsStaffGuard;
 import org.dromara.gs.common.GsTenantGuard;
 import org.dromara.gs.config.domain.vo.GsAuditStep;
 import org.dromara.gs.dictation.domain.GsDictation;
@@ -97,6 +99,7 @@ public class GsReviewService {
     private final GsReleaseService releaseService;
     private final GsReportVersionMapper reportMapper;
     private final UserService userService;
+    private final GsReviewReturns returns;
 
     /** 一个任务的审核上下文 */
     private record Ctx(GsTask task, GsRound round, List<GsAuditStep> steps, GsReviewData.VersionInfo version,
@@ -104,6 +107,13 @@ public class GsReviewService {
     }
 
     // ---------------------------------------------------------------- 列表
+
+    public long pendingReturnCount() {
+        GsStaffGuard.requireInternalStaff();
+        GsTenantGuard.requireBrandTenant();
+        return taskMapper.selectCount(new LambdaQueryWrapper<GsTask>()
+            .eq(GsTask::getStatus, GsTaskStatus.SCORING).exists(GsReviewReturns.PENDING));
+    }
 
     public TableDataInfo<GsReviewTaskVo> list(GsReviewQueryBo bo, PageQuery pageQuery) {
         GsTenantGuard.requireBrandTenant();
@@ -118,6 +128,10 @@ public class GsReviewService {
             .eq(bo.getQcSampled() != null, GsTask::getQcSampled, bo.getQcSampled())
             .like(StrUtil.isNotBlank(bo.getStoreCode()), GsTask::getStoreCode, bo.getStoreCode())
             .orderByAsc(GsTask::getTaskId);
+        if (Boolean.TRUE.equals(bo.getPendingReturn())) {
+            GsStaffGuard.requireInternalStaff();
+            lqw.eq(GsTask::getStatus, GsTaskStatus.SCORING).exists(GsReviewReturns.PENDING);
+        }
         if (Boolean.TRUE.equals(bo.getAiFailed())) {
             lqw.exists("select 1 from gs_answer_item i join gs_answer_sheet s on s.sheet_id = i.sheet_id"
                 + " where i.task_id = gs_task.task_id and s.visitor_id = gs_task.visitor_id"
@@ -147,6 +161,8 @@ public class GsReviewService {
         Map<Long, List<GsAnswerItem>> items = data.itemsBySheet(sheets.values().stream().map(GsAnswerSheet::getSheetId).toList());
         Map<Long, GsReviewData.VersionInfo> versions = new HashMap<>();
         Map<Long, List<GsAuditStep>> stepsByRound = new HashMap<>();
+        Map<Long, List<GsAuditLog>> flows = GsStaffGuard.isInternalStaff()
+            ? returns.flow(tasks.stream().map(GsTask::getTaskId).toList()) : Map.of();
         for (GsTask t : tasks) {
             GsRound round = rounds.get(t.getRoundId());
             List<GsAuditStep> steps = stepsByRound.computeIfAbsent(t.getRoundId(),
@@ -154,6 +170,7 @@ public class GsReviewService {
             GsAnswerSheet sheet = sheets.get(t.getTaskId() + ":" + t.getVisitorId());
             List<GsAnswerItem> its = sheet == null ? List.of() : items.getOrDefault(sheet.getSheetId(), List.of());
             GsReviewTaskVo vo = baseRow(t, round, steps, visitors.get(t.getVisitorId()), sheet);
+            vo.setPendingReturn(GsReviewReturns.pending(vo, steps, flows.getOrDefault(t.getTaskId(), List.of())));
             GsReviewData.VersionInfo version = versions.computeIfAbsent(t.getVersionId(), data::version);
             FinalAnswerComposer.Result c = FinalAnswerComposer.compose(version.schema(), GsReviewData.layers(its), version.scoreMode());
             vo.setPendingCount(c.missing().size());
@@ -258,6 +275,13 @@ public class GsReviewService {
         Map<String, List<GsReviewDetailVo.AttachmentRow>> attachments = attachmentsOf(c.sheet());
         Map<String, List<GsReviewDetailVo.DictationRow>> dictations = dictationsOf(c.sheet());
         Map<Long, String> operatorNames = new HashMap<>();
+        if (GsSheetStatus.SUBMITTED.equals(c.sheet().getStatus()) && GsStaffGuard.isInternalStaff()) {
+            var flow = returns.flow(List.of(task.getTaskId())).getOrDefault(task.getTaskId(), List.of());
+            vo.setReturnHistory(GsReviewReturns.history(c.steps(), flow, id -> operatorNames.computeIfAbsent(id, this::operatorName)));
+            if (GsReviewReturns.isPending(row, flow)) {
+                row.setPendingReturn(vo.getReturnHistory().getFirst());
+            }
+        }
         for (QuestionnaireSchema.Module m : c.version().schema().modules()) {
             GsReviewDetailVo.ModuleRow mr = new GsReviewDetailVo.ModuleRow();
             mr.setModuleKey(m.key);

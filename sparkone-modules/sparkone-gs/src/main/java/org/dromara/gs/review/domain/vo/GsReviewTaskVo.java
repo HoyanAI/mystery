@@ -25,7 +25,9 @@ public class GsReviewTaskVo {
     private String status;
     private String currentStep;
     private String currentStepName;
+    /** 当前承接人对本任务成功正式交卷的次数 */
     private Integer submitCount;
+    private GsReviewReturnVo pendingReturn;
     /** 待判定题数（没有判定得分的 AI、CK 计分题） */
     private Integer pendingCount;
     /** AI 判定失败的题数 */

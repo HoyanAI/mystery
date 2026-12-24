@@ -66,7 +66,7 @@ async function openDetail(draft = false) {
     global: {
       plugins: [ElementPlus],
       directives: { hasPermi: () => {} },
-      config: { globalProperties: { parseTime: (a: string) => a } },
+      config: { globalProperties: { parseTime: (a: string) => a, $modal: { confirm: vi.fn().mockResolvedValue(true), msgSuccess: vi.fn() } } },
       stubs: {
         ElDialog: {
           props: { modelValue: Boolean, title: String },
@@ -123,7 +123,7 @@ describe('审核详情提交历史', () => {
       await button!.trigger('click');
       await flushPromises();
     };
-    await click('提交历史');
+    await click('访问员提交历史');
     const dialog = wrapper.get('.test-dialog');
     const key = async (value: string) => {
       dialog.getComponent(ElSelect).vm.$emit('update:modelValue', value);
@@ -140,6 +140,7 @@ describe('审核详情提交历史', () => {
     expect(dialog.text()).toContain('等了三分钟');
     expect(dialog.text()).toContain('首版门头.jpg');
     expect(dialog.text()).toContain('2026-12-15 10:10:00');
+    expect(dialog.text()).toContain('退回访问员的原因');
     expect(dialog.text()).toContain('门头照片不清楚');
     expect(dialog.text()).not.toContain('第二版门头.jpg');
     await click('预览附件');
@@ -153,6 +154,44 @@ describe('审核详情提交历史', () => {
     expect(dialog.text()).not.toContain('等了三分钟');
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:photo-one');
     for (const write of [saveJudgements, passReview, returnReview, releaseReview]) expect(write).not.toHaveBeenCalled();
+  });
+
+  it('CK 直接看到本次退回，能展开此前记录，通过后提醒刷新，重开仅保留历史', async () => {
+    const pending = {
+      fromStepName: 'QC 终审', toStepName: 'CK 评分', reason: '请复核第 3 题的评分', returnedAt: '2026-12-24 09:55:00', operatorName: '质检甲'
+    };
+    const returnHistory = [pending, { ...pending, reason: '请核对迎宾话术', returnedAt: '2026-12-24 09:30:00' }];
+    const steps = [{ key: 'ck', name: 'CK 评分' }, { key: 'qc', name: 'QC 终审' }];
+    vi.mocked(getReviewTask).mockResolvedValueOnce({
+      data: { ...detail, steps, currentStep: 'ck', task: { ...detail.task, status: 'scoring', pendingReturn: pending }, returnHistory }
+    } as any);
+    const wrapper = await openDetail();
+    const alert = wrapper.get('.el-alert').text();
+    expect(alert).toContain('QC 终审 退回至 CK 评分');
+    expect(alert).toContain(pending.reason);
+    expect(alert).toContain(pending.returnedAt);
+    expect(alert).toContain('质检甲');
+    expect(wrapper.text()).toContain('访问员提交次数');
+    expect(wrapper.get('summary').text()).toContain('此前的内部退回记录（1 次）');
+    await wrapper.get('summary').trigger('click');
+    expect(wrapper.get('details').text()).toContain('请核对迎宾话术');
+    expect(wrapper.get('details').text()).not.toContain(pending.reason);
+
+    const refresh = vi.fn();
+    window.addEventListener('gs:refresh-review-returns', refresh, { once: true });
+    await wrapper.findAll('button').find((button) => button.text().startsWith('通过'))!.trigger('click');
+    await flushPromises();
+    expect(passReview).toHaveBeenCalledExactlyOnceWith('task-a', 'ck');
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(wrapper.emitted('done')).toHaveLength(1);
+    vi.mocked(getReviewTask).mockResolvedValueOnce({
+      data: { ...detail, steps, currentStep: 'qc', isQcStep: true, task: { ...detail.task, status: 'qc' }, returnHistory }
+    } as any);
+    const reopened = await openDetail();
+    expect(reopened.find('.el-alert').exists()).toBe(false);
+    expect(reopened.get('summary').text()).toContain('内部退回记录（2 次）');
+    expect(reopened.get('details').text()).toContain(pending.reason);
+    expect(listReviewSubmissions).not.toHaveBeenCalled();
   });
 
   it('草稿详情不显示历史入口，也不发历史查询', async () => {

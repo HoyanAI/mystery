@@ -30,7 +30,7 @@
               <el-tag :type="scope.row.qcSampled ? 'warning' : 'info'">{{ scope.row.qcSampled ? '抽中，需逐个审核' : '未抽中' }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="最近提交" align="center" width="170">
+          <el-table-column label="访问员最近提交" align="center" width="170">
             <template #default="scope">{{ proxy?.parseTime(scope.row.lastSubmitTime) }}</template>
           </el-table-column>
           <el-table-column label="操作" width="100" align="center" fixed="right">

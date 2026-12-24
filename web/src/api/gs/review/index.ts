@@ -3,6 +3,10 @@ import { AxiosPromise } from 'axios';
 import type { OptionPage, OptionQuery, RoundOptionVO } from '../round/types';
 import { BatchReleaseResult, JudgementItem, ReportVersionVO, ReviewActionResult, ReviewDetail, ReviewQuery, ReviewSubmission, ReviewTaskVO } from './types';
 
+export function getPendingReturnCount(): AxiosPromise<number> {
+  return request({ url: '/gs/review/pending-return-count', method: 'get', headers: { silentError: true } });
+}
+
 // 审核列表
 export function listReviewTasks(query: Partial<ReviewQuery>): AxiosPromise<ReviewTaskVO[]> {
   return request({ url: '/gs/review/tasks', method: 'get', params: query });

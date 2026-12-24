@@ -11,7 +11,8 @@
             </el-select>
           </el-form-item>
           <el-form-item label="状态" prop="status">
-            <el-select v-model="queryParams.status" placeholder="状态" clearable style="width: 120px">
+            <el-select v-model="queryParams.status" placeholder="状态" clearable style="width: 150px">
+              <el-option label="退回待处理" value="pendingReturn" />
               <el-option label="评分中" value="scoring" />
               <el-option label="待 QC" value="qc" />
             </el-select>
@@ -30,25 +31,37 @@
           </el-form-item>
           <el-form-item>
             <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+            <el-button icon="Refresh" @click="resetQuery()">重置</el-button>
           </el-form-item>
         </el-form>
       </SurfaceCard>
 
       <SurfaceCard tier="lowest" no-pad class="table-card">
         <el-table v-loading="loading" border :data="list" @row-click="openDetail">
-          <el-table-column label="轮次" prop="roundName" show-overflow-tooltip />
+          <el-table-column label="轮次" prop="roundName" min-width="160" show-overflow-tooltip />
           <el-table-column label="门店编码" align="center" prop="storeCode" width="130" />
-          <el-table-column label="门店名称" prop="storeName" show-overflow-tooltip />
+          <el-table-column label="门店名称" prop="storeName" min-width="150" show-overflow-tooltip />
           <el-table-column label="城市" align="center" prop="city" width="90" />
           <el-table-column label="承接人" align="center" prop="visitorName" width="100" />
-          <el-table-column label="状态" align="center" width="90">
+          <el-table-column label="状态" align="center" width="124">
             <template #default="scope">
-              <el-tag :type="statusMeta(TASK_STATUS, scope.row.status).type">{{ statusMeta(TASK_STATUS, scope.row.status).label }}</el-tag>
+              <el-tag v-if="scope.row.pendingReturn" type="danger">退回待处理</el-tag>
+              <el-tag v-else :type="statusMeta(TASK_STATUS, scope.row.status).type">{{ statusMeta(TASK_STATUS, scope.row.status).label }}</el-tag>
             </template>
           </el-table-column>
           <el-table-column label="当前步骤" align="center" prop="currentStepName" width="110" />
-          <el-table-column label="提交次数" align="center" prop="submitCount" width="80" />
+          <el-table-column v-if="list.some(row => row.pendingReturn)" label="退回步骤与原因" min-width="220">
+            <template #default="{ row }">
+              <template v-if="row.pendingReturn">
+                <div class="return-meta">{{ row.pendingReturn.fromStepName }} · {{ proxy?.parseTime(row.pendingReturn.returnedAt) }}</div>
+                <el-tooltip :content="row.pendingReturn.reason" placement="top" :show-after="300">
+                  <div class="return-reason">{{ row.pendingReturn.reason }}</div>
+                </el-tooltip>
+              </template>
+              <span v-else>—</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="访问员提交次数" align="center" prop="submitCount" width="136" />
           <el-table-column label="待判定" align="center" prop="pendingCount" width="80" />
           <el-table-column label="AI 失败" align="center" width="80">
             <template #default="scope">
@@ -64,7 +77,7 @@
               <el-tag v-if="scope.row.status === 'qc'" :type="scope.row.qcSampled ? 'warning' : 'info'">{{ scope.row.qcSampled ? '抽中' : '未抽中' }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="最近提交" align="center" width="170">
+          <el-table-column label="访问员最近提交" align="center" width="170">
             <template #default="scope">{{ proxy?.parseTime(scope.row.lastSubmitTime) }}</template>
           </el-table-column>
           <el-table-column label="操作" width="90" align="center" fixed="right">
@@ -86,6 +99,7 @@
 </template>
 
 <script setup name="GsReview" lang="ts">
+import { onActivated } from 'vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import ReviewDetail from './components/ReviewDetail.vue';
@@ -100,6 +114,7 @@ import { scoreText } from './review';
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const defaultTenant = computed(() => isDefaultTenant());
 const canViewDetail = computed(() => checkPermi(['gs:review:query']));
+const route = useRoute();
 
 const list = ref<ReviewTaskVO[]>([]);
 const loading = ref(false);
@@ -115,7 +130,12 @@ const getList = async () => {
   if (defaultTenant.value) return;
   loading.value = true;
   try {
-    const res = await listReviewTasks(queryParams.value);
+    const params = { ...queryParams.value };
+    if (params.status === 'pendingReturn') {
+      params.status = 'scoring';
+      params.pendingReturn = true;
+    }
+    const res = await listReviewTasks(params);
     list.value = res.rows;
     total.value = res.total;
   } finally {
@@ -126,8 +146,9 @@ const handleQuery = () => {
   queryParams.value.pageNum = 1;
   getList();
 };
-const resetQuery = () => {
+const resetQuery = (pending = false) => {
   queryFormRef.value?.resetFields();
+  queryParams.value.status = pending ? 'pendingReturn' : '';
   queryParams.value.roundId = undefined;
   queryParams.value.aiFailed = undefined;
   closeDetail();
@@ -154,15 +175,26 @@ const onDone = () => {
   getList();
 };
 
+const showReturns = () => resetQuery(true);
+let mountedOnce = false;
 onMounted(() => {
   if (defaultTenant.value) return;
+  window.addEventListener('gs:show-review-returns', showReturns);
+  if (route.query.pendingReturn === '1') queryParams.value.status = 'pendingReturn';
   getList();
   loadRounds();
 });
+onActivated(() => {
+  if (mountedOnce && route.query.pendingReturn === '1') showReturns();
+  mountedOnce = true;
+});
+onBeforeUnmount(() => window.removeEventListener('gs:show-review-returns', showReturns));
 </script>
 
 <style scoped>
 .filter-card { margin-bottom: var(--space-4, 16px); }
+.return-meta { color: var(--el-color-danger); font-size: 12px; }
+.return-reason { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .table-card :deep(.el-table) { border-radius: var(--radius-lg, 16px) var(--radius-lg, 16px) 0 0; }
 .table-pagination { padding: 0 16px 16px; display: flex; justify-content: flex-end; }
 </style>

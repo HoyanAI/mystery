@@ -17,6 +17,8 @@ import java.util.List;
 public class GsReviewDetailVo {
 
     private GsReviewTaskVo task;
+    /** 本任务内部审核退回记录，最新在前 */
+    private List<GsReviewReturnVo> returnHistory = new ArrayList<>();
     /** 步骤列表，按配置顺序 */
     private List<KeyName> steps = new ArrayList<>();
     private String currentStep;

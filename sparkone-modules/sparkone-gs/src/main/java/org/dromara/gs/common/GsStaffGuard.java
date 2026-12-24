@@ -18,16 +18,18 @@ public final class GsStaffGuard {
 
     /** 要求当前登录用户是默认租户（000000）的后台用户，否则报错 */
     public static void requireInternalStaff() {
-        UserType type;
-        String loginTenant;
-        try {
-            type = LoginHelper.getUserType();
-            loginTenant = LoginHelper.getTenantId();
-        } catch (Exception e) {
+        if (!isInternalStaff()) {
             throw new ServiceException("仅内部员工可以操作");
         }
-        if (type != UserType.SYS_USER || !TenantConstants.DEFAULT_TENANT_ID.equals(loginTenant)) {
-            throw new ServiceException("仅内部员工可以操作");
+    }
+
+    /** 按登录身份判断，切换品牌不改变员工身份。 */
+    public static boolean isInternalStaff() {
+        try {
+            return LoginHelper.getUserType() == UserType.SYS_USER
+                && TenantConstants.DEFAULT_TENANT_ID.equals(LoginHelper.getTenantId());
+        } catch (Exception e) {
+            return false;
         }
     }
 }

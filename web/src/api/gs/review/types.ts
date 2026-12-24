@@ -2,6 +2,14 @@ export type ReviewStatus = 'scoring' | 'qc';
 export type ScoreSource = 'visitor' | 'ai' | 'ck';
 export type AiStatus = 'ok' | 'failed' | 'pending';
 
+export interface ReviewReturn {
+  fromStepName: string;
+  toStepName: string;
+  reason: string;
+  returnedAt: string;
+  operatorName?: string;
+}
+
 export interface ReviewTaskVO {
   taskId: number | string;
   roundId: number | string;
@@ -15,6 +23,7 @@ export interface ReviewTaskVO {
   currentStep: string;
   currentStepName: string;
   submitCount: number;
+  pendingReturn?: ReviewReturn;
   pendingCount: number;
   aiFailedCount: number;
   total?: string | number | null;
@@ -29,6 +38,7 @@ export interface ReviewQuery extends PageQuery {
   qcSampled?: boolean;
   storeCode?: string;
   aiFailed?: boolean;
+  pendingReturn?: boolean;
 }
 
 export interface ReviewTaskInfo extends ReviewTaskVO {
@@ -133,6 +143,7 @@ export interface ReviewQuestion {
 
 export interface ReviewDetail {
   task: ReviewTaskInfo;
+  returnHistory?: ReviewReturn[];
   steps: StepOption[];
   currentStep: string | null;
   isQcStep: boolean;

@@ -191,6 +191,23 @@ describe('最小岗位权限的筛选选项', () => {
     expect(wrapper.text()).not.toContain('查看放行');
   });
 
+  it('从退回通知打开工作台，按待办筛选并展示退回来源、原因和访问员提交次数', async () => {
+    vi.stubGlobal('useRoute', () => ({ query: { pendingReturn: '1' } }));
+    vi.mocked(listReviewTasks).mockResolvedValue({ rows: [{ ...task, status: 'scoring', submitCount: 1,
+      pendingReturn: { fromStepName: 'QC 终审', reason: '请核对第 3 题录音' } }], total: 1 } as any);
+    const { wrapper, changeRound, click } = await open(Review, 'gs:review:list', 'gs:review:judge', 'gs:review:query');
+    expect(listReviewTasks).toHaveBeenLastCalledWith(expect.objectContaining({ pendingReturn: true, status: 'scoring', pageNum: 1 }));
+    expect(wrapper.text()).toContain('QC 终审');
+    expect(wrapper.text()).toContain('请核对第 3 题录音');
+    expect(wrapper.text()).toContain('访问员提交次数');
+    await click('重置');
+    expect(vi.mocked(listReviewTasks).mock.lastCall![0].pendingReturn).toBeUndefined();
+    await changeRound();
+    window.dispatchEvent(new Event('gs:show-review-returns'));
+    await flushPromises();
+    expect(listReviewTasks).toHaveBeenLastCalledWith(expect.objectContaining({ pendingReturn: true, roundId: undefined, pageNum: 1 }));
+  });
+
   it('有审核查询权的 QC 岗位点击行可以打开详情', async () => {
     const { wrapper, changeRound } = await open(Qc, 'gs:review:list', 'gs:review:query', 'gs:review:release');
     await changeRound();

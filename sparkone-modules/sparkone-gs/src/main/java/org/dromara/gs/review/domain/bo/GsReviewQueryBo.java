@@ -20,4 +20,6 @@ public class GsReviewQueryBo {
     private String storeCode;
     /** true 只看有 AI 判定失败题的任务 */
     private Boolean aiFailed;
+    /** 仅显示当前等待重新审核的内部退回 */
+    private Boolean pendingReturn;
 }

@@ -58,6 +58,13 @@ public class GsReviewController extends BaseController {
         return reviewService.list(bo, pageQuery);
     }
 
+    /** 当前品牌审核退回待处理数，供评分岗位的站内提醒使用。 */
+    @SaCheckPermission({"gs:review:list", "gs:review:judge"})
+    @GetMapping("/pending-return-count")
+    public R<Long> pendingReturnCount() {
+        return R.ok(reviewService.pendingReturnCount());
+    }
+
     /** 审核工作台和 QC 的轮次筛选。 */
     @SaCheckPermission("gs:review:list")
     @GetMapping("/round-options")

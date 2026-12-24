@@ -57,7 +57,7 @@ class GsReviewReturnDisabledVisitorTest {
         GsReviewService service = new GsReviewService(data, mock(GsTaskMapper.class), mock(GsRoundMapper.class), visitors,
             mock(GsAnswerItemMapper.class), sheets, mock(GsAttachmentMapper.class), mock(GsDictationMapper.class),
             mock(GsObjectStore.class), transition, audit, notify, mock(GsReleaseService.class),
-            mock(GsReportVersionMapper.class), mock(UserService.class));
+            mock(GsReportVersionMapper.class), mock(UserService.class), mock(GsReviewReturns.class));
         GsTask task = new GsTask();
         task.setStatus(GsTaskStatus.SCORING);
         task.setCurrentStep("ck");

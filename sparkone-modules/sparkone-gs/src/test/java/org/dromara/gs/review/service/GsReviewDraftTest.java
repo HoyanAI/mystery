@@ -1,5 +1,8 @@
 package org.dromara.gs.review.service;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.gs.answer.GsSheetStatus;
 import org.dromara.gs.answer.domain.GsAnswerSheet;
@@ -14,6 +17,7 @@ import org.dromara.gs.questionnaire.engine.QuestionnaireSchemaParser;
 import org.dromara.gs.task.GsTaskStatus;
 import org.dromara.gs.task.domain.GsTask;
 import org.dromara.gs.visitor.mapper.GsVisitorMapper;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -32,6 +36,11 @@ import static org.mockito.Mockito.when;
 @Tag("dev")
 @Tag("prod")
 class GsReviewDraftTest {
+    @BeforeAll
+    static void initTableInfo() {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), GsAttachment.class);
+    }
+
 
     private static final String SCHEMA = """
         [{"type":"gsModule","field":"arrival","title":"到店","children":[
@@ -43,7 +52,7 @@ class GsReviewDraftTest {
     private final GsAttachmentMapper attachments = mock(GsAttachmentMapper.class);
     private final GsObjectStore store = mock(GsObjectStore.class);
     private final GsReviewService service = new GsReviewService(data, null, null, mock(GsVisitorMapper.class), null, null,
-        attachments, mock(GsDictationMapper.class), store, null, null, null, null, null, null);
+        attachments, mock(GsDictationMapper.class), store, null, null, null, null, null, null, null);
 
     @Test
     void returnsDraftAndLocalAttachmentForCurrentVisitorWithoutReviewActions() {

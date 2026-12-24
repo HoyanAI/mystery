@@ -5,14 +5,29 @@
         <el-descriptions :column="4" border size="small">
           <el-descriptions-item label="门店">{{ detail.task.storeCode }} {{ detail.task.storeName }}</el-descriptions-item>
           <el-descriptions-item label="承接人">{{ detail.task.visitorName || '-' }}</el-descriptions-item>
-          <el-descriptions-item v-if="!draft" label="提交次数">{{ detail.task.submitCount }}</el-descriptions-item>
+          <el-descriptions-item v-if="!draft" label="访问员提交次数">{{ detail.task.submitCount }}</el-descriptions-item>
           <el-descriptions-item v-if="!draft" label="当前总分">
             <b class="total">{{ scoreText(detail.total) }}</b>
             <span v-if="detail.missing.length" class="muted">（缺 {{ detail.missing.length }} 题判定）</span>
           </el-descriptions-item>
-          <el-descriptions-item v-if="detail.task.returnReason" label="上次退回原因" :span="4">{{ detail.task.returnReason }}</el-descriptions-item>
+          <el-descriptions-item v-if="detail.task.returnReason" label="退回访问员的原因" :span="4">
+            <span class="return-reason">{{ detail.task.returnReason }}</span>
+          </el-descriptions-item>
         </el-descriptions>
-        <el-button v-if="!draft" v-hasPermi="['gs:review:query']" class="mt-2" @click="historyOpen = true">提交历史</el-button>
+        <el-alert v-if="!draft && pendingReturn" class="mt-2" type="warning" show-icon :closable="false">
+          <template #title>{{ pendingReturn.fromStepName }} 退回至 {{ pendingReturn.toStepName }} · 待处理</template>
+          <div class="return-reason">{{ pendingReturn.reason }}</div>
+          <div>{{ proxy?.parseTime(pendingReturn.returnedAt) }}<span v-if="pendingReturn.operatorName"> · {{ pendingReturn.operatorName }}</span></div>
+        </el-alert>
+        <details v-if="!draft && previousReturns.length" class="return-history mt-2">
+          <summary>{{ pendingReturn ? '此前的内部退回记录' : '内部退回记录' }}（{{ previousReturns.length }} 次）</summary>
+          <div v-for="(row, index) in previousReturns" :key="index" class="return-entry">
+            <b>{{ row.fromStepName }} 退回至 {{ row.toStepName }}</b>
+            <span class="muted ml-2">{{ proxy?.parseTime(row.returnedAt) }}<span v-if="row.operatorName"> · {{ row.operatorName }}</span></span>
+            <div class="return-reason">{{ row.reason }}</div>
+          </div>
+        </details>
+        <el-button v-if="!draft" v-hasPermi="['gs:review:query']" class="mt-2" @click="historyOpen = true">访问员提交历史</el-button>
         <el-steps v-if="!draft" :active="activeStep" finish-status="success" align-center class="steps">
           <el-step v-for="s in steps" :key="s.key" :title="s.name" :description="s.state === 'current' ? '当前' : ''" />
         </el-steps>
@@ -216,7 +231,7 @@
     </template>
     <el-empty v-if="draft && !loading && !groups.length" :description="loadFailed ? '草稿加载失败' : '暂无已保存的草稿'" />
 
-    <el-dialog v-if="!draft" v-model="historyOpen" title="提交历史" width="min(860px, 94vw)" append-to-body destroy-on-close>
+    <el-dialog v-if="!draft" v-model="historyOpen" title="访问员提交历史" width="min(860px, 94vw)" append-to-body destroy-on-close>
       <ReviewSubmissionHistory v-if="historyOpen" :task-id="taskId" />
     </el-dialog>
 
@@ -228,7 +243,7 @@
           </el-select>
         </el-form-item>
         <el-form-item label="原因" prop="reason">
-          <el-input v-model="returnDialog.reason" type="textarea" maxlength="200" show-word-limit placeholder="请输入退回原因" />
+          <el-input v-model="returnDialog.reason" type="textarea" :rows="3" maxlength="200" show-word-limit placeholder="请写明需要复核的题目、具体问题和修改要求" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -296,6 +311,9 @@ let dictBlobs: string[] = [];
 let blobUrls: string[] = [];
 let loadSeq = 0;
 
+const pendingReturn = computed(() => detail.value?.task.pendingReturn);
+// 历史按时间倒序，当前待处理的退回已在上方单独展示。
+const previousReturns = computed(() => detail.value?.returnHistory?.slice(pendingReturn.value ? 1 : 0) ?? []);
 const steps = computed(() => stepStates(detail.value?.steps ?? [], detail.value?.currentStep));
 const activeStep = computed(() => {
   const i = steps.value.findIndex((s) => s.state === 'current');
@@ -479,6 +497,11 @@ const handleSave = async () => {
   }
 };
 
+const finishReviewAction = () => {
+  window.dispatchEvent(new Event('gs:refresh-review-returns'));
+  emit('done');
+};
+
 const handlePass = async () => {
   if (!detail.value || !actionable.value) return;
   if (!(await ask(proxy?.$modal.confirm(`确认通过，进入「${nextName.value}」？`)))) return;
@@ -486,7 +509,7 @@ const handlePass = async () => {
   try {
     await passReview(props.taskId, detail.value.currentStep as string);
     proxy?.$modal.msgSuccess('已通过');
-    emit('done');
+    finishReviewAction();
   } finally {
     acting.value = false;
   }
@@ -499,7 +522,7 @@ const handleRelease = async () => {
   try {
     await releaseReview(props.taskId, detail.value.currentStep as string);
     proxy?.$modal.msgSuccess('已放行');
-    emit('done');
+    finishReviewAction();
   } finally {
     acting.value = false;
   }
@@ -527,7 +550,7 @@ const submitReturn = () => {
       await returnReview(props.taskId, detail.value.currentStep as string, returnDialog.target, returnDialog.reason.trim());
       proxy?.$modal.msgSuccess('已退回');
       returnDialog.visible = false;
-      emit('done');
+      finishReviewAction();
     } finally {
       returnDialog.submitting = false;
     }
@@ -543,6 +566,9 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .review-detail { padding-bottom: 72px; }
+.return-reason { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--el-text-color-primary); font-size: 14px; line-height: 1.6; }
+.return-history summary { cursor: pointer; color: var(--el-color-primary); font-size: 14px; }
+.return-entry { padding: 8px 0; border-bottom: 1px solid var(--el-border-color-lighter); }
 .steps { margin: 16px 0 8px; }
 .module-scores { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .total { font-size: 18px; }
