@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.inner.TenantLineInnerIntercept
 import net.sf.jsqlparser.expression.StringValue;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.dromara.common.core.service.UserService;
+import org.dromara.common.satoken.utils.LoginHelper;
 import org.dromara.gs.answer.GsSheetStatus;
 import org.dromara.gs.answer.domain.GsAnswerSheet;
 import org.dromara.gs.attachment.domain.GsAttachment;
@@ -79,6 +80,31 @@ class GsReviewReturnsTest {
     }
 
     @Test
+    void firstPassSurvivesCorrectionsAndLaterPassesButNotAChangeOfVisitor() {
+        var first = event("pass", null);
+        first.setOperator(41L);
+        var second = event("pass", null);
+        second.setOperator(42L);
+        var submit = event("submit", null);
+        submit.setBeforeValue("{\"visitorId\":81}");
+        var otherSubmit = event("submit", null);
+        otherSubmit.setBeforeValue("{\"visitorId\":82}");
+        var returned = event("return_step", "核对原始录音");
+        var log = List.of(returned, second, submit, event("return_visitor", null), returned, first, submit);
+        var original = GsReviewReturns.sheetFlow(81L, log);
+        assertFalse(GsReviewReturns.readOnly(original, 41L));
+        assertTrue(GsReviewReturns.readOnly(original, 42L));
+        assertTrue(GsReviewReturns.readOnly(original, null));
+        var changed = GsReviewReturns.sheetFlow(82L, List.of(event("enter_review", null), otherSubmit, first, submit));
+        assertFalse(GsReviewReturns.readOnly(changed, 42L));
+        assertEquals(1, changed.size());
+        first.setOperator(null);
+        assertTrue(GsReviewReturns.readOnly(original, 42L));
+        assertTrue(GsReviewReturns.readOnly(List.of(returned), 42L));
+        assertTrue(GsReviewReturns.readOnly(GsReviewReturns.sheetFlow(82L, log), 41L));
+    }
+
+    @Test
     void detailKeepsInternalReasonsSeparateFromVisitorSubmissionAndHidesThemFromNonStaff() {
         var data = mock(GsReviewData.class);
         var returns = mock(GsReviewReturns.class);
@@ -87,6 +113,7 @@ class GsReviewReturnsTest {
             mock(GsAttachmentMapper.class), mock(GsDictationMapper.class), null, null, null, null, null, null, users, returns);
         var task = new GsTask();
         task.setTaskId(9L);
+        task.setVisitorId(77L);
         task.setVersionId(4L);
         task.setStatus("scoring");
         task.setCurrentStep("ck");
@@ -98,31 +125,46 @@ class GsReviewReturnsTest {
         when(data.sheetOf(task)).thenReturn(sheet);
         when(data.version(4L)).thenReturn(new GsReviewData.VersionInfo(4L,
             QuestionnaireSchemaParser.parse(QuestionnaireJson.read("[]")), "pass_rate"));
-        when(returns.flow(List.of(9L))).thenReturn(Map.of(9L, List.of(event("return_step", "核对原始录音"))));
+        var submit = event("submit", null);
+        submit.setBeforeValue("{\"visitorId\":77}");
+        var pass = event("pass", null);
+        pass.setOperator(19L);
+        when(returns.flow(List.of(9L))).thenReturn(Map.of(9L, List.of(event("return_step", "核对原始录音"), pass, submit)));
         when(users.selectNicknameById(13L)).thenReturn("质检甲");
-        try (var tenant = mockStatic(GsTenantGuard.class); var staff = mockStatic(GsStaffGuard.class)) {
+        try (var tenant = mockStatic(GsTenantGuard.class); var staff = mockStatic(GsStaffGuard.class);
+             var login = mockStatic(LoginHelper.class)) {
             var external = service.detail(9L);
             assertTrue(external.getReturnHistory().isEmpty());
             assertNull(external.getTask().getPendingReturn());
             verifyNoInteractions(returns);
             staff.when(GsStaffGuard::isInternalStaff).thenReturn(true);
+            login.when(LoginHelper::getUserId).thenReturn(19L);
             var detail = service.detail(9L);
+            assertFalse(detail.getTask().isCkReadOnly());
             assertEquals(1, detail.getTask().getSubmitCount());
             assertNull(detail.getTask().getReturnReason());
             assertEquals("核对原始录音", detail.getTask().getPendingReturn().reason());
             assertEquals(detail.getReturnHistory().getFirst(), detail.getTask().getPendingReturn());
-            tenant.verify(GsTenantGuard::requireBrandTenant, times(2));
+            login.when(LoginHelper::getUserId).thenReturn(20L);
+            var other = service.detail(9L);
+            assertTrue(other.getTask().isCkReadOnly());
+            assertNull(other.getTask().getPendingReturn());
+            assertTrue(other.getReturnTargets().isEmpty());
+            assertEquals(1, other.getReturnHistory().size());
+            tenant.verify(GsTenantGuard::requireBrandTenant, times(3));
         }
     }
 
     @Test
-    void pendingCountAndFilterApplyTenantToTaskAndBothAuditQueries() {
+    void pendingCountAndFilterApplyTenantToTaskAndEveryAuditQuery() {
         var interceptor = new TenantLineInnerInterceptor(() -> new StringValue("000123"));
         String sql = interceptor.parserSingle("select count(*) from gs_task where status = 'scoring' and exists ("
-            + GsReviewReturns.PENDING + ")", null);
+            + GsReviewReturns.PENDING.replace("{0}", "?") + ")", null);
         assertTrue(sql.contains("a.tenant_id = '000123'"), sql);
         assertTrue(sql.contains("n.tenant_id = '000123'"), sql);
-        assertEquals(3, sql.split("tenant_id = '000123'", -1).length - 1, sql);
+        assertTrue(sql.contains("p.tenant_id = '000123'"), sql);
+        assertTrue(sql.contains("s.tenant_id = '000123'"), sql);
+        assertEquals(5, sql.split("tenant_id = '000123'", -1).length - 1, sql);
         assertFalse(sql.contains("'judge'"), sql);
     }
 }

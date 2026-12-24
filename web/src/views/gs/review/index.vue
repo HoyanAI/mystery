@@ -12,7 +12,7 @@
           </el-form-item>
           <el-form-item label="状态" prop="status">
             <el-select v-model="queryParams.status" placeholder="状态" clearable style="width: 150px">
-              <el-option label="退回待处理" value="pendingReturn" />
+              <el-option label="退回给我" value="pendingReturn" />
               <el-option label="评分中" value="scoring" />
               <el-option label="待 QC" value="qc" />
             </el-select>
@@ -45,14 +45,14 @@
           <el-table-column label="承接人" align="center" prop="visitorName" width="100" />
           <el-table-column label="状态" align="center" width="124">
             <template #default="scope">
-              <el-tag v-if="scope.row.pendingReturn" type="danger">退回待处理</el-tag>
+              <el-tag v-if="hasMyReturn(scope.row)" type="danger">退回待处理</el-tag>
               <el-tag v-else :type="statusMeta(TASK_STATUS, scope.row.status).type">{{ statusMeta(TASK_STATUS, scope.row.status).label }}</el-tag>
             </template>
           </el-table-column>
           <el-table-column label="当前步骤" align="center" prop="currentStepName" width="110" />
-          <el-table-column v-if="list.some(row => row.pendingReturn)" label="退回步骤与原因" min-width="220">
+          <el-table-column v-if="list.some(hasMyReturn)" label="退回步骤与原因" min-width="220">
             <template #default="{ row }">
-              <template v-if="row.pendingReturn">
+              <template v-if="hasMyReturn(row)">
                 <div class="return-meta">{{ row.pendingReturn.fromStepName }} · {{ proxy?.parseTime(row.pendingReturn.returnedAt) }}</div>
                 <el-tooltip :content="row.pendingReturn.reason" placement="top" :show-after="300">
                   <div class="return-reason">{{ row.pendingReturn.reason }}</div>
@@ -82,7 +82,7 @@
           </el-table-column>
           <el-table-column label="操作" width="90" align="center" fixed="right">
             <template #default="scope">
-              <el-button v-if="canViewDetail" link type="primary" @click.stop="openDetail(scope.row)">审核</el-button>
+              <el-button v-if="canViewDetail" link type="primary" @click.stop="openDetail(scope.row)">{{ scope.row.ckReadOnly ? '查看' : '审核' }}</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -114,6 +114,7 @@ import { scoreText } from './review';
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const defaultTenant = computed(() => isDefaultTenant());
 const canViewDetail = computed(() => checkPermi(['gs:review:query']));
+const hasMyReturn = (row: ReviewTaskVO) => !row.ckReadOnly && !!row.pendingReturn;
 const route = useRoute();
 
 const list = ref<ReviewTaskVO[]>([]);
@@ -156,15 +157,15 @@ const resetQuery = (pending = false) => {
 };
 
 const drawer = reactive({ visible: false, taskId: '' as number | string, title: '' });
-const drawerTitle = computed(() => (drawer.title ? `审核：${drawer.title}` : '审核'));
+const drawerTitle = computed(() => drawer.title || '审核');
 const openDetail = (row: ReviewTaskVO) => {
   if (!canViewDetail.value) return;
-  drawer.title = `${row.storeCode} ${row.storeName}`;
+  drawer.title = `${row.ckReadOnly ? '查看' : '审核'}：${row.storeCode} ${row.storeName}`;
   drawer.taskId = row.taskId;
   drawer.visible = true;
 };
 const onLoaded = (d: ReviewDetailData) => {
-  drawer.title = `${d.task.storeCode} ${d.task.storeName}（${d.task.currentStepName}）`;
+  drawer.title = `${d.task.ckReadOnly ? '查看' : '审核'}：${d.task.storeCode} ${d.task.storeName}（${d.task.currentStepName}）`;
 };
 const closeDetail = () => {
   drawer.visible = false;

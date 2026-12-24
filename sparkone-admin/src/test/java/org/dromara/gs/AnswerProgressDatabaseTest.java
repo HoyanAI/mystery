@@ -26,6 +26,7 @@ import org.dromara.gs.questionnaire.engine.VisitorRenderFilter;
 import org.dromara.gs.review.ai.GsAiDispatchService;
 import org.dromara.gs.review.domain.bo.GsReturnBo;
 import org.dromara.gs.review.service.GsReviewData;
+import org.dromara.gs.review.service.GsReviewReturns;
 import org.dromara.gs.review.service.GsReviewService;
 import org.dromara.gs.round.mapper.GsRoundMapper;
 import org.dromara.gs.task.domain.GsTask;
@@ -139,7 +140,7 @@ class AnswerProgressDatabaseTest {
         when(data.itemsBySheet(List.of(1L))).thenAnswer(i -> Map.of(1L, items.selectList(null)));
         when(data.version(4L)).thenReturn(new GsReviewData.VersionInfo(4L, full, "pass_rate"));
         var review = new GsReviewService(data, null, null, mock(GsVisitorMapper.class), items, sheets,
-            files, null, null, transition, audit, mock(GsNotifyService.class), null, null, null, null);
+            files, null, null, transition, audit, mock(GsNotifyService.class), null, null, null, mock(GsReviewReturns.class));
 
         assertEquals("q_3", current(service));
         assertThrows(ServiceException.class, () -> service.advance(2L, 4L, "q_3"));

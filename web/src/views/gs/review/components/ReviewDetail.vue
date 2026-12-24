@@ -135,7 +135,12 @@
 
             <div v-if="!draft && q.scoreSource !== 'visitor' && !q.needsJudge" class="muted">无需判分</div>
             <div v-else-if="!draft && edits[q.questionKey]">
-              <template v-if="q.scoreSource === 'visitor'">
+              <template v-if="detail.task.ckReadOnly">
+                <div v-if="q.scoreSource === 'visitor'">{{ answerText(q, edits[q.questionKey].value) }}</div>
+                <div v-else>{{ scoreText(q.ck?.judged) }} / {{ q.score }}</div>
+                <div v-if="q.ck?.comment" class="muted">{{ q.ck.comment }}</div>
+              </template>
+              <template v-else-if="q.scoreSource === 'visitor'">
                 <template v-if="canEdit(q) && !valueEditing[q.questionKey] && !edits[q.questionKey].valueDirty && !q.ck?.value">
                   <el-button link type="primary" @click="valueEditing[q.questionKey] = true">修改答案</el-button>
                 </template>
@@ -186,6 +191,7 @@
                 <div v-if="judgedError(q)" class="err">{{ judgedError(q) }}</div>
               </template>
               <el-input
+                v-if="!detail.task.ckReadOnly"
                 v-model="edits[q.questionKey].comment"
                 :disabled="!canEdit(q)"
                 size="small"
@@ -207,7 +213,10 @@
         </el-collapse-item>
       </el-collapse>
 
-      <div v-if="!draft && !actionable" class="footer"><span class="muted">任务当前状态为「{{ statusText }}」，不在审核步骤中，仅可查看</span></div>
+      <div v-if="!draft && detail.task.ckReadOnly" class="footer">
+        <span class="muted">{{ detail.isQcStep ? '当前答卷待 QC 处理，当前账号仅可查看。' : '仅首次通过这份答卷的 CK 可继续审核，当前账号仅可查看。' }}</span>
+      </div>
+      <div v-else-if="!draft && !actionable" class="footer"><span class="muted">任务当前状态为「{{ statusText }}」，不在审核步骤中，仅可查看</span></div>
       <div v-else-if="actionable" class="footer">
         <span v-if="detail.missing.length" class="err">还有 {{ detail.missing.length }} 题缺判定</span>
         <span v-if="dirtyCount" class="muted">有 {{ dirtyCount }} 题未保存</span>
@@ -231,7 +240,7 @@
       <ReviewSubmissionHistory v-if="historyOpen" :task-id="taskId" />
     </el-dialog>
 
-    <el-dialog v-if="!draft" v-model="returnDialog.visible" title="退回" width="min(580px, 94vw)" append-to-body>
+    <el-dialog v-if="actionable" v-model="returnDialog.visible" title="退回" width="min(580px, 94vw)" append-to-body>
       <el-form ref="returnFormRef" :model="returnDialog" :rules="returnRules" label-width="94px">
         <el-form-item label="退回到" prop="target">
           <el-select v-model="returnDialog.target" placeholder="请选择去向" style="width: 100%">
@@ -313,7 +322,7 @@ let dictBlobs: string[] = [];
 let blobUrls: string[] = [];
 let loadSeq = 0;
 
-const pendingReturn = computed(() => detail.value?.task.pendingReturn);
+const pendingReturn = computed(() => detail.value?.task.ckReadOnly ? undefined : detail.value?.task.pendingReturn);
 // 历史按时间倒序，当前待处理的退回已在上方单独展示。
 const previousReturns = computed(() => detail.value?.returnHistory?.slice(pendingReturn.value ? 1 : 0) ?? []);
 const steps = computed(() => stepStates(detail.value?.steps ?? [], detail.value?.currentStep));
@@ -338,7 +347,7 @@ const passBlock = computed(() => {
 });
 const releaseBlock = computed(() => (detail.value?.missing.length ? `还有 ${detail.value.missing.length} 题缺判定` : ''));
 
-const actionable = computed(() => !props.draft && !!detail.value?.currentStep);
+const actionable = computed(() => !props.draft && !!detail.value?.currentStep && !detail.value.task.ckReadOnly);
 const canEdit = (q: ReviewQuestion) => actionable.value && editable(q, !!detail.value?.isQcStep);
 const statusText = computed(() => statusMeta(TASK_STATUS, detail.value?.task.status ?? '').label);
 const isJudged = (q: ReviewQuestion) => !detail.value?.missing.includes(q.questionKey);

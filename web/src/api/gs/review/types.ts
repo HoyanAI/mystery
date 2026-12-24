@@ -23,6 +23,8 @@ export interface ReviewTaskVO {
   currentStep: string;
   currentStepName: string;
   submitCount: number;
+  /** 本次 CK 评分仅可查看，由服务端按首次通过账号判断。 */
+  ckReadOnly?: boolean;
   pendingReturn?: ReviewReturn;
   pendingCount: number;
   aiFailedCount: number;

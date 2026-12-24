@@ -208,6 +208,19 @@ describe('最小岗位权限的筛选选项', () => {
     expect(listReviewTasks).toHaveBeenLastCalledWith(expect.objectContaining({ pendingReturn: true, roundId: undefined, pageNum: 1 }));
   });
 
+  it('普通列表中仅提示本人退回，其他 CK 负责的答卷仍可查看', async () => {
+    const row = { ...task, status: 'scoring', currentStep: 'ck', currentStepName: 'CK 评分' };
+    vi.mocked(listReviewTasks).mockResolvedValue({ rows: [
+      { ...row, pendingReturn: { reason: '本人退回原因' } },
+      { ...row, taskId: 'T2', ckReadOnly: true, pendingReturn: { reason: '他人退回原因' } }
+    ], total: 2 } as any);
+    const { wrapper, click } = await open(Review, 'gs:review:list', 'gs:review:judge', 'gs:review:query');
+    expect(wrapper.text()).toContain('本人退回原因');
+    expect(wrapper.text()).not.toContain('他人退回原因');
+    await click('查看');
+    expect(getReviewTask).toHaveBeenCalledWith('T2');
+  });
+
   it('有审核查询权的 QC 岗位点击行可以打开详情', async () => {
     const { wrapper, changeRound } = await open(Qc, 'gs:review:list', 'gs:review:query', 'gs:review:release');
     await changeRound();

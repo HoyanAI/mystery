@@ -48,7 +48,7 @@ describe('审核退回全局提醒', () => {
     expect(getCount).not.toHaveBeenCalled();
     user.permissions = ['gs:review:list', 'gs:review:judge'];
     await flushPromises();
-    expect(wrapper.text()).toBe('审核退回待处理 3');
+    expect(wrapper.text()).toBe('退回给我 3');
     user.permissions = [];
     await flushPromises();
     expect(wrapper.find('button').exists()).toBe(false);

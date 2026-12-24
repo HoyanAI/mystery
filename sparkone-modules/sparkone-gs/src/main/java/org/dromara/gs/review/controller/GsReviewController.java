@@ -58,7 +58,7 @@ public class GsReviewController extends BaseController {
         return reviewService.list(bo, pageQuery);
     }
 
-    /** 当前品牌审核退回待处理数，供评分岗位的站内提醒使用。 */
+    /** 当前品牌中由本人首次通过、现退回待处理的答卷数。 */
     @SaCheckPermission({"gs:review:list", "gs:review:judge"})
     @GetMapping("/pending-return-count")
     public R<Long> pendingReturnCount() {

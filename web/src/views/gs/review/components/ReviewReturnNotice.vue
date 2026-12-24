@@ -1,6 +1,6 @@
 <template>
   <el-button v-if="pending > 0" class="review-return-notice" type="danger" plain size="small" @click="showReturns">
-    审核退回待处理 {{ pending }}
+    退回给我 {{ pending }}
   </el-button>
 </template>
 

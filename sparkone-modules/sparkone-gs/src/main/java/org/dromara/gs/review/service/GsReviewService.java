@@ -113,7 +113,7 @@ public class GsReviewService {
         GsStaffGuard.requireInternalStaff();
         GsTenantGuard.requireBrandTenant();
         return taskMapper.selectCount(new LambdaQueryWrapper<GsTask>()
-            .eq(GsTask::getStatus, GsTaskStatus.SCORING).exists(GsReviewReturns.PENDING));
+            .eq(GsTask::getStatus, GsTaskStatus.SCORING).exists(GsReviewReturns.PENDING, LoginHelper.getUserId()));
     }
 
     public TableDataInfo<GsReviewTaskVo> list(GsReviewQueryBo bo, PageQuery pageQuery) {
@@ -131,7 +131,7 @@ public class GsReviewService {
             .orderByAsc(GsTask::getTaskId);
         if (Boolean.TRUE.equals(bo.getPendingReturn())) {
             GsStaffGuard.requireInternalStaff();
-            lqw.eq(GsTask::getStatus, GsTaskStatus.SCORING).exists(GsReviewReturns.PENDING);
+            lqw.eq(GsTask::getStatus, GsTaskStatus.SCORING).exists(GsReviewReturns.PENDING, LoginHelper.getUserId());
         }
         if (Boolean.TRUE.equals(bo.getAiFailed())) {
             lqw.exists("select 1 from gs_answer_item i join gs_answer_sheet s on s.sheet_id = i.sheet_id"
@@ -171,7 +171,11 @@ public class GsReviewService {
             GsAnswerSheet sheet = sheets.get(t.getTaskId() + ":" + t.getVisitorId());
             List<GsAnswerItem> its = sheet == null ? List.of() : items.getOrDefault(sheet.getSheetId(), List.of());
             GsReviewTaskVo vo = baseRow(t, round, steps, visitors.get(t.getVisitorId()), sheet);
-            vo.setPendingReturn(GsReviewReturns.pending(vo, steps, flows.getOrDefault(t.getTaskId(), List.of())));
+            var flow = GsReviewReturns.sheetFlow(t.getVisitorId(), flows.getOrDefault(t.getTaskId(), List.of()));
+            vo.setCkReadOnly(reviewReadOnly(t, flow));
+            if (!vo.isCkReadOnly()) {
+                vo.setPendingReturn(GsReviewReturns.pending(vo, steps, flow));
+            }
             GsReviewData.VersionInfo version = versions.computeIfAbsent(t.getVersionId(), data::version);
             FinalAnswerComposer.Result c = FinalAnswerComposer.compose(version.schema(), GsReviewData.layers(its), version.scoreMode());
             vo.setPendingCount(c.missing().size());
@@ -277,9 +281,13 @@ public class GsReviewService {
         Map<String, List<GsReviewDetailVo.DictationRow>> dictations = dictationsOf(c.sheet());
         Map<Long, String> operatorNames = new HashMap<>();
         if (GsSheetStatus.SUBMITTED.equals(c.sheet().getStatus()) && GsStaffGuard.isInternalStaff()) {
-            var flow = returns.flow(List.of(task.getTaskId())).getOrDefault(task.getTaskId(), List.of());
+            var events = returns.flow(List.of(task.getTaskId())).getOrDefault(task.getTaskId(), List.of());
+            var flow = GsReviewReturns.sheetFlow(task.getVisitorId(), events);
+            row.setCkReadOnly(reviewReadOnly(task, flow));
             vo.setReturnHistory(GsReviewReturns.history(c.steps(), flow, id -> operatorNames.computeIfAbsent(id, this::operatorName)));
-            if (GsReviewReturns.isPending(row, flow)) {
+            if (row.isCkReadOnly()) {
+                vo.getReturnTargets().clear();
+            } else if (GsReviewReturns.isPending(row, flow)) {
                 row.setPendingReturn(vo.getReturnHistory().getFirst());
             }
         }
@@ -441,9 +449,8 @@ public class GsReviewService {
         GsTenantGuard.requireBrandTenant();
         GsTask task = data.lockTask(taskId);
         requireReviewing(task);
-        if (!bo.getStep().equals(task.getCurrentStep())) {
-            throw new ServiceException(GsTaskTransitionService.STALE);
-        }
+        requireStep(task, bo.getStep());
+        requireReviewer(task);
         Ctx c = context(task);
         boolean qcStep = GsAuditFlow.isQcStep(c.steps(), task.getCurrentStep());
         Map<String, QuestionnaireSchema.Question> questions = new HashMap<>();
@@ -557,6 +564,7 @@ public class GsReviewService {
         GsTask task = data.lockTask(taskId);
         requireReviewing(task);
         requireStep(task, step);
+        requireReviewer(task);
         List<GsAuditStep> steps = stepsOf(task);
         String next = GsAuditFlow.next(steps, step);
         if (next == null) {
@@ -587,6 +595,7 @@ public class GsReviewService {
         GsTask task = data.lockTask(taskId);
         requireReviewing(task);
         requireStep(task, bo.getStep());
+        requireReviewer(task);
         List<GsAuditStep> steps = stepsOf(task);
         String target = bo.getTarget();
         if (!GsAuditFlow.returnTargets(steps, bo.getStep()).contains(target)) {
@@ -688,6 +697,24 @@ public class GsReviewService {
     private List<GsAuditStep> stepsOf(GsTask task) {
         GsRound round = data.roundOf(task);
         return GsAuditFlow.parseSteps(round == null ? null : round.getConfigSnapshot());
+    }
+
+    private static boolean reviewReadOnly(GsTask task, List<GsAuditLog> flow) {
+        if (GsTaskStatus.QC.equals(task.getStatus())) {
+            return !StpUtil.hasPermission("gs:review:release");
+        }
+        return GsTaskStatus.SCORING.equals(task.getStatus()) && GsReviewReturns.readOnly(flow, LoginHelper.getUserId());
+    }
+
+    /** 已锁定任务并核实当前步骤，所有写入口都按实时身份复查。 */
+    private void requireReviewer(GsTask task) {
+        if (GsTaskStatus.QC.equals(task.getStatus())) {
+            if (!StpUtil.hasPermission("gs:review:release")) {
+                throw new ServiceException("当前步骤仅限 QC 处理");
+            }
+        } else {
+            returns.requireOwner(task);
+        }
     }
 
     private static void requireReviewing(GsTask task) {

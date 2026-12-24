@@ -192,6 +192,43 @@ describe('审核详情提交历史', () => {
     expect(listReviewSubmissions).not.toHaveBeenCalled();
   });
 
+  it('同一答卷首次通过人能改分和退回，其他 CK 只看判定与历史', async () => {
+    const pendingReturn = { reason: '核对第 2 题录音' };
+    const row = { ...detail.task, status: 'scoring', pendingReturn };
+    const data = {
+      ...detail, currentStep: 'ck', steps: [{ key: 'ck', name: 'CK 评分' }, { key: 'qc', name: 'QC 终审' }],
+      returnHistory: [pendingReturn], modules: [{ moduleKey: 'arrival', title: '到店' }],
+      questions: [
+        { moduleKey: 'arrival', questionKey: 'note', kind: 'text', scoreSource: 'visitor', visitor: { value: '进店有人接待' } },
+        { moduleKey: 'arrival', questionKey: 'audio', kind: 'text', scoreSource: 'ck', needsJudge: true, score: 10, ck: { judged: 8, comment: '问候不完整' } }
+      ]
+    };
+    vi.mocked(getReviewTask).mockResolvedValueOnce({ data: { ...data, task: { ...row, ckReadOnly: false } } } as any);
+    const owner = await openDetail();
+    expect(owner.get('.el-alert').text()).toContain(pendingReturn.reason);
+    expect(owner.text()).toContain('修改答案');
+    expect(owner.get('.qrow input').attributes('disabled')).toBeUndefined();
+    expect(owner.get('.footer').text()).toContain('保存判定');
+    expect(owner.get('.footer').text()).toContain('退回');
+    expect(owner.get('.footer').text()).toContain('通过（QC 终审）');
+
+    vi.mocked(getReviewTask).mockResolvedValueOnce({ data: { ...data, task: { ...row, ckReadOnly: true } } } as any);
+    const other = await openDetail();
+    expect(other.find('.el-alert').exists()).toBe(false);
+    expect(other.get('.footer').text()).toContain('当前账号仅可查看');
+    expect(other.find('.footer button, .qrow input, .qrow button').exists()).toBe(false);
+    expect(other.text()).toContain('8 / 10');
+    expect(other.text()).toContain('问候不完整');
+    expect(other.get('details').text()).toContain(pendingReturn.reason);
+    vi.mocked(getReviewTask).mockResolvedValueOnce({
+      data: { ...data, currentStep: 'qc', isQcStep: true, task: { ...detail.task, status: 'qc', ckReadOnly: true } }
+    } as any);
+    const waiting = await openDetail();
+    expect(waiting.get('.footer').text()).toContain('当前答卷待 QC 处理');
+    expect(waiting.find('.footer button, .qrow input, .qrow button').exists()).toBe(false);
+    for (const write of [saveJudgements, passReview, returnReview, releaseReview]) expect(write).not.toHaveBeenCalled();
+  });
+
   it.each(['visitor', 'ck'])('QC 退回到 %s 时，仅访问员补正需要勾选原路径题目', async (target) => {
     const steps = [{ key: 'ck', name: 'CK 评分' }, { key: 'qc', name: 'QC 终审' }];
     const common = { moduleKey: 'arrival', score: 0, scoreSource: 'visitor', kind: 'text', skipped: false };
