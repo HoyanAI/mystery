@@ -54,7 +54,7 @@ flowchart LR
 
 | 模块 | 路径入口 | 核心职责 | 长期约束和雷区 |
 |---|---|---|---|
-| 后台 | `web/` | 登录、系统管理、租户管理、系统监控、首页概览 | 包管理器 pnpm。路由由后端菜单下发，组件路径对应 `src/views/`。接口定义在 `src/api/<模块>/<资源>/`，每个资源一个 `index.ts` 和一个 `types.ts`。神访问卷设计器（`views/gs/questionnaire/designer.vue`）依赖 form-create，只在该页加载（`gs-designer` 分包）；依赖审计有一条已评估例外，见 `pnpm-workspace.yaml` 的 `auditConfig` |
+| 后台 | `web/` | 登录、系统管理、租户管理、系统监控、首页概览 | 包管理器 pnpm。路由由后端菜单下发，组件路径对应 `src/views/`。侧栏、角色和套餐共用[项目菜单分组](../devlog/2026-12-24_lizi_framework_项目菜单授权树.md)，授权仍用原菜单编号。接口定义在 `src/api/<模块>/<资源>/`，每个资源一个 `index.ts` 和一个 `types.ts`。神访问卷设计器（`views/gs/questionnaire/designer.vue`）依赖 form-create，只在该页加载（`gs-designer` 分包）；依赖审计有一条已评估例外，见 `pnpm-workspace.yaml` 的 `auditConfig` |
 | 移动端 | `user-ui/` | 访问员端：注册、登录（密码、短信）、首页占位、个人中心 | 包管理器 npm。登录的是访问员（授权类型 `visitor_password`、`visitor_sms`，单独的 clientId），不带租户、不显示租户品牌，只能调 `/gs/m/**` 和 `/auth/**`。样式必须用设计令牌 |
 
 ## 4. 脚本与部署

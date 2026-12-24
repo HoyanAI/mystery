@@ -13,7 +13,7 @@ export interface MenuTreeOption {
 
 export interface RoleMenuTree {
   menus: MenuTreeOption[];
-  checkedKeys: string[];
+  checkedKeys: Array<string | number>;
 }
 
 /**

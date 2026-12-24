@@ -127,6 +127,7 @@ import { RouteRecordRaw } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { getTenantList } from '@/api/login';
 import { canSwitchTenant } from '@/utils/permission';
+import { projectMenu } from '@/utils/projectMenu';
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 
@@ -159,11 +160,11 @@ const currentTenantName = computed(() => {
   return tenant ? tenant.companyName : '';
 });
 
-// 只合并左栏展示。子项保留原目录的路径，不改变路由、面包屑或授权。
+// 子项保留原目录的路径，不改变路由、面包屑或授权。
 type SidebarRoute = RouteRecordRaw & { sidebarBasePath?: string };
 const sidebarRouters = computed<SidebarRoute[]>(() => {
   const routes = permissionStore.getSidebarRoutes();
-  const groups = routes.filter((r) => !r.hidden && (r.path === '/gs-questionnaire' || r.path === '/gs-round'));
+  const groups = routes.filter((r) => !r.hidden && projectMenu.directories.some((dir) => dir.path === r.path));
   const [first, second] = groups;
   if (!first) return routes;
 
@@ -171,13 +172,13 @@ const sidebarRouters = computed<SidebarRoute[]>(() => {
     (group.children ?? []).map((child) => ({
       ...child,
       path: `${group.path}/${child.path}`,
-      meta: group.path === '/gs-round' && child.path === 'config' ? { ...child.meta, title: '品牌执行配置' } : child.meta
+      meta: `${group.path}/${child.path}` === projectMenu.config.path ? { ...child.meta, title: projectMenu.config.title } : child.meta
     }))
   );
   const project: SidebarRoute = {
     path: first.path,
     sidebarBasePath: '',
-    meta: { ...first.meta, title: '项目' },
+    meta: { ...first.meta, title: projectMenu.title },
     alwaysShow: true,
     children
   };

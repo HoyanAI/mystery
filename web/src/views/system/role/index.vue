@@ -125,19 +125,7 @@
           </el-radio-group>
         </el-form-item>
         <el-form-item :label="proxy.$t('role.menuPermission')">
-          <el-checkbox v-model="menuExpand" @change="handleCheckedTreeExpand($event, 'menu')">{{ proxy.$t('role.menuPermissions.expandCollapse') }}</el-checkbox>
-          <el-checkbox v-model="menuNodeAll" @change="handleCheckedTreeNodeAll($event, 'menu')">{{ proxy.$t('role.menuPermissions.selectAll') }}</el-checkbox>
-          <el-checkbox v-model="form.menuCheckStrictly" @change="handleCheckedTreeConnect($event, 'menu')">{{ proxy.$t('role.menuPermissions.parentChild') }}</el-checkbox>
-          <el-tree
-            ref="menuRef"
-            class="tree-border"
-            :data="menuOptions"
-            show-checkbox
-            node-key="id"
-            :check-strictly="!form.menuCheckStrictly"
-            :empty-text="proxy.$t('role.menuPermissions.loading')"
-            :props="{ label: 'label', children: 'children' } as any"
-          ></el-tree>
+          <MenuPermissionTree v-if="dialog.visible" ref="menuRef" v-model="form.menuCheckStrictly" :source="menuSource" />
         </el-form-item>
         <el-form-item :label="proxy.$t('role.remark')">
           <el-input v-model="form.remark" type="textarea" :placeholder="proxy.$t('role.placeholder.remark')"></el-input>
@@ -166,9 +154,9 @@
           </el-select>
         </el-form-item>
         <el-form-item v-show="form.dataScope === '2'" :label="proxy.$t('role.dataPermission')">
-          <el-checkbox v-model="deptExpand" @change="handleCheckedTreeExpand($event, 'dept')">{{ proxy.$t('role.menuPermissions.expandCollapse') }}</el-checkbox>
-          <el-checkbox v-model="deptNodeAll" @change="handleCheckedTreeNodeAll($event, 'dept')">{{ proxy.$t('role.menuPermissions.selectAll') }}</el-checkbox>
-          <el-checkbox v-model="form.deptCheckStrictly" @change="handleCheckedTreeConnect($event, 'dept')">{{ proxy.$t('role.menuPermissions.parentChild') }}</el-checkbox>
+          <el-checkbox v-model="deptExpand" @change="handleCheckedTreeExpand">{{ proxy.$t('role.menuPermissions.expandCollapse') }}</el-checkbox>
+          <el-checkbox v-model="deptNodeAll" @change="handleCheckedTreeNodeAll">{{ proxy.$t('role.menuPermissions.selectAll') }}</el-checkbox>
+          <el-checkbox v-model="form.deptCheckStrictly">{{ proxy.$t('role.menuPermissions.parentChild') }}</el-checkbox>
           <el-tree
             ref="deptRef"
             class="tree-border"
@@ -198,7 +186,8 @@ import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import { addRole, changeRoleStatus, dataScope, delRole, getRole, listRole, updateRole, deptTreeSelect } from '@/api/system/role';
 import { roleMenuTreeselect, treeselect as menuTreeselect } from '@/api/system/menu/index';
 import { RoleVO, RoleForm, RoleQuery, DeptTreeOption } from '@/api/system/role/types';
-import { MenuTreeOption, RoleMenuTree } from '@/api/system/menu/types';
+import type { RoleMenuTree } from '@/api/system/menu/types';
+import MenuPermissionTree from '@/views/system/menu/MenuPermissionTree.vue';
 
 const router = useRouter();
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
@@ -212,9 +201,7 @@ const single = ref(true);
 const multiple = ref(true);
 const total = ref(0);
 const dateRange = ref<[DateModelType, DateModelType]>(['', '']);
-const menuOptions = ref<MenuTreeOption[]>([]);
-const menuExpand = ref(false);
-const menuNodeAll = ref(false);
+const menuSource = shallowRef<RoleMenuTree>({ menus: [], checkedKeys: [] });
 const deptExpand = ref(true);
 const deptNodeAll = ref(false);
 const deptOptions = ref<DeptTreeOption[]>([]);
@@ -233,7 +220,7 @@ const dataScopeOptions = ref([
 const queryFormRef = ref<ElFormInstance>();
 const roleFormRef = ref<ElFormInstance>();
 const dataScopeRef = ref<ElFormInstance>();
-const menuRef = ref<ElTreeInstance>();
+const menuRef = ref<InstanceType<typeof MenuPermissionTree>>();
 const deptRef = ref<ElTreeInstance>();
 
 const initForm: RoleForm = {
@@ -341,11 +328,6 @@ const handleAuthUser = (row: RoleVO) => {
   router.push('/system/role-auth/user/' + row.roleId);
 };
 
-/** 查询菜单树结构 */
-const getMenuTreeselect = async () => {
-  const res = await menuTreeselect();
-  menuOptions.value = res.data;
-};
 /** 所有部门节点数据 */
 const getDeptAllCheckedKeys = (): any => {
   // 目前被选中的部门节点
@@ -359,9 +341,6 @@ const getDeptAllCheckedKeys = (): any => {
 };
 /** 重置新增的表单以及其他数据  */
 const reset = () => {
-  menuRef.value?.setCheckedKeys([]);
-  menuExpand.value = false;
-  menuNodeAll.value = false;
   deptExpand.value = true;
   deptNodeAll.value = false;
   form.value = { ...initForm };
@@ -369,9 +348,10 @@ const reset = () => {
 };
 
 /** 添加角色 */
-const handleAdd = () => {
+const handleAdd = async () => {
   reset();
-  getMenuTreeselect();
+  const { data } = await menuTreeselect();
+  menuSource.value = { menus: data, checkedKeys: [] };
   dialog.visible = true;
   dialog.title = proxy?.$t('role.dialog.add', '添加角色');
 };
@@ -382,21 +362,9 @@ const handleUpdate = async (row?: RoleVO) => {
   const { data } = await getRole(roleId);
   Object.assign(form.value, data);
   form.value.roleSort = Number(form.value.roleSort);
-  const res = await getRoleMenuTreeselect(roleId);
+  menuSource.value = (await roleMenuTreeselect(roleId)).data;
   dialog.title = proxy?.$t('role.dialog.edit', '修改角色');
   dialog.visible = true;
-  res.checkedKeys.forEach((v) => {
-    nextTick(() => {
-      menuRef.value?.setChecked(v, true, false);
-    });
-  });
-};
-/** 根据角色ID查询菜单树结构 */
-const getRoleMenuTreeselect = (roleId: string | number) => {
-  return roleMenuTreeselect(roleId).then((res): RoleMenuTree => {
-    menuOptions.value = res.data.menus;
-    return res.data;
-  });
 };
 /** 根据角色ID查询部门树结构 */
 const getRoleDeptTreeSelect = async (roleId: string | number) => {
@@ -404,56 +372,20 @@ const getRoleDeptTreeSelect = async (roleId: string | number) => {
   deptOptions.value = res.data.depts;
   return res.data;
 };
-/** 树权限（展开/折叠）*/
-const handleCheckedTreeExpand = (value: boolean, type: string) => {
-  if (type == 'menu') {
-    const treeList = menuOptions.value;
-    for (let i = 0; i < treeList.length; i++) {
-      if (menuRef.value) {
-        menuRef.value.store.nodesMap[treeList[i].id].expanded = value;
-      }
-    }
-  } else if (type == 'dept') {
-    const treeList = deptOptions.value;
-    for (let i = 0; i < treeList.length; i++) {
-      if (deptRef.value) {
-        deptRef.value.store.nodesMap[treeList[i].id].expanded = value;
-      }
-    }
+/** 部门树展开与全选 */
+const handleCheckedTreeExpand = (value: boolean) => {
+  for (const dept of deptOptions.value) {
+    if (deptRef.value) deptRef.value.getNode(dept.id).expanded = value;
   }
 };
-/** 树权限（全选/全不选） */
-const handleCheckedTreeNodeAll = (value: any, type: string) => {
-  if (type == 'menu') {
-    menuRef.value?.setCheckedNodes(value ? (menuOptions.value as any) : []);
-  } else if (type == 'dept') {
-    deptRef.value?.setCheckedNodes(value ? (deptOptions.value as any) : []);
-  }
-};
-/** 树权限（父子联动） */
-const handleCheckedTreeConnect = (value: any, type: string) => {
-  if (type == 'menu') {
-    form.value.menuCheckStrictly = value;
-  } else if (type == 'dept') {
-    form.value.deptCheckStrictly = value;
-  }
-};
-/** 所有菜单节点数据 */
-const getMenuAllCheckedKeys = (): any => {
-  // 目前被选中的菜单节点
-  const checkedKeys = menuRef.value?.getCheckedKeys();
-  // 半选中的菜单节点
-  const halfCheckedKeys = menuRef.value?.getHalfCheckedKeys();
-  if (halfCheckedKeys) {
-    checkedKeys?.unshift(...halfCheckedKeys);
-  }
-  return checkedKeys;
+const handleCheckedTreeNodeAll = (value: boolean) => {
+  deptRef.value?.setCheckedNodes(value ? deptOptions.value : []);
 };
 /** 提交按钮 */
 const submitForm = () => {
   roleFormRef.value?.validate(async (valid: boolean) => {
-    if (valid) {
-      form.value.menuIds = getMenuAllCheckedKeys();
+    if (valid && menuRef.value) {
+      form.value.menuIds = menuRef.value.getMenuIds();
       form.value.roleId ? await updateRole(form.value) : await addRole(form.value);
       proxy?.$modal.msgSuccess(proxy?.$t('role.messages.operationSuccess', '操作成功'));
       dialog.visible = false;

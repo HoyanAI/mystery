@@ -72,19 +72,7 @@
           <el-input v-model="form.packageName" placeholder="请输入套餐名称" maxlength="20" show-word-limit />
         </el-form-item>
         <el-form-item label="关联菜单">
-          <el-checkbox v-model="menuExpand" @change="handleCheckedTreeExpand($event, 'menu')">展开/折叠</el-checkbox>
-          <el-checkbox v-model="menuNodeAll" @change="handleCheckedTreeNodeAll($event, 'menu')">全选/全不选 </el-checkbox>
-          <el-checkbox v-model="form.menuCheckStrictly" @change="handleCheckedTreeConnect($event, 'menu')">父子联动 </el-checkbox>
-          <el-tree
-            ref="menuTreeRef"
-            class="tree-border"
-            :data="menuOptions"
-            show-checkbox
-            node-key="id"
-            :check-strictly="!form.menuCheckStrictly"
-            empty-text="加载中，请稍候"
-            :props="{ label: 'label', children: 'children' } as any"
-          ></el-tree>
+          <MenuPermissionTree v-if="dialog.visible" ref="menuRef" v-model="form.menuCheckStrictly" :source="menuSource" />
         </el-form-item>
         <el-form-item label="备注" prop="remark">
           <el-input v-model="form.remark" placeholder="请输入备注" />
@@ -113,7 +101,8 @@ import {
 } from '@/api/system/tenantPackage';
 import { treeselect as menuTreeselect, tenantPackageMenuTreeselect } from '@/api/system/menu';
 import { TenantPkgForm, TenantPkgQuery, TenantPkgVO } from '@/api/system/tenantPackage/types';
-import { MenuTreeOption } from '@/api/system/menu/types';
+import type { RoleMenuTree } from '@/api/system/menu/types';
+import MenuPermissionTree from '@/views/system/menu/MenuPermissionTree.vue';
 import to from 'await-to-js';
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
@@ -126,11 +115,9 @@ const ids = ref<Array<string | number>>([]);
 const single = ref(true);
 const multiple = ref(true);
 const total = ref(0);
-const menuExpand = ref(false);
-const menuNodeAll = ref(false);
-const menuOptions = ref<MenuTreeOption[]>([]);
+const menuSource = shallowRef<RoleMenuTree>({ menus: [], checkedKeys: [] });
 
-const menuTreeRef = ref<ElTreeInstance>();
+const menuRef = ref<InstanceType<typeof MenuPermissionTree>>();
 const queryFormRef = ref<ElFormInstance>();
 const tenantPackageFormRef = ref<ElFormInstance>();
 
@@ -142,7 +129,7 @@ const dialog = reactive<DialogOption>({
 const initFormData: TenantPkgForm = {
   packageId: undefined,
   packageName: '',
-  menuIds: '',
+  menuIds: [],
   remark: '',
   menuCheckStrictly: true
 };
@@ -163,31 +150,6 @@ const data = reactive<PageData<TenantPkgForm, TenantPkgQuery>>({
 });
 
 const { queryParams, form, rules } = toRefs(data);
-
-/** 查询菜单树结构 */
-const getMenuTreeselect = async () => {
-  const { data } = await menuTreeselect();
-  menuOptions.value = data;
-};
-
-// 所有菜单节点数据
-const getMenuAllCheckedKeys = (): any => {
-  // 目前被选中的菜单节点
-  const checkedKeys = menuTreeRef.value?.getCheckedKeys();
-  // 半选中的菜单节点
-  const halfCheckedKeys = menuTreeRef.value?.getHalfCheckedKeys();
-  if (halfCheckedKeys) {
-    checkedKeys?.unshift(...halfCheckedKeys);
-  }
-  return checkedKeys;
-};
-
-/** 根据租户套餐ID查询菜单树结构 */
-const getPackageMenuTreeselect = async (packageId: string | number) => {
-  const res = await tenantPackageMenuTreeselect(packageId);
-  menuOptions.value = res.data.menus;
-  return Promise.resolve(res);
-};
 
 /** 查询租户套餐列表 */
 const getList = async () => {
@@ -218,9 +180,6 @@ const cancel = () => {
 
 // 表单重置
 const reset = () => {
-  menuTreeRef.value?.setCheckedKeys([]);
-  menuExpand.value = false;
-  menuNodeAll.value = false;
   form.value = { ...initFormData };
   tenantPackageFormRef.value?.resetFields();
 };
@@ -244,36 +203,11 @@ const handleSelectionChange = (selection: TenantPkgVO[]) => {
   multiple.value = !selection.length;
 };
 
-// 树权限（展开/折叠）
-const handleCheckedTreeExpand = (value: CheckboxValueType, type: string) => {
-  if (type == 'menu') {
-    const treeList = menuOptions.value;
-    for (let i = 0; i < treeList.length; i++) {
-      if (menuTreeRef.value) {
-        menuTreeRef.value.store.nodesMap[treeList[i].id].expanded = value as boolean;
-      }
-    }
-  }
-};
-
-// 树权限（全选/全不选）
-const handleCheckedTreeNodeAll = (value: CheckboxValueType, type: string) => {
-  if (type == 'menu') {
-    menuTreeRef.value?.setCheckedNodes(value ? (menuOptions.value as any) : []);
-  }
-};
-
-// 树权限（父子联动）
-const handleCheckedTreeConnect = (value: CheckboxValueType, type: string) => {
-  if (type == 'menu') {
-    form.value.menuCheckStrictly = value as boolean;
-  }
-};
-
 /** 新增按钮操作 */
-const handleAdd = () => {
+const handleAdd = async () => {
   reset();
-  getMenuTreeselect();
+  const { data } = await menuTreeselect();
+  menuSource.value = { menus: data, checkedKeys: [] };
   dialog.visible = true;
   dialog.title = '添加租户套餐';
 };
@@ -283,23 +217,18 @@ const handleUpdate = async (row?: TenantPkgVO) => {
   reset();
   const _packageId = row?.packageId || ids.value[0];
   const response = await getTenantPackage(_packageId);
-  form.value = response.data;
-  const res = await getPackageMenuTreeselect(_packageId);
+  form.value = { ...response.data, menuIds: [] };
+  menuSource.value = (await tenantPackageMenuTreeselect(_packageId)).data;
   dialog.visible = true;
   dialog.title = '修改租户套餐';
-  res.data.checkedKeys.forEach((v) => {
-    nextTick(() => {
-      menuTreeRef.value?.setChecked(v, true, false);
-    });
-  });
 };
 
 /** 提交按钮 */
 const submitForm = () => {
   tenantPackageFormRef.value?.validate(async (valid: boolean) => {
-    if (valid) {
+    if (valid && menuRef.value) {
       buttonLoading.value = true;
-      form.value.menuIds = getMenuAllCheckedKeys();
+      form.value.menuIds = menuRef.value.getMenuIds();
       if (form.value.packageId != null) {
         await updateTenantPackage(form.value).finally(() => (buttonLoading.value = false));
       } else {
