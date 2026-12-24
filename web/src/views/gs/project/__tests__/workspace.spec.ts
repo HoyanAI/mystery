@@ -110,6 +110,21 @@ describe('项目问卷树与轮次详情', () => {
     expect(vi.mocked(listTask).mock.lastCall?.[0]).not.toHaveProperty('dispatchProgress');
   });
 
+  it.each([true, false])('评分中和待 QC 分别计数、独立筛选（有派店权限：%s）', async (canDispatch) => {
+    vi.mocked(getTaskStatusCounts).mockResolvedValue({ data: { scoring: 2, qc: 1, released: 3 } });
+    const wrapper = await open(canDispatch ? [...permissions, 'gs:dispatch:list'] : permissions);
+    const filters = wrapper.get('.task-filters');
+    expect(filters.text()).not.toContain('审核中');
+    expect(filters.text()).toContain('全部 6');
+    for (const [label, status] of [['评分中 2', 'scoring'], ['待 QC 1', 'qc']]) {
+      const button = filters.findAll('button').find((item) => item.text() === label)!;
+      await button.trigger('click');
+      await flushPromises();
+      expect(button.attributes('aria-pressed')).toBe('true');
+      expect(listTask).toHaveBeenLastCalledWith(expect.objectContaining({ projectId, roundId: 'newer', statuses: status, pageNum: 1 }));
+    }
+  });
+
   it('按店展示派店进度，选择承接人直达已接受名单，轮次统计与筛选使用同一口径', async () => {
     vi.mocked(getTaskStatusCounts).mockResolvedValue({ data: { awaiting_reply: 2, awaiting_selection: 1, gated: 1, ready: 1 } });
     vi.mocked(listTask).mockResolvedValue({ rows: [

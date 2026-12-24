@@ -14,7 +14,8 @@ export const TASK_GROUPS: TaskGroup[] = [
   { name: 'awaiting_selection', label: '待前台确认', statuses: ['awaiting_selection'], dispatchOnly: true },
   { name: 'gated', label: '待准入', statuses: ['gated'] },
   { name: 'executing', label: '执行中', statuses: ['ready', 'doing', 'returned'] },
-  { name: 'reviewing', label: '审核中', statuses: ['scoring', 'qc'] },
+  { name: 'scoring', label: TASK_STATUS.scoring.label, statuses: ['scoring'] },
+  { name: 'qc', label: TASK_STATUS.qc.label, statuses: ['qc'] },
   { name: 'released', label: '已放行', statuses: ['released'] }
 ];
 
