@@ -15,15 +15,11 @@
           </el-descriptions-item>
         </el-descriptions>
         <el-alert v-if="!draft && pendingReturn" class="mt-2" type="warning" show-icon :closable="false">
-          <template #title>{{ pendingReturn.fromStepName }} 退回至 {{ pendingReturn.toStepName }} · 待处理</template>
-          <div class="return-reason">{{ pendingReturn.reason }}</div>
-          <div>{{ proxy?.parseTime(pendingReturn.returnedAt) }}<span v-if="pendingReturn.operatorName"> · {{ pendingReturn.operatorName }}</span></div>
+          <template #title><span class="return-reason">退回原因：{{ pendingReturn.reason }}</span></template>
         </el-alert>
         <details v-if="!draft && previousReturns.length" class="return-history mt-2">
           <summary>{{ pendingReturn ? '此前的内部退回记录' : '内部退回记录' }}（{{ previousReturns.length }} 次）</summary>
           <div v-for="(row, index) in previousReturns" :key="index" class="return-entry">
-            <b>{{ row.fromStepName }} 退回至 {{ row.toStepName }}</b>
-            <span class="muted ml-2">{{ proxy?.parseTime(row.returnedAt) }}<span v-if="row.operatorName"> · {{ row.operatorName }}</span></span>
             <div class="return-reason">{{ row.reason }}</div>
           </div>
         </details>

@@ -167,10 +167,7 @@ describe('审核详情提交历史', () => {
     } as any);
     const wrapper = await openDetail();
     const alert = wrapper.get('.el-alert').text();
-    expect(alert).toContain('QC 终审 退回至 CK 评分');
-    expect(alert).toContain(pending.reason);
-    expect(alert).toContain(pending.returnedAt);
-    expect(alert).toContain('质检甲');
+    expect(alert).toBe(`退回原因：${pending.reason}`);
     expect(wrapper.text()).toContain('访问员提交次数');
     expect(wrapper.get('summary').text()).toContain('此前的内部退回记录（1 次）');
     await wrapper.get('summary').trigger('click');
@@ -191,6 +188,7 @@ describe('审核详情提交历史', () => {
     expect(reopened.find('.el-alert').exists()).toBe(false);
     expect(reopened.get('summary').text()).toContain('内部退回记录（2 次）');
     expect(reopened.get('details').text()).toContain(pending.reason);
+    expect(reopened.findAll('.return-entry').map((entry) => entry.text())).toEqual(returnHistory.map((row) => row.reason));
     expect(listReviewSubmissions).not.toHaveBeenCalled();
   });
 
