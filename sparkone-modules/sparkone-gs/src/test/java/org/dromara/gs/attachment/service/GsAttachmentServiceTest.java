@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.gs.answer.domain.GsAnswerSheet;
-import org.dromara.gs.answer.mapper.GsAnswerSheetMapper;
 import org.dromara.gs.answer.service.GsAppTaskAccess;
 import org.dromara.gs.answer.service.GsAnswerSubmissions;
 import org.dromara.gs.attachment.GsAttachmentRules;
@@ -28,6 +27,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -64,7 +64,7 @@ class GsAttachmentServiceTest {
     }
 
     private final GsAttachmentMapper attachmentMapper = mock(GsAttachmentMapper.class);
-    private final GsAnswerSheetMapper sheetMapper = mock(GsAnswerSheetMapper.class);
+    private final GsAnswerSheet sheet = new GsAnswerSheet();
     private final GsAppTaskAccess access = mock(GsAppTaskAccess.class);
     private final GsObjectStore store = mock(GsObjectStore.class);
     private final GsAnswerSubmissions submissions = mock(GsAnswerSubmissions.class);
@@ -74,21 +74,24 @@ class GsAttachmentServiceTest {
     @BeforeEach
     @SuppressWarnings("unchecked")
     void setUp() {
-        service = spy(new GsAttachmentService(attachmentMapper, sheetMapper, access, store, submissions));
+        service = spy(new GsAttachmentService(attachmentMapper, access, store, submissions));
         task.setTaskId(1L);
         task.setTenantId("000001");
         task.setVersionId(5L);
         task.setVisitorId(VISITOR);
+        task.setStatus("doing");
         when(store.mode()).thenReturn("local");
         when(access.requireOwnedTask(1L)).thenReturn(task);
         when(access.write(eq(1L), any())).thenAnswer(inv ->
             ((Function<GsAppTaskAccess.Locked, Object>) inv.getArgument(1)).apply(new GsAppTaskAccess.Locked(task, VISITOR)));
         when(access.read(any(), any())).thenAnswer(inv -> ((Supplier<Object>) inv.getArgument(1)).get());
-        GsAnswerSheet sheet = new GsAnswerSheet();
         sheet.setSheetId(10L);
+        sheet.setVisitorId(VISITOR);
         sheet.setStatus("draft");
-        when(sheetMapper.selectOne(any(Wrapper.class), eq(false))).thenReturn(sheet);
+        when(access.findSheet(1L, VISITOR)).thenReturn(sheet);
         when(access.ensureSheet(any())).thenReturn(sheet);
+        stubSchema(2);
+        when(access.requireCurrentQuestion(task, sheet, "q_img")).thenCallRealMethod();
     }
 
     private static GsAttachment attachment(String status, int partCount, long size) {
@@ -116,10 +119,9 @@ class GsAttachmentServiceTest {
     }
 
     @Test
-    void visitorPreviewRechecksReleaseEvenWithAnExistingUrl() {
+    void visitorPreviewRechecksSubmissionEvenWithAnExistingUrl() {
         GsAttachment file = attachment(GsAttachmentStatus.SAVED, 1, 8);
         stubOwned(file);
-        task.setStatus("qc");
         for (String mode : List.of("local", "s3")) {
             file.setStore(mode);
             when(store.mode()).thenReturn(mode);
@@ -127,9 +129,48 @@ class GsAttachmentServiceTest {
             assertEquals(file, service.requirePreview(99L));
         }
         verify(store, never()).presignDownload(any(), any());
-        task.setStatus("released");
-        assertEquals(403, assertThrows(ServiceException.class, () -> service.requirePreview(99L)).getCode());
-        assertEquals(403, assertThrows(ServiceException.class, () -> service.state(99L)).getCode());
+        for (String status : List.of("scoring", "qc", "released")) {
+            task.setStatus(status);
+            assertEquals(403, assertThrows(ServiceException.class, () -> service.requirePreview(99L)).getCode());
+            assertEquals(403, assertThrows(ServiceException.class, () -> service.state(99L)).getCode());
+        }
+    }
+
+    @Test
+    void lockedQuestionRejectsOldPreviewAndAllUploadOperations() {
+        GsAttachment file = attachment(GsAttachmentStatus.SAVED, 1, 8);
+        stubOwned(file);
+        assertEquals(file, service.requirePreview(99L));
+        sheet.setPendingQuestions("[]");
+        assertThrows(ServiceException.class, () -> service.requirePreview(99L));
+        assertThrows(ServiceException.class, () -> service.state(99L));
+        assertThrows(ServiceException.class, () -> service.delete(99L));
+        assertThrows(ServiceException.class, () -> service.complete(99L, new GsAttachmentCompleteBo()));
+        file.setStatus(GsAttachmentStatus.UPLOADING);
+        assertThrows(ServiceException.class, () -> service.init(initBo()));
+        assertThrows(ServiceException.class, () -> service.requireWritableUploading(99L));
+        assertThrows(ServiceException.class, () -> service.complete(99L, new GsAttachmentCompleteBo()));
+        verify(store, never()).initiate(anyString(), anyString());
+        verify(store, never()).listParts(anyString(), anyString());
+        verify(store, never()).delete(anyString());
+        verify(attachmentMapper, never()).update(any(), any(Wrapper.class));
+    }
+
+    @Test
+    void skippedAttachmentsLeaveCurrentSheetWithoutDeletingHistory() {
+        service.archiveSkipped(sheet, Set.of());
+        verify(attachmentMapper, never()).update(any(), any(Wrapper.class));
+        service.archiveSkipped(sheet, Set.of("q_img"));
+        ArgumentCaptor<LambdaUpdateWrapper<GsAttachment>> update = ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(attachmentMapper, times(2)).update(any(), update.capture());
+        for (var change : update.getAllValues()) {
+            change.getSqlSegment();
+            var values = change.getParamNameValuePairs().values();
+            assertTrue(values.containsAll(List.of(10L, VISITOR, "q_img")));
+            assertTrue(values.containsAll(List.of(GsAttachmentStatus.SAVED, GsAttachmentStatus.ARCHIVED))
+                || values.containsAll(List.of(GsAttachmentStatus.CLEARED, GsAttachmentStatus.ARCHIVED_CLEARED)));
+        }
+        verify(store, never()).delete(anyString());
     }
 
     // ------------------------------------------------------------ complete

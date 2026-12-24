@@ -28,7 +28,7 @@ public class GsAppS3AttachmentController {
     private final GsAttachmentService attachmentService;
     private final GsS3ObjectStore store;
 
-    /** 已保存且任务尚未放行的本人附件。 */
+    /** 本人当前题中已保存的附件。 */
     @SaCheckPermission(GsVisitorConstants.SELF_PERMISSION)
     @GetMapping("/{id}/content")
     public void content(@PathVariable Long id, HttpServletResponse response) throws IOException {

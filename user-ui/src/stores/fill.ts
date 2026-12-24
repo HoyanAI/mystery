@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { AttachmentVo, UploadingVo } from '@/api/task'
 
-/** 填写页与附件题组件共享的状态：每个模块一页，页面切换时附件列表不能丢 */
+/** 仅保留当前题的附件，切题时由服务端回填。 */
 export const useFillStore = defineStore('fill', () => {
   const taskId = ref<string>('')
   const versionId = ref<number | string>()
@@ -10,7 +10,7 @@ export const useFillStore = defineStore('fill', () => {
   const attachments = ref<Record<string, AttachmentVo[]>>({})
   /** 服务端记录的未完成上传 */
   const partial = ref<Record<string, UploadingVo[]>>({})
-  /** 正在上传的题（上传中切换页面会中断，需要拦一下） */
+  /** 含正在处理、已暂停和失败尚未取消的上传 */
   const uploading = ref<Record<string, boolean>>({})
 
   function init(id: string, ro: boolean, initial: Record<string, AttachmentVo[]>, partialInit: Record<string, UploadingVo[]> = {}) {

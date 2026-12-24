@@ -41,6 +41,8 @@ import org.dromara.gs.task.service.GsTaskTransitionService;
 import org.dromara.system.domain.SysTenant;
 import org.dromara.system.mapper.SysTenantMapper;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.ArrayList;
 import java.util.Date;
@@ -186,42 +188,61 @@ public class GsAppAnswerService {
 
     // ---------------------------------------------------------------- 问卷
 
-    /**
-     * 下发问卷：任务为 ready、doing、returned（可填写）或 scoring、qc（只读，readonly 为 true）
-     * 且承接人是本人才下发；待准入、已取消、已撤回的不下发。
-     * 已去掉对访问员隐藏的题；不含分值、权重、评分来源、选项分值、hiddenFromClient。
-     * 跳转目标若是被删掉的隐藏题，已由 VisitorRenderFilter 改指向其后第一道可见的题，后面没有可见题时为 $end
-     */
+    /** 当前题和进度由服务端确定，禁止从渲染结构或跳转配置预览后续题目。 */
     public GsAppQuestionnaireVo questionnaire(Long taskId) {
         GsTask owned = access.requireOwnedTask(taskId);
         GsAppTaskAccess.requireContentReadable(owned);
-        boolean writable = GsAppTaskAccess.WRITABLE.contains(owned.getStatus());
-        GsAppTaskAccess.Visible v = access.read(owned, () -> access.visibleSchema(owned.getVersionId()));
-        GsAppQuestionnaireVo vo = buildQuestionnaire(v);
-        vo.setReadonly(!writable);
-        return vo;
+        return access.read(owned, () -> {
+            GsAnswerSheet sheet = access.findSheet(taskId, owned.getVisitorId());
+            GsAppTaskAccess.requireWritableSheet(sheet);
+            return buildQuestionnaire(access.visibleSchema(owned.getVersionId()), sheet);
+        });
     }
 
-    static GsAppQuestionnaireVo buildQuestionnaire(GsAppTaskAccess.Visible v) {
+    static GsAppQuestionnaireVo buildQuestionnaire(GsAppTaskAccess.Visible v, GsAnswerSheet sheet) {
         GsAppQuestionnaireVo vo = new GsAppQuestionnaireVo();
+        String key = AnswerProgress.current(v.schema(), sheet);
         vo.setVersionId(v.versionId());
-        vo.setRenderSchema(v.renderSchema());
+        vo.setReadonly(false);
+        vo.setFinished(key == null);
+        vo.setCompletedCount(completedCount(sheet));
+        ArrayNode render = QuestionnaireJson.MAPPER.createArrayNode();
+        for (var module : v.renderSchema()) {
+            for (var child : module.path("children")) {
+                if (key != null && key.equals(child.path("field").asString(""))) {
+                    ObjectNode only = (ObjectNode) module.deepCopy();
+                    ObjectNode question = (ObjectNode) child.deepCopy();
+                    if (question.get("gs") instanceof ObjectNode gs) {
+                        gs.remove("jumps");
+                    }
+                    only.putArray("children").add(question);
+                    render.add(only);
+                }
+            }
+        }
+        vo.setRenderSchema(render);
         List<GsAppQuestionnaireVo.ModuleRow> modules = new ArrayList<>();
         List<GsAppQuestionnaireVo.QuestionRow> questions = new ArrayList<>();
         for (QuestionnaireSchema.Module m : v.schema().modules()) {
+            if (m.questions.stream().noneMatch(q -> q.key.equals(key))) {
+                continue;
+            }
             GsAppQuestionnaireVo.ModuleRow mr = new GsAppQuestionnaireVo.ModuleRow();
             mr.setModuleKey(m.key);
             mr.setTitle(m.title);
-            mr.setQuestionKeys(m.questions.stream().map(q -> q.key).toList());
+            mr.setQuestionKeys(List.of(key));
             modules.add(mr);
             for (QuestionnaireSchema.Question q : m.questions) {
+                if (!q.key.equals(key)) {
+                    continue;
+                }
                 GsAppQuestionnaireVo.QuestionRow qr = new GsAppQuestionnaireVo.QuestionRow();
                 qr.setQuestionKey(q.key);
                 qr.setModuleKey(m.key);
                 qr.setTitle(q.title);
                 qr.setKind(q.kind);
                 qr.setRequired(q.required);
-                qr.setJumps(new LinkedHashMap<>(q.jumps));
+                qr.setJumps(Map.of());
                 qr.setOptions(q.options.stream().map(o -> {
                     GsAppQuestionnaireVo.OptionRow or = new GsAppQuestionnaireVo.OptionRow();
                     or.setLabel(o.label());
@@ -264,8 +285,17 @@ public class GsAppAnswerService {
             vo.setStatus(sheet.getStatus());
             vo.setSubmitCount(sheet.getSubmitCount());
             vo.setReturnReason(sheet.getReturnReason());
-            vo.setCurrentModule(sheet.getCurrentModule());
+            GsAppTaskAccess.requireWritableSheet(sheet);
+            var schema = access.visibleSchema(owned.getVersionId()).schema();
+            String key = AnswerProgress.current(schema, sheet);
+            if (key == null) {
+                return vo;
+            }
+            vo.setCurrentModule(schema.questions().get(schema.indexOf(key)).moduleKey);
             for (GsAnswerItem item : visitorItems(sheet.getSheetId())) {
+                if (!key.equals(item.getQuestionKey())) {
+                    continue;
+                }
                 GsAppSheetVo.Answer a = new GsAppSheetVo.Answer();
                 a.setValue(QuestionnaireJson.MAPPER.readValue(item.getValue(), Object.class));
                 a.setClientTime(item.getClientTime());
@@ -273,6 +303,7 @@ public class GsAppAnswerService {
             }
             List<GsAttachment> files = attachmentMapper.selectList(new LambdaQueryWrapper<GsAttachment>()
                 .eq(GsAttachment::getSheetId, sheet.getSheetId()).eq(GsAttachment::getVisitorId, owned.getVisitorId())
+                .eq(GsAttachment::getQuestionKey, key)
                 .in(GsAttachment::getStatus, GsAttachmentStatus.UPLOADING, GsAttachmentStatus.MERGING,
                     GsAttachmentStatus.SAVED)
                 .orderByAsc(GsAttachment::getAttachmentId));
@@ -306,18 +337,17 @@ public class GsAppAnswerService {
             GsAnswerSheet current = access.findSheet(ctx.task().getTaskId(), ctx.visitorId());
             GsAppTaskAccess.requireWritableSheet(current);
             GsAppTaskAccess.Visible v = access.visibleSchema(ctx.task().getVersionId());
-            Map<String, QuestionnaireSchema.Question> byKey = new HashMap<>();
-            v.schema().questions().forEach(q -> byKey.put(q.key, q));
+            String keyNow = AnswerProgress.current(v.schema(), current);
             long now = System.currentTimeMillis();
             // 先校验出合法项（同一题重复出现时按顺序处理）
             List<GsAnswerItemBo> valid = new ArrayList<>();
             List<Object> normalizedValues = new ArrayList<>();
             for (GsAnswerItemBo item : bo.getItems()) {
-                QuestionnaireSchema.Question q = byKey.get(item.getQuestionKey());
-                if (q == null) {
-                    reject(result, item.getQuestionKey(), "题目不存在或不可作答");
+                if (keyNow == null || !keyNow.equals(item.getQuestionKey())) {
+                    reject(result, item.getQuestionKey(), "只能修改当前题，请重新打开任务继续填写");
                     continue;
                 }
+                QuestionnaireSchema.Question q = v.schema().questions().get(v.schema().indexOf(keyNow));
                 try {
                     normalizedValues.add(AnswerValueValidator.normalize(q, item.getValue()));
                     valid.add(item);
@@ -325,11 +355,7 @@ public class GsAppAnswerService {
                     reject(result, item.getQuestionKey(), e.getMessage());
                 }
             }
-            String currentModule = bo.getCurrentModule();
-            boolean moduleOk = StrUtil.isNotBlank(currentModule)
-                && v.schema().modules().stream().anyMatch(m -> m.key.equals(currentModule));
-            // 只浏览模块没有实际作答时，不新建空答卷占用本轮的旧版本。
-            if (valid.isEmpty() && (!moduleOk || current == null)) {
+            if (valid.isEmpty()) {
                 return result;
             }
             GsAnswerSheet sheet = access.ensureSheet(ctx);
@@ -387,11 +413,6 @@ public class GsAppAnswerService {
                         .set(GsAnswerItem::getUpdateTime, new Date()));
                 }
             }
-            if (moduleOk) {
-                sheetMapper.update(null, new LambdaUpdateWrapper<GsAnswerSheet>()
-                    .eq(GsAnswerSheet::getSheetId, sheet.getSheetId())
-                    .set(GsAnswerSheet::getCurrentModule, currentModule));
-            }
             result.getSaved().addAll(saved);
             return result;
         });
@@ -402,6 +423,64 @@ public class GsAppAnswerService {
         r.setQuestionKey(key);
         r.setMessage(message);
         result.getRejected().add(r);
+    }
+
+    private static int completedCount(GsAnswerSheet sheet) {
+        return sheet == null || sheet.getCompletedCount() == null ? 0 : sheet.getCompletedCount();
+    }
+
+    /** 在任务锁内校验已落库的本题答案并前进。重复点击和旧页请求不能越过下一题。 */
+    public void advance(Long taskId, Long versionId, String questionKey) {
+        access.write(taskId, ctx -> {
+            GsAppTaskAccess.checkVersion(ctx.task(), versionId);
+            var schema = access.visibleSchema(ctx.task().getVersionId()).full();
+            GsAnswerSheet sheet = access.ensureSheet(ctx);
+            var current = AnswerProgress.requireCurrent(schema, sheet, questionKey);
+            Map<String, Object> answers = new HashMap<>();
+            for (GsAnswerItem item : visitorItems(sheet.getSheetId())) {
+                answers.put(item.getQuestionKey(), QuestionnaireJson.MAPPER.readValue(item.getValue(), Object.class));
+            }
+            if (AnswerValueValidator.isAttachmentKind(current.kind)) {
+                var files = attachmentMapper.selectList(new LambdaQueryWrapper<GsAttachment>()
+                    .eq(GsAttachment::getSheetId, sheet.getSheetId())
+                    .eq(GsAttachment::getVisitorId, ctx.visitorId())
+                    .eq(GsAttachment::getQuestionKey, questionKey)
+                    .in(GsAttachment::getStatus, GsAttachmentStatus.SAVED, GsAttachmentStatus.UPLOADING,
+                        GsAttachmentStatus.MERGING));
+                if (files.stream().anyMatch(f -> !GsAttachmentStatus.SAVED.equals(f.getStatus()))) {
+                    throw new ServiceException("请完成或取消本题正在上传的附件");
+                }
+                if (current.required && files.isEmpty()) {
+                    throw new ServiceException("请先上传本题附件");
+                }
+            } else if (SubmitChecker.missingAnswer(current, answers.get(questionKey))) {
+                throw new ServiceException("请先回答本题");
+            }
+            var step = AnswerProgress.advance(schema, sheet, answers);
+            if (!step.skipped().isEmpty()) {
+                // 历次正式提交有独立快照。移除当前层中已退出路径的旧值，避免再次改分支时带回。
+                itemMapper.delete(new LambdaQueryWrapper<GsAnswerItem>()
+                    .eq(GsAnswerItem::getSheetId, sheet.getSheetId())
+                    .in(GsAnswerItem::getQuestionKey, step.skipped())
+                    .in(GsAnswerItem::getLayer, GsAnswerLayer.VISITOR, GsAnswerLayer.CK));
+                attachmentService.archiveSkipped(sheet, step.skipped());
+            }
+            if (GsSheetStatus.RETURNED.equals(sheet.getStatus())) {
+                // 新开放的题也不能沿用曾在内部判定路径中填写的旧判定。
+                itemMapper.delete(new LambdaQueryWrapper<GsAnswerItem>()
+                    .eq(GsAnswerItem::getSheetId, sheet.getSheetId())
+                    .eq(GsAnswerItem::getQuestionKey, questionKey)
+                    .eq(GsAnswerItem::getLayer, GsAnswerLayer.CK));
+            }
+            String module = step.pending().isEmpty() ? null
+                : schema.questions().get(schema.indexOf(step.pending().getFirst())).moduleKey;
+            sheetMapper.update(null, new LambdaUpdateWrapper<GsAnswerSheet>()
+                .eq(GsAnswerSheet::getSheetId, sheet.getSheetId())
+                .set(GsAnswerSheet::getPendingQuestions, QuestionnaireJson.write(step.pending()))
+                .set(GsAnswerSheet::getCompletedCount, completedCount(sheet) + 1)
+                .set(GsAnswerSheet::getCurrentModule, module));
+            return null;
+        });
     }
 
     /**
@@ -424,6 +503,9 @@ public class GsAppAnswerService {
                 throw new ServiceException("本轮已进入收尾，只接受补正后重新提交");
             }
             GsAppTaskAccess.Visible v = access.visibleSchema(task.getVersionId());
+            if (AnswerProgress.current(v.schema(), existing) != null) {
+                throw new ServiceException("请先逐题确认后再提交");
+            }
             Map<String, Object> answers = new HashMap<>();
             Map<String, Integer> saved = new HashMap<>();
             List<GsAttachment> savedAttachments = List.of();
@@ -460,9 +542,12 @@ public class GsAppAnswerService {
             if (rows == 0) {
                 throw new ServiceException("答卷已提交，不能重复提交");
             }
-            submissions.save(sheet, before + 1, now, answers, savedAttachments);
+            Set<String> visible = AnswerProgress.visibleKeys(v.full(), answers);
+            answers.keySet().retainAll(visible);
+            submissions.save(sheet, before + 1, now, answers, savedAttachments.stream()
+                .filter(file -> visible.contains(file.getQuestionKey())).toList());
             transitionService.advance(task, GsTaskStatus.SCORING, "submit");
-            // B10：进入审核。补正重提也一样回到第一步（CK 层保留，AI 层清掉重新分发）
+            // 补正重提回到审核第一步，保留未受影响的 CK 判定，AI 层重新分发。
             List<GsAuditStep> steps = GsAuditFlow.parseSteps(round == null ? null : round.getConfigSnapshot());
             String firstStep = GsAuditFlow.firstStep(steps);
             String firstStatus = GsAuditFlow.taskStatus(steps, firstStep);

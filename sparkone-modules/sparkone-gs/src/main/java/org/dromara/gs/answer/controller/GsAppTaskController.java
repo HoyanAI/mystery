@@ -55,7 +55,7 @@ public class GsAppTaskController {
         return R.ok(answerService.taskDetail(taskId));
     }
 
-    /** 下发问卷（可填写状态 readonly=false，评分中、待 QC readonly=true，其他不下发） */
+    /** 只下发当前待确认题 */
     @SaCheckPermission(GsVisitorConstants.SELF_PERMISSION)
     @GetMapping("/{taskId}/questionnaire")
     public R<GsAppQuestionnaireVo> questionnaire(@PathVariable Long taskId) {
@@ -76,7 +76,15 @@ public class GsAppTaskController {
         return R.ok(answerService.saveAnswers(taskId, bo));
     }
 
-    /** 提交。缺项时返回失败，data.missing 列出缺项 */
+    /** 确认本题，按已保存的作答决定下一题。 */
+    @SaCheckPermission(GsVisitorConstants.SELF_PERMISSION)
+    @PostMapping("/{taskId}/advance")
+    public R<Void> advance(@PathVariable Long taskId, @RequestParam Long versionId, @RequestParam String questionKey) {
+        answerService.advance(taskId, versionId, questionKey);
+        return R.ok();
+    }
+
+    /** 完成全部题目的确认后正式交卷 */
     @SaCheckPermission(GsVisitorConstants.SELF_PERMISSION)
     @PostMapping("/{taskId}/submit")
     public R<GsAppSubmitVo> submit(@PathVariable Long taskId, @RequestParam(required = false) Long versionId) {

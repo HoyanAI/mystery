@@ -67,7 +67,7 @@ public class GsAppLocalAttachmentController {
     }
 
     /**
-     * 本地模式下预览本人尚未放行的任务附件。
+     * 本地模式下预览本人当前题的附件。
      */
     @SaCheckPermission(GsVisitorConstants.SELF_PERMISSION)
     @GetMapping("/{id}/content")

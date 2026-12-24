@@ -126,6 +126,8 @@ export interface ReviewQuestion {
   kind: string;
   scoreSource: ScoreSource;
   hiddenFromVisitor: boolean;
+  /** 按本次访问员提交内容计算，可能与 CK 改答后的计分路径不同 */
+  visitorVisible?: boolean;
   score: string | number;
   options?: QuestionOption[] | null;
   maxRating?: number | null;

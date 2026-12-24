@@ -48,8 +48,10 @@ export interface ModuleMeta {
 
 export interface QuestionnaireVo {
   versionId: number | string
-  /** 已提交等只能查看的任务为 true */
+  /** 已交卷时不下发题目 */
   readonly?: boolean
+  completedCount: number
+  finished: boolean
   renderSchema: any[]
   modules: ModuleMeta[]
   questions: QuestionMeta[]
@@ -85,12 +87,6 @@ export interface SheetVo {
   uploading?: Record<string, UploadingVo[]>
 }
 
-export interface MissingItem {
-  questionKey: string
-  title: string
-  reason: string
-}
-
 export function listTasks(visitorStatus?: VisitorStatus) {
   return request({ url: '/gs/m/tasks', method: 'get', params: visitorStatus ? { status: visitorStatus } : {} })
 }
@@ -100,11 +96,11 @@ export function getTask(taskId: number | string, silent = false) {
 }
 
 export function getQuestionnaire(taskId: number | string) {
-  return request({ url: `/gs/m/tasks/${taskId}/questionnaire`, method: 'get' })
+  return request({ url: `/gs/m/tasks/${taskId}/questionnaire`, method: 'get', silent: true } as any)
 }
 
-export function getSheet(taskId: number | string) {
-  return request({ url: `/gs/m/tasks/${taskId}/sheet`, method: 'get' })
+export function getSheet(taskId: number | string, silent = false) {
+  return request({ url: `/gs/m/tasks/${taskId}/sheet`, method: 'get', silent } as any)
 }
 
 export function saveAnswers(
@@ -114,7 +110,14 @@ export function saveAnswers(
   return request({ url: `/gs/m/tasks/${taskId}/answers`, method: 'put', data, headers: { repeatSubmit: false }, silent: true } as any)
 }
 
-/** 提交；缺项时请求封装抛出带 data.missing 的错误 */
+/** 确认当前题。成功后重新读取服务端进度，客户端不推算跳题路径。 */
+export function advanceQuestion(taskId: string | number, versionId: string | number, questionKey: string) {
+  return request({
+    url: `/gs/m/tasks/${taskId}/advance`, method: 'post', params: { versionId, questionKey },
+    headers: { repeatSubmit: false }, silent: true
+  } as any)
+}
+
 export function submitTask(taskId: number | string, versionId?: number | string) {
   return request({ url: `/gs/m/tasks/${taskId}/submit`, method: 'post', params: { versionId }, headers: { repeatSubmit: false }, silent: true } as any)
 }

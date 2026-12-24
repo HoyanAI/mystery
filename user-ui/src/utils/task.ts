@@ -29,7 +29,7 @@ export function fillButtonText(s: VisitorStatus): string {
   switch (s) {
     case 'doing': return '继续填写'
     case 'returned': return '补正'
-    case 'submitted': return '查看答卷'
+    case 'submitted': return ''
     default: return '开始填写'
   }
 }

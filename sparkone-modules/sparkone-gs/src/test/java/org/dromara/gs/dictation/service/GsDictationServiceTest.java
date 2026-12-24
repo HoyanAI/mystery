@@ -3,8 +3,6 @@ package org.dromara.gs.dictation.service;
 import com.baomidou.mybatisplus.core.conditions.AbstractWrapper;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import org.dromara.common.core.exception.ServiceException;
-import org.dromara.gs.answer.GsAnswerLayer;
-import org.dromara.gs.answer.domain.GsAnswerItem;
 import org.dromara.gs.answer.domain.GsAnswerSheet;
 import org.dromara.gs.answer.service.GsAppTaskAccess;
 import org.dromara.gs.attachment.store.GsObjectStore;
@@ -115,15 +113,17 @@ class GsDictationServiceTest {
     }
 
     @Test
-    void releasedTaskHidesBothDictationDetailAndList() {
+    void submittedTaskHidesBothDictationDetailAndList() {
         GsDictationService svc = service("mock", speech);
         GsTask task = new GsTask();
-        task.setStatus(GsTaskStatus.RELEASED);
         when(access.requireOwnedTask(100L)).thenReturn(task);
         try (var visitor = mockStatic(VisitorScope.class)) {
             visitor.when(() -> VisitorScope.oneOwned(eq(mapper), any(), any())).thenReturn(row(1, "done"));
-            assertEquals(403, assertThrows(ServiceException.class, () -> svc.get(5L)).getCode());
-            assertEquals(403, assertThrows(ServiceException.class, () -> svc.list(100L, "q_a")).getCode());
+            for (String status : List.of(GsTaskStatus.SCORING, GsTaskStatus.QC, GsTaskStatus.RELEASED)) {
+                task.setStatus(status);
+                assertEquals(403, assertThrows(ServiceException.class, () -> svc.get(5L)).getCode());
+                assertEquals(403, assertThrows(ServiceException.class, () -> svc.list(100L, "q_a")).getCode());
+            }
             visitor.verify(() -> VisitorScope.listOwned(eq(mapper), any(), any()), never());
         }
     }
@@ -140,13 +140,15 @@ class GsDictationServiceTest {
     }
 
     @Test
-    void skippedQuestionWithSavedAnswerIsRejectedBeforeStorage() {
+    void nonCurrentQuestionIsRejectedBeforeStorage() {
         GsTask task = prepareUpload();
-        when(reviewData.itemsBySheet(List.of(11L))).thenReturn(savedChoice("no"));
+        GsAnswerSheet sheet = access.findSheet(100L, 3L);
         try (var visitor = mockStatic(VisitorScope.class)) {
             visitor.when(VisitorScope::requireVisitorId).thenReturn(3L);
-            ServiceException failure = assertThrows(ServiceException.class, () -> uploadObservation(task));
-            assertEquals("当前作答已跳过该题，不能新增口述", failure.getMessage());
+            for (String pending : List.of("[\"q_visit\",\"q_a\",\"q_end\"]", "[\"q_end\"]", "[]")) {
+                sheet.setPendingQuestions(pending);
+                assertThrows(ServiceException.class, () -> uploadObservation(task));
+            }
         }
         verify(store, never()).put(anyString(), any(), anyLong(), anyString());
         verify(mapper, never()).insert(any(GsDictation.class));
@@ -154,9 +156,13 @@ class GsDictationServiceTest {
     }
 
     @Test
-    void skipSavedAfterPrecheckDiscardsObjectWithoutCreatingRecordOrJob() {
+    void questionLockedAfterPrecheckDiscardsObjectWithoutCreatingRecordOrJob() {
         GsTask task = prepareUpload();
-        when(reviewData.itemsBySheet(List.of(11L))).thenReturn(savedChoice("yes"), savedChoice("no"));
+        GsAnswerSheet sheet = access.findSheet(100L, 3L);
+        org.mockito.Mockito.doAnswer(inv -> {
+            sheet.setPendingQuestions("[\"q_end\"]");
+            return null;
+        }).when(store).put(anyString(), any(), anyLong(), anyString());
         try (var visitor = mockStatic(VisitorScope.class)) {
             visitor.when(VisitorScope::requireVisitorId).thenReturn(3L);
             assertThrows(ServiceException.class, () -> uploadObservation(task));
@@ -169,9 +175,8 @@ class GsDictationServiceTest {
     }
 
     @Test
-    void visibleQuestionWithSavedAnswerAcceptsRecording() {
+    void currentQuestionAcceptsRecording() {
         GsTask task = prepareUpload();
-        when(reviewData.itemsBySheet(List.of(11L))).thenReturn(savedChoice("yes"));
         when(store.mode()).thenReturn("local");
         GsAnswerSheet sheet = access.findSheet(100L, 3L);
         when(access.ensureSheet(any())).thenReturn(sheet);
@@ -186,6 +191,7 @@ class GsDictationServiceTest {
     private GsTask prepareUpload() {
         GsTask task = taskMapper.selectById(100L);
         task.setTenantId("100001");
+        task.setVisitorId(3L);
         task.setStatus(GsTaskStatus.DOING);
         var schema = reviewData.version(7L).schema();
         when(access.visibleSchema(7L)).thenReturn(new GsAppTaskAccess.Visible(7L, null, schema, schema));
@@ -195,16 +201,31 @@ class GsDictationServiceTest {
             inv.<Function<GsAppTaskAccess.Locked, Object>>getArgument(1).apply(new GsAppTaskAccess.Locked(task, 3L)));
         GsAnswerSheet sheet = new GsAnswerSheet();
         sheet.setSheetId(11L);
+        sheet.setPendingQuestions("[\"q_a\",\"q_end\"]");
         when(access.findSheet(100L, 3L)).thenReturn(sheet);
+        when(access.requireCurrentQuestion(task, sheet, "q_a")).thenCallRealMethod();
         return task;
     }
 
-    private static Map<Long, List<GsAnswerItem>> savedChoice(String choice) {
-        GsAnswerItem answer = new GsAnswerItem();
-        answer.setLayer(GsAnswerLayer.VISITOR);
-        answer.setQuestionKey("q_visit");
-        answer.setValue("\"" + choice + "\"");
-        return Map.of(11L, List.of(answer));
+    @Test
+    void lockedQuestionRejectsOldDictationLinksAndReorganization() {
+        GsTask task = prepareUpload();
+        task.setStatus(GsTaskStatus.RETURNED);
+        GsDictationService svc = service("mock", speech);
+        GsDictation record = row(1, "done");
+        record.setTranscript("店员主动问候");
+        try (var visitor = mockStatic(VisitorScope.class)) {
+            visitor.when(() -> VisitorScope.oneOwned(eq(mapper), any(), any())).thenReturn(record);
+            visitor.when(() -> VisitorScope.listOwned(eq(mapper), any(), any())).thenReturn(List.of(record));
+            assertEquals(record.getTranscript(), svc.get(5L).getTranscript());
+            assertEquals(1, svc.list(100L, "q_a").size());
+            access.findSheet(100L, 3L).setPendingQuestions("[\"q_end\"]");
+            assertThrows(ServiceException.class, () -> svc.get(5L));
+            assertThrows(ServiceException.class, () -> svc.list(100L, "q_a"));
+            assertThrows(ServiceException.class, () -> svc.organize(5L, null));
+            visitor.verify(() -> VisitorScope.listOwned(eq(mapper), any(), any()), times(1));
+        }
+        verify(mapper, never()).update(isNull(), any(Wrapper.class));
     }
 
     private void uploadObservation(GsTask task) {

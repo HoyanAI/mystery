@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import * as Vue from 'vue';
-import ElementPlus, { ElSelect } from 'element-plus';
+import ElementPlus, { ElOption, ElSelect } from 'element-plus';
 import {
   fetchAttachmentBlob,
   getReviewDraft,
@@ -190,6 +190,48 @@ describe('审核详情提交历史', () => {
     expect(reopened.get('details').text()).toContain(pending.reason);
     expect(reopened.findAll('.return-entry').map((entry) => entry.text())).toEqual(returnHistory.map((row) => row.reason));
     expect(listReviewSubmissions).not.toHaveBeenCalled();
+  });
+
+  it.each(['visitor', 'ck'])('QC 退回到 %s 时，仅访问员补正需要勾选原路径题目', async (target) => {
+    const steps = [{ key: 'ck', name: 'CK 评分' }, { key: 'qc', name: 'QC 终审' }];
+    const common = { moduleKey: 'arrival', score: 0, scoreSource: 'visitor', kind: 'text', skipped: false };
+    const questions = [
+      { ...common, questionKey: 'note', title: '进店感受', visitorVisible: true, skipped: true },
+      { ...common, questionKey: 'photo', title: '门头照片', kind: 'image', visitorVisible: true },
+      { ...common, questionKey: 'hidden', title: '内部题', visitorVisible: false, hiddenFromVisitor: true },
+      { ...common, questionKey: 'skipped', title: '访问员跳过题', visitorVisible: false }
+    ];
+    vi.mocked(getReviewTask).mockResolvedValueOnce({
+      data: {
+        ...detail, steps, currentStep: 'qc', isQcStep: true, task: { ...detail.task, status: 'qc' },
+        returnTargets: [{ key: 'visitor', name: '访问员' }, steps[0]], modules: [{ moduleKey: 'arrival', title: '到店' }], questions
+      }
+    } as any);
+    const wrapper = await openDetail();
+    await wrapper.findAll('button').find((button) => button.text() === '退回')!.trigger('click');
+    const dialog = wrapper.get('.test-dialog');
+    const chooseTarget = (value: string) => dialog.getComponent(ElSelect).vm.$emit('update:modelValue', value);
+    chooseTarget('visitor');
+    await flushPromises();
+    const selector = dialog.findAllComponents(ElSelect)[1];
+    expect(selector.findAllComponents(ElOption).map((option) => option.props('value'))).toEqual(['note', 'photo']);
+    await dialog.get('textarea').setValue('请补充到店记录');
+    const confirm = dialog.findAll('button').find((button) => button.text().replace(/\s/g, '') === '确定')!;
+    await confirm.trigger('click');
+    await flushPromises();
+    await vi.waitFor(() => expect(dialog.text()).toContain('请至少选择一道补正题目'));
+    expect(returnReview).not.toHaveBeenCalled();
+    selector.vm.$emit('update:modelValue', ['note', 'photo']);
+    await flushPromises();
+    if (target === 'ck') {
+      chooseTarget('ck');
+      await flushPromises();
+      expect(dialog.text()).not.toContain('补正题目');
+    }
+    await confirm.trigger('click');
+    await flushPromises();
+    expect(returnReview).toHaveBeenCalledExactlyOnceWith('task-a', 'qc', target, '请补充到店记录', target === 'visitor' ? ['note', 'photo'] : undefined);
+    expect(wrapper.emitted('done')).toHaveLength(1);
   });
 
   it('草稿详情不显示历史入口，也不发历史查询', async () => {

@@ -71,14 +71,22 @@ public class GsAppTaskAccess {
         return task;
     }
 
-    /** 本人的任务摘要在放行后仍可查，问卷、答卷及其附件和口述只开放到放行前。 */
+    /** 交卷后只保留任务摘要，审核指定退回时才恢复当前题的访问权限。 */
     public static void requireContentReadable(GsTask task) {
         if (GsTaskStatus.RELEASED.equals(task.getStatus())) {
             throw new ServiceException("任务已放行，仅可查看任务摘要", 403);
         }
-        if (!GsTaskStatus.SCORING.equals(task.getStatus()) && !GsTaskStatus.QC.equals(task.getStatus())) {
-            requireWritableStatus(task);
+        if (GsTaskStatus.SCORING.equals(task.getStatus()) || GsTaskStatus.QC.equals(task.getStatus())) {
+            throw new ServiceException("答卷已提交，仅可查看任务摘要", 403);
         }
+        requireWritableStatus(task);
+    }
+
+    /** 附件、口述和文字作答共用同一个可写范围。 */
+    public QuestionnaireSchema.Question requireCurrentQuestion(GsTask task, GsAnswerSheet sheet, String questionKey) {
+        requireContentReadable(task);
+        requireWritableSheet(sheet);
+        return AnswerProgress.requireCurrent(visibleSchema(task.getVersionId()).schema(), sheet, questionKey);
     }
 
     /**

@@ -231,12 +231,18 @@
       <ReviewSubmissionHistory v-if="historyOpen" :task-id="taskId" />
     </el-dialog>
 
-    <el-dialog v-if="!draft" v-model="returnDialog.visible" title="退回" width="460px" append-to-body>
-      <el-form ref="returnFormRef" :model="returnDialog" :rules="returnRules" label-width="70px">
+    <el-dialog v-if="!draft" v-model="returnDialog.visible" title="退回" width="min(580px, 94vw)" append-to-body>
+      <el-form ref="returnFormRef" :model="returnDialog" :rules="returnRules" label-width="94px">
         <el-form-item label="退回到" prop="target">
           <el-select v-model="returnDialog.target" placeholder="请选择去向" style="width: 100%">
             <el-option v-for="t in detail?.returnTargets || []" :key="t.key" :label="t.key === 'visitor' ? '访问员（补正）' : t.name" :value="t.key" />
           </el-select>
+        </el-form-item>
+        <el-form-item v-if="returnDialog.target === 'visitor'" label="补正题目" prop="questionKeys">
+          <el-select v-model="returnDialog.questionKeys" multiple filterable placeholder="按模块或题目搜索，可多选" style="width: 100%">
+            <el-option v-for="q in returnOptions" :key="q.key" :label="q.label" :value="q.key" />
+          </el-select>
+          <div class="muted">仅列出访问员本次可见的题目。所选题目需重新审核，若跳转改变，系统会自动安排补答。</div>
         </el-form-item>
         <el-form-item label="原因" prop="reason">
           <el-input v-model="returnDialog.reason" type="textarea" :rows="3" maxlength="200" show-word-limit placeholder="请写明需要复核的题目、具体问题和修改要求" />
@@ -526,15 +532,22 @@ const handleRelease = async () => {
 
 // ---- 退回
 const returnFormRef = ref<ElFormInstance>();
-const returnDialog = reactive({ visible: false, submitting: false, target: '', reason: '' });
+const returnDialog = reactive({ visible: false, submitting: false, target: '', reason: '', questionKeys: [] as string[] });
+const returnOptions = computed(() =>
+  groups.value.flatMap(({ module, questions }) =>
+    questions.flatMap((q, i) => q.visitorVisible ? [{ key: q.questionKey, label: `${module.title} · 第 ${i + 1} 题 · ${q.title}` }] : [])
+  )
+);
 const returnRules = {
   target: [{ required: true, message: '请选择退回去向', trigger: 'change' }],
+  questionKeys: [{ type: 'array' as const, required: true, min: 1, message: '请至少选择一道补正题目', trigger: 'change' }],
   reason: [reasonRule('请输入退回原因')]
 };
 const openReturn = () => {
   if (!actionable.value) return;
   returnDialog.target = '';
   returnDialog.reason = '';
+  returnDialog.questionKeys = [];
   returnDialog.visible = true;
   returnFormRef.value?.clearValidate();
 };
@@ -543,7 +556,8 @@ const submitReturn = () => {
     if (!valid || !detail.value || !actionable.value) return;
     returnDialog.submitting = true;
     try {
-      await returnReview(props.taskId, detail.value.currentStep as string, returnDialog.target, returnDialog.reason.trim());
+      const keys = returnDialog.target === 'visitor' ? returnDialog.questionKeys : undefined;
+      await returnReview(props.taskId, detail.value.currentStep as string, returnDialog.target, returnDialog.reason.trim(), keys);
       proxy?.$modal.msgSuccess('已退回');
       returnDialog.visible = false;
       finishReviewAction();

@@ -105,13 +105,14 @@ class GsReleasedTaskAccessTest {
     }
 
     @Test
-    void preReleaseAccessRetainsWritableAndReadOnlyStates() {
-        for (String status : List.of("ready", "doing", "returned", "scoring", "qc")) {
+    void onlyActiveFillingAndCorrectionPermitQuestionAccess() {
+        for (String status : List.of("ready", "doing", "returned")) {
             task.setStatus(status);
             assertDoesNotThrow(() -> GsAppTaskAccess.requireContentReadable(task));
         }
         for (String status : List.of("scoring", "qc", "released")) {
             task.setStatus(status);
+            assertEquals(403, assertThrows(ServiceException.class, () -> GsAppTaskAccess.requireContentReadable(task)).getCode());
             assertThrows(ServiceException.class, () -> GsAppTaskAccess.requireWritableStatus(task));
         }
     }

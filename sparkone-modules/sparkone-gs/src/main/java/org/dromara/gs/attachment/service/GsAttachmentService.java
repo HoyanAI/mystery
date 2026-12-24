@@ -6,7 +6,6 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.gs.answer.domain.GsAnswerSheet;
-import org.dromara.gs.answer.mapper.GsAnswerSheetMapper;
 import org.dromara.gs.answer.service.GsAppTaskAccess;
 import org.dromara.gs.answer.service.GsAnswerSubmissions;
 import org.dromara.gs.attachment.GsAttachmentRules;
@@ -50,15 +49,13 @@ public class GsAttachmentService {
         GsAttachmentStatus.SAVED);
 
     private final GsAttachmentMapper attachmentMapper;
-    private final GsAnswerSheetMapper sheetMapper;
     private final GsAppTaskAccess access;
     private final GsObjectStore store;
     private final GsAnswerSubmissions submissions;
 
-    public GsAttachmentService(GsAttachmentMapper attachmentMapper, GsAnswerSheetMapper sheetMapper,
-                               GsAppTaskAccess access, GsObjectStore store, GsAnswerSubmissions submissions) {
+    public GsAttachmentService(GsAttachmentMapper attachmentMapper, GsAppTaskAccess access,
+                               GsObjectStore store, GsAnswerSubmissions submissions) {
         this.attachmentMapper = attachmentMapper;
-        this.sheetMapper = sheetMapper;
         this.access = access;
         this.store = store;
         this.submissions = submissions;
@@ -71,10 +68,7 @@ public class GsAttachmentService {
         return access.write(bo.getTaskId(), ctx -> {
             GsAppTaskAccess.checkVersion(ctx.task(), bo.getVersionId());
             GsAnswerSheet sheet = access.ensureSheet(ctx);
-            GsAppTaskAccess.Visible v = access.visibleSchema(ctx.task().getVersionId());
-            QuestionnaireSchema.Question q = v.schema().questions().stream()
-                .filter(x -> x.key.equals(bo.getQuestionKey())).findFirst()
-                .orElseThrow(() -> new ServiceException("题目不存在或不可作答"));
+            QuestionnaireSchema.Question q = access.requireCurrentQuestion(ctx.task(), sheet, bo.getQuestionKey());
             if (!AnswerValueValidator.isAttachmentKind(q.kind)) {
                 throw new ServiceException("该题不是附件题");
             }
@@ -145,7 +139,7 @@ public class GsAttachmentService {
      */
     public GsAttachmentStateVo state(Long attachmentId) {
         GsAttachment a = requireOwned(attachmentId);
-        GsAppTaskAccess.requireContentReadable(access.requireOwnedTask(a.getTaskId()));
+        requireCurrentAttachment(a);
         GsAttachmentStateVo vo = new GsAttachmentStateVo();
         vo.setAttachmentId(a.getAttachmentId());
         vo.setQuestionKey(a.getQuestionKey());
@@ -191,21 +185,20 @@ public class GsAttachmentService {
      * <ol>
      * <li>锁内只校验状态与分片清单（缺分片时报错并列出缺的分片号），把附件置为 merging 后提交；</li>
      * <li>事务外调用存储合并、读文件头（对象已存在则跳过合并，所以 merging 状态下重试可以恢复）；</li>
-     * <li>用带 status = merging 条件的更新收尾为 saved；文件头不符则删除对象、标为 cleared 并报错。</li>
+     * <li>重新锁定任务、复核当前题，带 status = merging 条件收尾为 saved；文件头不符则删除对象、标为 cleared 并报错。</li>
      * </ol>
      */
     public GsAttachmentVo complete(Long attachmentId, GsAttachmentCompleteBo bo) {
         GsAttachment owned = requireOwned(attachmentId);
-        GsTask ownedTask = access.requireOwnedTask(owned.getTaskId());
         GsAttachment prepared = access.write(owned.getTaskId(), ctx -> {
             GsAttachment a = reload(attachmentId, ctx.visitorId());
+            requireCurrentAttachment(ctx.task(), a);
             if (GsAttachmentStatus.SAVED.equals(a.getStatus())) {
                 return a;
             }
             if (!GsAttachmentStatus.UPLOADING.equals(a.getStatus()) && !GsAttachmentStatus.MERGING.equals(a.getStatus())) {
                 throw new ServiceException("附件已被清除，请重新上传");
             }
-            requireSheetWritable(a);
             if (GsAttachmentStatus.UPLOADING.equals(a.getStatus())) {
                 validatedParts(a);
                 attachmentMapper.update(null, new LambdaUpdateWrapper<GsAttachment>()
@@ -240,24 +233,28 @@ public class GsAttachmentService {
             store.delete(prepared.getObjectKey());
         }
         String target = ok ? GsAttachmentStatus.SAVED : GsAttachmentStatus.CLEARED;
-        int rows = access.read(ownedTask, () -> attachmentMapper.update(null, new LambdaUpdateWrapper<GsAttachment>()
-            .eq(GsAttachment::getAttachmentId, prepared.getAttachmentId())
-            .eq(GsAttachment::getStatus, GsAttachmentStatus.MERGING)
-            .set(GsAttachment::getStatus, target)
-            .set(ok, GsAttachment::getSavedTime, new Date())));
-        if (rows == 0) {
-            // 已被并发的另一次 complete 或删除收尾，按最新状态返回
-            GsAttachment now = access.read(ownedTask, () -> attachmentMapper.selectById(prepared.getAttachmentId()));
-            if (now != null && GsAttachmentStatus.SAVED.equals(now.getStatus())) {
-                return toVo(now);
+        GsAttachment result = access.write(owned.getTaskId(), ctx -> {
+            requireCurrentAttachment(ctx.task(), prepared);
+            int rows = attachmentMapper.update(null, new LambdaUpdateWrapper<GsAttachment>()
+                .eq(GsAttachment::getAttachmentId, prepared.getAttachmentId())
+                .eq(GsAttachment::getStatus, GsAttachmentStatus.MERGING)
+                .set(GsAttachment::getStatus, target)
+                .set(ok, GsAttachment::getSavedTime, new Date()));
+            if (rows == 0) {
+                // 已被并发的另一次 complete 或删除收尾，按最新状态返回
+                GsAttachment now = reload(attachmentId, ctx.visitorId());
+                if (GsAttachmentStatus.SAVED.equals(now.getStatus())) {
+                    return now;
+                }
+                throw new ServiceException("附件已被清除，请重新上传");
             }
-            throw new ServiceException("附件已被清除，请重新上传");
-        }
-        if (!ok) {
+            prepared.setStatus(target);
+            return prepared;
+        });
+        if (GsAttachmentStatus.CLEARED.equals(result.getStatus())) {
             throw new ServiceException("文件内容与格式不符，已删除，请重新选择文件");
         }
-        prepared.setStatus(GsAttachmentStatus.SAVED);
-        return toVo(prepared);
+        return toVo(result);
     }
 
     /**
@@ -315,10 +312,10 @@ public class GsAttachmentService {
         GsAttachment owned = requireOwned(attachmentId);
         access.write(owned.getTaskId(), ctx -> {
             GsAttachment a = reload(attachmentId, ctx.visitorId());
+            requireCurrentAttachment(ctx.task(), a);
             if (!LIVE.contains(a.getStatus())) {
                 return null;
             }
-            requireSheetWritable(a);
             boolean keepOriginal = GsAttachmentStatus.SAVED.equals(a.getStatus()) && submissions.references(a);
             int updated = attachmentMapper.update(null, new LambdaUpdateWrapper<GsAttachment>()
                 .eq(GsAttachment::getAttachmentId, a.getAttachmentId())
@@ -343,6 +340,24 @@ public class GsAttachmentService {
             }
             return null;
         });
+    }
+
+    /** 补正后被跳过的题退出当前答卷。保留原件供历史提交查阅，由交卷或锁题事务在任务锁内调用。 */
+    public void archiveSkipped(GsAnswerSheet sheet, Set<String> skipped) {
+        if (skipped.isEmpty()) {
+            return;
+        }
+        archiveSkipped(sheet, skipped, GsAttachmentStatus.SAVED, GsAttachmentStatus.ARCHIVED);
+        archiveSkipped(sheet, skipped, GsAttachmentStatus.CLEARED, GsAttachmentStatus.ARCHIVED_CLEARED);
+    }
+
+    private void archiveSkipped(GsAnswerSheet sheet, Set<String> skipped, String source, String target) {
+        attachmentMapper.update(null, new LambdaUpdateWrapper<GsAttachment>()
+            .eq(GsAttachment::getSheetId, sheet.getSheetId())
+            .eq(GsAttachment::getVisitorId, sheet.getVisitorId())
+            .in(GsAttachment::getQuestionKey, skipped)
+            .eq(GsAttachment::getStatus, source)
+            .set(GsAttachment::getStatus, target));
     }
 
     /**
@@ -389,10 +404,10 @@ public class GsAttachmentService {
         return vo;
     }
 
-    /** 每次预览都检查附件归属、当前承接人和任务状态。 */
+    /** 每次预览都检查附件归属、当前承接人和当前题。 */
     public GsAttachment requirePreview(Long attachmentId) {
         GsAttachment file = requireOwned(attachmentId);
-        GsAppTaskAccess.requireContentReadable(access.requireOwnedTask(file.getTaskId()));
+        requireCurrentAttachment(file);
         if (!GsAttachmentStatus.SAVED.equals(file.getStatus()) || !store.mode().equals(file.getStore())) {
             throw new ServiceException("附件不存在");
         }
@@ -415,6 +430,7 @@ public class GsAttachmentService {
      */
     public GsAttachment requireWritableUploading(Long attachmentId) {
         GsAttachment a = requireOwned(attachmentId);
+        requireCurrentAttachment(a);
         if (!GsAttachmentStatus.UPLOADING.equals(a.getStatus())) {
             throw new ServiceException(GsAttachmentStatus.MERGING.equals(a.getStatus())
                 ? "附件正在合并，请稍后再试" : "附件不在上传中");
@@ -422,12 +438,6 @@ public class GsAttachmentService {
         if (!store.mode().equals(a.getStore())) {
             throw new ServiceException("存储方式已变更，请重新上传");
         }
-        GsTask task = access.requireOwnedTask(a.getTaskId());
-        GsAppTaskAccess.requireWritableStatus(task);
-        GsAnswerSheet sheet = VisitorScope.oneOwned(sheetMapper,
-            new LambdaQueryWrapper<GsAnswerSheet>().eq(GsAnswerSheet::getSheetId, a.getSheetId()),
-            GsAnswerSheet::getVisitorId);
-        GsAppTaskAccess.requireWritableSheet(sheet);
         return a;
     }
 
@@ -440,10 +450,22 @@ public class GsAttachmentService {
         return a;
     }
 
-    private void requireSheetWritable(GsAttachment a) {
-        GsAnswerSheet sheet = sheetMapper.selectOne(new LambdaQueryWrapper<GsAnswerSheet>()
-            .eq(GsAnswerSheet::getSheetId, a.getSheetId()).eq(GsAnswerSheet::getVisitorId, a.getVisitorId()), false);
+    private void requireCurrentAttachment(GsAttachment a) {
+        GsTask task = access.requireOwnedTask(a.getTaskId());
+        GsAppTaskAccess.requireContentReadable(task);
+        access.read(task, () -> {
+            requireCurrentAttachment(task, a);
+            return null;
+        });
+    }
+
+    private void requireCurrentAttachment(GsTask task, GsAttachment a) {
+        GsAnswerSheet sheet = access.findSheet(task.getTaskId(), a.getVisitorId());
+        if (sheet == null || !sheet.getSheetId().equals(a.getSheetId())) {
+            throw new ServiceException("附件不存在");
+        }
         GsAppTaskAccess.requireWritableSheet(sheet);
+        access.requireCurrentQuestion(task, sheet, a.getQuestionKey());
     }
 
     private void abortQuietly(String key, String uploadId) {

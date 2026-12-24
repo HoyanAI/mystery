@@ -1,7 +1,9 @@
 package org.dromara.gs.review.service;
 
+import org.dromara.gs.answer.GsSheetStatus;
 import org.dromara.gs.answer.domain.GsAnswerSheet;
 import org.dromara.gs.answer.domain.GsAnswerSubmission;
+import org.dromara.gs.answer.mapper.GsAnswerSubmissionMapper;
 import org.dromara.gs.attachment.GsAttachmentStatus;
 import org.dromara.gs.attachment.domain.GsAttachment;
 import org.dromara.gs.attachment.store.GsObjectStore;
@@ -13,17 +15,50 @@ import org.junit.jupiter.api.Test;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @Tag("dev")
 @Tag("prod")
 class GsReviewSubmissionServiceTest {
+    @Test
+    void comparesOnlyConsecutiveSubmissionsIncludingChangedAttachmentsAndNewlyVisibleAnswers() {
+        var mapper = mock(GsAnswerSubmissionMapper.class);
+        var data = new GsReviewData(null, null, null, null, null, mapper);
+        var sheet = new GsAnswerSheet();
+        sheet.setSheetId(7L);
+        sheet.setStatus(GsSheetStatus.SUBMITTED);
+        sheet.setSubmitCount(1);
+        assertTrue(data.changedQuestions(sheet).isEmpty());
+        verifyNoInteractions(mapper);
+
+        sheet.setSubmitCount(3);
+        var before = snapshot(2, "原文", 22);
+        var after = snapshot(3, "原文", 23);
+        when(mapper.selectList(any())).thenReturn(List.of(after));
+        assertTrue(data.changedQuestions(sheet).isEmpty());
+        when(mapper.selectList(any())).thenReturn(List.of(after, before));
+        assertEquals(Set.of("q_photo"), data.changedQuestions(sheet));
+
+        before.setAnswers("{\"q_note\":\"原文\",\"q_old\":1,\"q_blank\":null}");
+        after.setAnswers("{\"q_note\":\"新内容\",\"q_new\":2}");
+        before.setAttachments("""
+            [{"attachmentId":22,"questionKey":"q_photo"},{"attachmentId":23,"questionKey":"q_photo"}]
+            """);
+        after.setAttachments("""
+            [{"attachmentId":23,"questionKey":"q_photo"},{"attachmentId":22,"questionKey":"q_photo"}]
+            """);
+        assertEquals(Set.of("q_note", "q_old", "q_new"), data.changedQuestions(sheet));
+    }
+
     @Test
     void historyUsesEachSnapshotAndKeepsAnExplicitGapForAnOldSubmission() {
         var store = mock(GsObjectStore.class);

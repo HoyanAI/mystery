@@ -14,7 +14,7 @@
         <div class="return-text">{{ item.returnReason || '未填写原因' }}</div>
       </div>
       <div v-else-if="isReleased(item)" class="done-box">任务已放行，仅可查看任务摘要</div>
-      <div v-else-if="item.visitorStatus === 'submitted'" class="done-box">已提交，等待评分，答卷不可修改</div>
+      <div v-else-if="item.visitorStatus === 'submitted'" class="done-box">问卷已提交，等待审核。需要补正时会在这里提示。</div>
 
       <SurfaceCard tier="lowest">
         <SectionHeader :title="item.storeName" :subtitle="isReleased(item) ? undefined : item.tenantName">
@@ -38,7 +38,7 @@
         <p v-if="!isReleased(item)" class="hint">点击门店地址可复制</p>
       </SurfaceCard>
 
-      <div v-if="!isReleased(item)" class="actions">
+      <div v-if="fillButtonText(item.visitorStatus)" class="actions">
         <van-button round block type="primary" @click="goFill">{{ fillButtonText(item.visitorStatus) }}</van-button>
       </div>
     </template>
@@ -70,7 +70,7 @@ async function refresh() {
   try {
     const res = await getTask(taskId)
     item.value = (res.data as TaskVo) || null
-    if (item.value && isReleased(item.value)) savePending(taskId, { items: [], currentModule: null })
+    if (item.value?.visitorStatus === 'submitted') savePending(taskId, { items: [], currentModule: null })
   } catch (error: any) {
     item.value = null
     loadError.value = error?.message || '任务加载失败，请稍后重试'
@@ -83,9 +83,8 @@ onMounted(refresh)
 useTaskRefresh(refresh, () => item.value?.visitorStatus === 'submitted' && !isReleased(item.value))
 
 function goFill() {
-  if (!item.value || isReleased(item.value)) return
-  const readonly = item.value.visitorStatus === 'submitted'
-  router.push({ path: `/tasks/${taskId}/fill`, query: readonly ? { readonly: '1' } : {} })
+  if (!item.value || !fillButtonText(item.value.visitorStatus)) return
+  router.push(`/tasks/${taskId}/fill`)
 }
 
 async function copyAddress() {

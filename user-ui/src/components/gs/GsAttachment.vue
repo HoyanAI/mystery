@@ -132,9 +132,11 @@ const kindText = computed(
   () => ({ image: '图片', audio: '音频', video: '视频', document: '文档' } as Record<string, string>)[setting.value?.kind || ''] || '附件'
 )
 
+const processing = ref(0)
 watch(
-  () => jobs.some(j => j.status === 'uploading'),
-  on => store.setUploading(props.questionKey, on)
+  () => processing.value > 0 || jobs.length > 0,
+  on => store.setUploading(props.questionKey, on),
+  { flush: 'sync' }
 )
 
 function sizeText(n: number) {
@@ -236,7 +238,12 @@ async function onPick(e: Event) {
   const el = e.target as HTMLInputElement
   const files = Array.from(el.files || [])
   el.value = ''
-  for (const f of files) await addFile(f)
+  processing.value++
+  try {
+    for (const f of files) await addFile(f)
+  } finally {
+    processing.value--
+  }
 }
 
 async function addFile(file: File) {
@@ -249,6 +256,7 @@ async function addFile(file: File) {
   // 指纹按用户选择的原文件算，续传时同一文件得到同一指纹
   const fp = fingerprint(file, props.questionKey)
   const blob = shouldCompress(s.kind, s.accept) ? await compressImage(file) : file
+  if (previewController.signal.aborted) return
   if (jobs.some(j => j.fp === fp)) return showToast('该文件正在上传')
   const job = reactive<Job>({
     id: ++seq, name: blob.name, size: blob.size, progress: 0, status: 'uploading', error: '', fp, blob
@@ -426,11 +434,17 @@ function pause(job: Job) {
   job.ctrl?.abort()
 }
 async function cancel(job: Job) {
-  job.ctrl?.abort()
-  drop(job)
-  removeRecord(store.taskId, job.fp)
-  if (job.attachmentId) {
-    try { await deleteAttachment(job.attachmentId) } catch { /* 草稿附件由服务端定期清理 */ }
+  processing.value++
+  try {
+    job.ctrl?.abort()
+    if (job.attachmentId) await deleteAttachment(job.attachmentId)
+    drop(job)
+    removeRecord(store.taskId, job.fp)
+  } catch {
+    job.status = 'error'
+    job.error = '取消失败，请重试'
+  } finally {
+    processing.value--
   }
 }
 async function removePartial(p: UploadingVo) {
@@ -442,12 +456,15 @@ async function removePartial(p: UploadingVo) {
   }
 }
 async function remove(a: AttachmentVo) {
+  processing.value++
   try {
     await deleteAttachment(a.attachmentId)
     revokeUrl(String(a.attachmentId))
     store.setList(props.questionKey, store.list(props.questionKey).filter(x => x.attachmentId !== a.attachmentId))
   } catch {
     // 请求封装已提示
+  } finally {
+    processing.value--
   }
 }
 

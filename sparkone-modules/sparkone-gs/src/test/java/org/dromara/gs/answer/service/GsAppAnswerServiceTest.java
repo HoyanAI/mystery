@@ -1,5 +1,6 @@
 package org.dromara.gs.answer.service;
 
+import org.dromara.gs.answer.domain.GsAnswerSheet;
 import org.dromara.gs.answer.domain.vo.GsAppQuestionnaireVo;
 import org.dromara.gs.questionnaire.engine.QuestionnaireJson;
 import org.dromara.gs.questionnaire.engine.QuestionnaireSchemaParser;
@@ -44,7 +45,7 @@ class GsAppAnswerServiceTest {
 
     @Test
     void outputHasNoHiddenQuestionsOrInternalFields() {
-        GsAppQuestionnaireVo vo = GsAppAnswerService.buildQuestionnaire(visible());
+        GsAppQuestionnaireVo vo = GsAppAnswerService.buildQuestionnaire(visible(), null);
         String json = QuestionnaireJson.write(vo);
         assertFalse(json.contains("q_h"), "隐藏题 q_h 不下发（含跳转目标改写）");
         assertFalse(json.contains("q_x"));
@@ -54,24 +55,36 @@ class GsAppAnswerServiceTest {
             assertFalse(json.contains(forbidden), forbidden);
         }
         assertEquals(1, vo.getModules().size());
-        assertEquals(List.of("q_a", "q_r", "q_i"), vo.getModules().get(0).getQuestionKeys());
-        assertEquals(List.of("q_a", "q_r", "q_i"), vo.getQuestions().stream().map(GsAppQuestionnaireVo.QuestionRow::getQuestionKey).toList());
+        assertEquals(List.of("q_a"), vo.getModules().get(0).getQuestionKeys());
+        assertEquals(List.of("q_a"), vo.getQuestions().stream().map(GsAppQuestionnaireVo.QuestionRow::getQuestionKey).toList());
+        assertFalse(json.contains("q_r") || json.contains("q_i") || json.contains("照片"));
+        assertFalse(vo.isFinished());
     }
 
     @Test
-    void jumpToHiddenIsRetargetedToNextVisible() {
-        GsAppQuestionnaireVo vo = GsAppAnswerService.buildQuestionnaire(visible());
-        assertEquals("q_r", vo.getQuestions().get(0).getJumps().get("o2"));
+    void noJumpTargetsReachVisitor() {
+        GsAppQuestionnaireVo vo = GsAppAnswerService.buildQuestionnaire(visible(), null);
+        assertTrue(vo.getQuestions().getFirst().getJumps().isEmpty());
+        assertFalse(vo.getRenderSchema().toString().contains("jumps"));
         assertEquals("o1", vo.getQuestions().get(0).getOptions().get(0).getValue());
         assertEquals(Boolean.TRUE, vo.getQuestions().get(0).getRequired());
     }
 
     @Test
     void ratingAndAttachmentMeta() {
-        GsAppQuestionnaireVo vo = GsAppAnswerService.buildQuestionnaire(visible());
-        assertEquals(10, vo.getQuestions().get(1).getMaxRating());
-        assertEquals(null, vo.getQuestions().get(0).getMaxRating());
-        GsAppQuestionnaireVo.AttachmentRule rule = vo.getQuestions().get(2).getAttachment();
+        GsAnswerSheet sheet = new GsAnswerSheet();
+        sheet.setPendingQuestions("[\"q_r\",\"q_i\"]");
+        GsAppQuestionnaireVo vo = GsAppAnswerService.buildQuestionnaire(visible(), sheet);
+        assertEquals(10, vo.getQuestions().getFirst().getMaxRating());
+        sheet.setPendingQuestions("[\"q_i\"]");
+        var photo = GsAppAnswerService.buildQuestionnaire(visible(), sheet);
+        GsAppQuestionnaireVo.AttachmentRule rule = photo.getQuestions().getFirst().getAttachment();
+        sheet.setPendingQuestions("[]");
+        sheet.setCompletedCount(3);
+        var done = GsAppAnswerService.buildQuestionnaire(visible(), sheet);
+        assertTrue(done.isFinished());
+        assertEquals(3, done.getCompletedCount());
+        assertTrue(done.getQuestions().isEmpty() && done.getModules().isEmpty() && done.getRenderSchema().isEmpty());
         assertNotNull(rule);
         assertEquals("image", rule.getKind());
         assertEquals(List.of("png"), rule.getAccept(), "题目设置 png、gif 与白名单取交集");

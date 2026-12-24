@@ -40,8 +40,8 @@ export function passReview(taskId: string | number, step: string): AxiosPromise<
 }
 
 // 退回
-export function returnReview(taskId: string | number, step: string, target: string, reason: string): AxiosPromise<ReviewActionResult> {
-  return request({ url: '/gs/review/tasks/' + taskId + '/return', method: 'post', data: { step, target, reason } });
+export function returnReview(taskId: string | number, step: string, target: string, reason: string, questionKeys?: string[]): AxiosPromise<ReviewActionResult> {
+  return request({ url: '/gs/review/tasks/' + taskId + '/return', method: 'post', data: { step, target, reason, questionKeys } });
 }
 
 // QC 放行

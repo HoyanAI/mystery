@@ -14,7 +14,10 @@ import java.util.List;
 public class GsAppQuestionnaireVo {
 
     private Long versionId;
-    /** 评分中、待 QC 时为 true，放行后不再下发 */
+    private int completedCount;
+    /** 题目已确认完毕，等待正式交卷 */
+    private boolean finished;
+    /** 保留旧客户端字段，交卷后不再下发问卷 */
     private Boolean readonly;
     /** 过滤后的渲染结构（form-create 规则） */
     private JsonNode renderSchema;

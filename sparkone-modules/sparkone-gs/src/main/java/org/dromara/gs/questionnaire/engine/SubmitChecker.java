@@ -20,6 +20,11 @@ public final class SubmitChecker {
     private SubmitChecker() {
     }
 
+    /** 非附件题在逐题确认和最终交卷时使用相同的必答规则。 */
+    public static boolean missingAnswer(QuestionnaireSchema.Question question, Object value) {
+        return question.required && !AnswerValues.answered(value);
+    }
+
     /**
      * @param answers         题目标识 -> 作答值（访问员层）
      * @param savedAttachments 题目标识 -> 已保存附件数
@@ -36,7 +41,7 @@ public final class SubmitChecker {
                 if (savedAttachments.getOrDefault(q.key, 0) <= 0) {
                     missing.add(new Missing(q.key, q.title, "未上传附件"));
                 }
-            } else if (!AnswerValues.answered(answers.get(q.key))) {
+            } else if (missingAnswer(q, answers.get(q.key))) {
                 missing.add(new Missing(q.key, q.title, "未作答"));
             }
         }

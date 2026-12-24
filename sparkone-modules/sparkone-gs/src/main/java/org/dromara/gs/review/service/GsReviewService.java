@@ -18,6 +18,7 @@ import org.dromara.gs.answer.domain.GsAnswerItem;
 import org.dromara.gs.answer.domain.GsAnswerSheet;
 import org.dromara.gs.answer.mapper.GsAnswerItemMapper;
 import org.dromara.gs.answer.mapper.GsAnswerSheetMapper;
+import org.dromara.gs.answer.service.AnswerProgress;
 import org.dromara.gs.attachment.GsAttachmentStatus;
 import org.dromara.gs.attachment.domain.GsAttachment;
 import org.dromara.gs.attachment.mapper.GsAttachmentMapper;
@@ -282,6 +283,8 @@ public class GsReviewService {
                 row.setPendingReturn(vo.getReturnHistory().getFirst());
             }
         }
+        Set<String> visitorPath = AnswerProgress.visibleKeys(c.version().schema(), visitorAnswers(c.items()));
+        Set<String> changedQuestions = data.changedQuestions(c.sheet());
         for (QuestionnaireSchema.Module m : c.version().schema().modules()) {
             GsReviewDetailVo.ModuleRow mr = new GsReviewDetailVo.ModuleRow();
             mr.setModuleKey(m.key);
@@ -290,8 +293,11 @@ public class GsReviewService {
             mr.setSkipped(c.composed().score().skippedModules().contains(m.key));
             vo.getModules().add(mr);
             for (QuestionnaireSchema.Question q : m.questions) {
-                GsReviewDetailVo.QuestionRow qr = questionRow(q, byKey.getOrDefault(q.key, Map.of()), c.composed().questions().get(q.key),
+                var result = c.composed().questions().get(q.key);
+                GsReviewDetailVo.QuestionRow qr = questionRow(q, byKey.getOrDefault(q.key, Map.of()), result,
                     attachments.getOrDefault(q.key, List.of()), operatorNames);
+                qr.setVisitorVisible(visitorPath.contains(q.key));
+                qr.setChangedByVisitor(result.changedByVisitor() || changedQuestions.contains(q.key));
                 qr.setDictations(new ArrayList<>(dictations.getOrDefault(q.key, List.of())));
                 vo.getQuestions().add(qr);
             }
@@ -354,7 +360,6 @@ public class GsReviewService {
         r.setEarned(f.earned());
         r.setSkipped(f.skipped());
         r.setNeedsJudge(f.needsJudge());
-        r.setChangedByVisitor(f.changedByVisitor());
         r.setAttachments(new ArrayList<>(attachments));
         return r;
     }
@@ -589,7 +594,7 @@ public class GsReviewService {
         }
         String reason = bo.getReason().trim();
         if (GsAuditFlow.VISITOR.equals(target)) {
-            returnToVisitor(task, reason);
+            returnToVisitor(task, reason, bo.getQuestionKeys());
         } else {
             if (GsAuditFlow.find(steps, target) == null) {
                 throw new ServiceException("审核步骤配置异常：找不到步骤 " + target);
@@ -599,15 +604,31 @@ public class GsReviewService {
         return new GsReviewResultVo(task.getStatus(), task.getCurrentStep());
     }
 
-    private void returnToVisitor(GsTask task, String reason) {
+    /** 只按访问员原答确定补正范围，CK 改答不能改变访问员收到的题。 */
+    private static Map<String, Object> visitorAnswers(List<GsAnswerItem> items) {
+        Map<String, Object> answers = new LinkedHashMap<>();
+        for (GsAnswerItem item : items) {
+            if (GsAnswerLayer.VISITOR.equals(item.getLayer())) {
+                answers.put(item.getQuestionKey(), GsReviewData.parse(item.getValue()));
+            }
+        }
+        return answers;
+    }
+
+    private void returnToVisitor(GsTask task, String reason, List<String> questionKeys) {
         GsAnswerSheet sheet = data.sheetOf(task);
         if (sheet == null) {
             throw new ServiceException("任务尚未提交作答");
         }
+        QuestionnaireSchema schema = data.version(task.getVersionId()).schema();
+        List<GsAnswerItem> items = data.itemsBySheet(List.of(sheet.getSheetId())).getOrDefault(sheet.getSheetId(), List.of());
+        String pending = AnswerProgress.forReturn(schema, visitorAnswers(items), questionKeys);
         int rows = sheetMapper.update(null, new LambdaUpdateWrapper<GsAnswerSheet>()
             .eq(GsAnswerSheet::getSheetId, sheet.getSheetId())
             .eq(GsAnswerSheet::getStatus, GsSheetStatus.SUBMITTED)
             .set(GsAnswerSheet::getStatus, GsSheetStatus.RETURNED)
+            .set(GsAnswerSheet::getPendingQuestions, pending)
+            .set(GsAnswerSheet::getCompletedCount, 0)
             .set(GsAnswerSheet::getReturnReason, reason));
         if (rows == 0) {
             throw new ServiceException(GsTaskTransitionService.STALE);
@@ -618,7 +639,8 @@ public class GsReviewService {
             .eq(GsVisitor::getVisitorId, task.getVisitorId())
             .setSql("returned_count = returned_count + 1"));
         auditLogService.record(GsAuditLogService.BIZ_SHEET, sheet.getSheetId(), "return",
-            Map.of("status", GsSheetStatus.SUBMITTED), Map.of("status", GsSheetStatus.RETURNED), reason);
+            Map.of("status", GsSheetStatus.SUBMITTED),
+            Map.of("status", GsSheetStatus.RETURNED, "questionKeys", questionKeys), reason);
         GsVisitor visitor = visitorMapper.selectById(task.getVisitorId());
         if (visitor != null && GsVisitorConstants.STATUS_DISABLED.equals(visitor.getStatus())) {
             // 仍保留退回应答和原因，但停用账号不能补正，直接交回调度。

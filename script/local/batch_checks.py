@@ -1279,9 +1279,9 @@ def put_part(url, token, content):
         return e.code, None, e.read().decode(errors="replace")
 
 
-def upload_attachment(token, task_id, question_key, name, content, ctype="image/png", stop_after=None):
+def upload_attachment(token, task_id, question_key, name, content, ctype="image/png", stop_after=None, version_id=None):
     """完整走一遍分片上传；stop_after=N 时只传前 N 片就返回（用于续传）。返回 (attachmentId, complete 响应文本)"""
-    _, t = vcall("POST", "/gs/m/attachments/init", token, {"taskId": task_id, "questionKey": question_key,
+    _, t = vcall("POST", "/gs/m/attachments/init", token, {"taskId": task_id, "questionKey": question_key, "versionId": version_id,
                                                             "fileName": name, "fileSize": len(content), "contentType": ctype})
     d = data(t) or {}
     if not d.get("attachmentId"):
@@ -1308,6 +1308,43 @@ def upload_attachment(token, task_id, question_key, name, content, ctype="image/
         parts.append({"partNumber": n, "etag": etag})
     _, t = vcall("POST", f"/gs/m/attachments/{aid}/complete", token, {"parts": parts})
     return aid, t
+
+
+def advance_response(token, task, key, version_id):
+    return vcall("POST", f"/gs/m/tasks/{task['taskId']}/advance?versionId={version_id}&questionKey={key}", token)[1]
+
+
+def answer_steps(token, task, **steps):
+    """按预期路径逐题核对、保存和确认。None 只确认，附件传入 (文件名, 内容, MIME 类型)。"""
+    for key, value in steps.items():
+        _, t = vcall("GET", f"/gs/m/tasks/{task['taskId']}/questionnaire", token)
+        page = data(t) or {}
+        keys = [q.get("questionKey") for q in page.get("questions") or []]
+        if ub.body_code(t) != 200 or keys != [key] or not page.get("versionId") or page.get("finished"):
+            sys.exit(f"任务 {task['taskId']} 应只下发 {key}，实际为 {keys}，{parse(t).get('msg')}")
+        if isinstance(value, tuple):
+            aid, t = upload_attachment(token, task["taskId"], key, *value, version_id=page["versionId"])
+            if not aid or ub.body_code(t) != 200 or (data(t) or {}).get("status") != "saved":
+                sys.exit(f"{key} 上传失败：{t[:160]}")
+        elif value is not None:
+            _, t = vcall("PUT", f"/gs/m/tasks/{task['taskId']}/answers", token,
+                         {"versionId": page["versionId"], "items": [
+                             {"questionKey": key, "value": value, "clientTime": int(time.time() * 1000)}]})
+            if ub.body_code(t) != 200 or (data(t) or {}).get("saved") != [key]:
+                sys.exit(f"{key} 未保存：{t[:160]}")
+        t = advance_response(token, task, key, page["versionId"])
+        if ub.body_code(t) != 200:
+            sys.exit(f"{key} 确认失败：{t[:160]}")
+
+
+def submit_finished(token, task):
+    """交卷前确认所有题已锁定，接口也不再下发任何题目。"""
+    _, t = vcall("GET", f"/gs/m/tasks/{task['taskId']}/questionnaire", token)
+    page = data(t) or {}
+    if (ub.body_code(t) != 200 or page.get("finished") is not True or not page.get("versionId")
+            or page.get("questions") or page.get("modules") or page.get("renderSchema")):
+        sys.exit(f"任务 {task['taskId']} 未进入待交卷状态：{t[:160]}")
+    return vcall("POST", f"/gs/m/tasks/{task['taskId']}/submit?versionId={page['versionId']}", token)[1]
 
 
 def b9():
@@ -1358,15 +1395,11 @@ def b9():
     def save(token, task, items, ts=None):
         ts = ts or int(time.time() * 1000)
         return vcall("PUT", f"/gs/m/tasks/{task['taskId']}/answers", token,
-                     {"items": [{"questionKey": k, "value": v, "clientTime": ts} for k, v in items.items()], "currentModule": "m_welcome"})[1]
+                     {"versionId": version_id, "items": [{"questionKey": k, "value": v, "clientTime": ts} for k, v in items.items()]})[1]
 
     def sheet(token, task):
         _, t = vcall("GET", f"/gs/m/tasks/{task['taskId']}/sheet", token)
         return data(t) or {}, t
-
-    def submit(token, task):
-        _, t = vcall("POST", f"/gs/m/tasks/{task['taskId']}/submit", token)
-        return t, [m.get("questionKey") for m in ((parse(t).get("data") or {}).get("missing") or [])]
 
     _, token_a, va = verified_visitor(admin)
     _, token_b, vb = verified_visitor(admin)
@@ -1378,12 +1411,9 @@ def b9():
     _, t = vcall("GET", f"/gs/m/tasks/{ta['taskId']}/questionnaire", token_a)
     q = data(t) or {}
     keys = [x.get("questionKey") for x in q.get("questions", [])]
-    leaked = [w for w in ('"score"', "scoreSource", '"weight"', "hiddenFromClient", "q_ck") if w in t]
-    check("B9-2 下发的问卷删掉了隐藏题，不含分值、权重、评分来源", ub.body_code(t) == 200 and "q_photo" in keys
-          and "q_ck" not in keys and not leaked, f"keys={keys} leaked={leaked}")
-    photo = [x for x in q.get("questions", []) if x.get("questionKey") == "q_photo"]
-    check("B9-3 附件题带格式设置（题型白名单与题目设置的交集）", photo and {"jpg", "png"} <= set(photo[0].get("attachment", {}).get("accept") or []) <= {"jpg", "jpeg", "png"},
-          str(photo)[:160])
+    leaked = [w for w in ('"score"', "scoreSource", '"weight"', "hiddenFromClient", "q_ck", "q_words", "q_rate", "q_photo") if w in t]
+    check("B9-2 只下发首题，不泄露后续题、跳转目标、隐藏题和判分设置",
+          ub.body_code(t) == 200 and keys == ["q_greet"] and not leaked, f"keys={keys} leaked={leaked}")
     _, t = vcall("GET", "/gs/m/tasks", token_a)
     mine = [x for x in (data(t) or []) if str(x["taskId"]) == str(ta["taskId"])]
     check("B9-4 访问员任务列表带门店与状态", mine and mine[0].get("visitorStatus") == "ready" and mine[0].get("address") == "填写路 1 号",
@@ -1391,13 +1421,27 @@ def b9():
 
     t = save(token_a, ta, {"q_greet": "o1"})
     check("B9-5 第一次保存后任务转为执行中", ub.body_code(t) == 200 and task_status(ta) == "doing", t[:120])
-    t = save(token_a, ta, {"q_greet": "zz", "q_rate": 9, "q_ck": "越权写隐藏题", "q_words": ["a"]})
+    invalid = save(token_a, ta, {"q_greet": "zz"})
+    t = save(token_a, ta, {"q_greet": "o2", "q_rate": 4, "q_ck": "越权写隐藏题", "q_words": ["a"]})
     res = data(t) or {}
     rejected = {r.get("questionKey") for r in res.get("rejected") or []}
     sh, _ = sheet(token_a, ta)
-    check("B9-6 作答逐项校验：不合法与隐藏题被拒并列出，合法项照常保存",
-          ub.body_code(t) == 200 and {"q_greet", "q_rate", "q_ck"} <= rejected and "q_words" in (res.get("saved") or [])
-          and (sh.get("answers", {}).get("q_greet") or {}).get("value") == "o1", f"{t[:200]}")
+    check("B9-6 当前题可改答，非法选项、未来题和隐藏题均被拒绝",
+          ub.body_code(t) == 200 and rejected == {"q_rate", "q_ck", "q_words"} and res.get("saved") == ["q_greet"]
+          and (data(invalid) or {}).get("rejected") and (sh.get("answers", {}).get("q_greet") or {}).get("value") == "o2",
+          f"{t[:200]}")
+    _, early = vcall("POST", f"/gs/m/tasks/{ta['taskId']}/submit", token_a)
+    future, _ = upload_attachment(token_a, ta["taskId"], "q_photo", "early.png", PNG_HEAD + b"x" * 100, stop_after=0)
+    answer_steps(token_a, ta, q_greet=None)
+    retry = advance_response(token_a, ta, "q_greet", version_id)
+    locked = save(token_a, ta, {"q_greet": "o1"})
+    sh, _ = sheet(token_a, ta)
+    _, page = vcall("GET", f"/gs/m/tasks/{ta['taskId']}/questionnaire", token_a)
+    check("B9-9 选否后直接进入评分题，不能回改、重复前进、提前上传或提前交卷",
+          ub.body_code(early) != 200 and "q_photo" not in early and not future and ub.body_code(retry) != 200
+          and (data(locked) or {}).get("rejected") and not sh.get("answers")
+          and [q["questionKey"] for q in (data(page) or {}).get("questions", [])] == ["q_rate"], page[:160])
+    empty = advance_response(token_a, ta, "q_rate", version_id)
     now = int(time.time() * 1000)
     save(token_a, ta, {"q_rate": 4}, now)
     t = save(token_a, ta, {"q_rate": 2}, now - 1000)
@@ -1405,14 +1449,14 @@ def b9():
     sh, _ = sheet(token_a, ta)
     check("B9-7 离线补传时旧的修改不覆盖新的，并返回服务端当前值", (sh.get("answers", {}).get("q_rate") or {}).get("value") in (4, "4")
           and skipped and str(skipped[0].get("serverValue")) == "4", f"{t[:160]}")
-    save(token_a, ta, {"q_words": None})
-
-    t, missing = submit(token_a, ta)
-    check("B9-8 缺必填与必传附件时提交被拒并列出缺项", ub.body_code(t) != 200 and "q_words" in missing and "q_photo" in missing
-          and "q_greet" not in missing, f"{missing} {t[:120]}")
-    save(token_a, ta, {"q_greet": "o2"})
-    t, missing = submit(token_a, ta)
-    check("B9-9 跳转跳过的必填题不算缺项", "q_words" not in missing and "q_photo" in missing, f"{missing}")
+    answer_steps(token_a, ta, q_rate=None)
+    missing_file = advance_response(token_a, ta, "q_photo", version_id)
+    check("B9-8 未答必填题或未传必传附件时不能前进", ub.body_code(empty) != 200 and "回答" in empty
+          and ub.body_code(missing_file) != 200 and "附件" in missing_file, f"{empty[:120]} / {missing_file[:120]}")
+    _, t = vcall("GET", f"/gs/m/tasks/{ta['taskId']}/questionnaire", token_a)
+    photo = (data(t) or {}).get("questions", [])
+    check("B9-3 附件题带格式设置（题型白名单与题目设置的交集）", len(photo) == 1 and photo[0].get("questionKey") == "q_photo"
+          and {"jpg", "png"} <= set(photo[0].get("attachment", {}).get("accept") or []) <= {"jpg", "jpeg", "png"}, str(photo)[:160])
 
     aid, t = upload_attachment(token_a, ta["taskId"], "q_photo", "a.exe", b"MZ" + b"0" * 100, "application/octet-stream")
     _, t2 = vcall("POST", "/gs/m/attachments/init", token_a, {"taskId": ta["taskId"], "questionKey": "q_photo", "fileName": "big.png",
@@ -1445,19 +1489,27 @@ def b9():
     check("B9-13 访问员不能读写别人的答卷和附件", all(ub.body_code(x) != 200 or not data(x) for x in (t, t2, t3, t4))
           and all(ub.body_code(x) != 200 for x in (t2, t4)), f"{t[:60]} / {t2[:60]} / {t3[:60]} / {t4[:60]}")
 
-    t, missing = submit(token_a, ta)
-    check("B9-14 必填齐全后提交成功，任务转为评分中", ub.body_code(t) == 200 and task_status(ta) == "scoring", f"{t[:120]} {missing}")
+    pending = advance_response(token_a, ta, "q_photo", version_id)
+    _, cancelled = vcall("DELETE", f"/gs/m/attachments/{aid}", token_a)
+    check("B9-13c 还有未传完的附件时不能锁题，可主动取消后继续",
+          ub.body_code(pending) != 200 and "上传" in pending and ub.body_code(cancelled) == 200, pending[:120])
+    answer_steps(token_a, ta, q_photo=None)
+    _, old_link = vcall("GET", f"/gs/m/attachments/{aid2}/content", token_a)
+    check("B9-13d 确认后旧预览链接失效", ub.body_code(old_link) not in (None, 200), old_link[:80])
+    t = submit_finished(token_a, ta)
+    check("B9-14 必填齐全后提交成功，任务转为评分中", ub.body_code(t) == 200 and task_status(ta) == "scoring", t[:120])
     t = save(token_a, ta, {"q_rate": 1})
     _, t2 = vcall("DELETE", f"/gs/m/attachments/{aid2}", token_a)
     check("B9-15 提交后不能再改作答和附件", ub.body_code(t) != 200 and ub.body_code(t2) != 200, f"{t[:80]} / {t2[:80]}")
     _, t = vcall("GET", f"/gs/m/tasks/{ta['taskId']}/questionnaire", token_a)
-    check("B9-15b 已提交的任务可以只读查看问卷", ub.body_code(t) == 200 and (data(t) or {}).get("readonly") is True, t[:120])
+    _, submitted = sheet(token_a, ta)
+    check("B9-15b 已提交不能回看问卷或答卷", ub.body_code(t) == 403 and ub.body_code(submitted) == 403, t[:120])
 
     # 撤回后：原访问员不能再访问，新承接人另起一份、看不到旧答卷（收尾前做，收尾后不能发邀请）
     _, token_c, vc = verified_visitor(admin)
     _, token_d, vd = verified_visitor(admin)
     assign(tc, vc, token_c)
-    save(token_c, tc, {"q_greet": "o1", "q_words": ["b"]})
+    answer_steps(token_c, tc, q_greet="o1", q_words=["b"])
     ub.call("POST", f"/gs/task/{tc['taskId']}/withdraw", admin, {"reason": "换人"}, headers=in_qa)
     _, t = vcall("GET", f"/gs/m/tasks/{tc['taskId']}/sheet", token_c)
     t2 = save(token_c, tc, {"q_rate": 1})
@@ -1468,19 +1520,26 @@ def b9():
 
     # 收尾中：首次提交被拒，补正重提可以
     assign(tb, vb, token_b)
-    save(token_b, tb, {"q_greet": "o2", "q_rate": 3})
-    upload_attachment(token_b, tb["taskId"], "q_photo", "b.png", PNG_HEAD + b"x" * 500)
+    answer_steps(token_b, tb, q_greet="o2", q_rate=3, q_photo=("b.png", PNG_HEAD + b"x" * 500, "image/png"))
+    answer_steps(token_d, tc, q_greet="o2", q_rate=3)
     ub.call("PUT", f"/gs/round/{rid}/closing", admin, headers=in_qa)
-    t, missing = submit(token_b, tb)
-    check("B9-16 轮次收尾中不接受首次提交（必填已齐，被拒只因收尾）", ub.body_code(t) != 200 and not missing and "收尾" in t, t[:120])
-    # 退回补正由 B10 实现，这里用开发库语句模拟
-    dev_sql(f"update gs_task set status = 'returned' where task_id = {ta['taskId']}")
-    dev_sql(f"update gs_answer_sheet set status = 'returned', return_reason = '照片不清晰' where task_id = {ta['taskId']}")
+    t = submit_finished(token_b, tb)
+    check("B9-16 轮次收尾中不接受首次提交（必填已齐，被拒只因收尾）", ub.body_code(t) != 200 and "收尾" in t, t[:120])
+    reason = "请核对问候情况并补传照片"
+    _, returned = ub.call("POST", f"/gs/review/tasks/{ta['taskId']}/return", admin,
+                          {"step": "ck", "target": "visitor", "reason": reason, "questionKeys": ["q_greet", "q_photo"]}, headers=in_qa)
     sh, _ = sheet(token_a, ta)
     t = save(token_a, ta, {"q_rate": 5})
-    t2, _ = submit(token_a, ta)
-    check("B9-17 补正：看到退回原因、已存内容保留、收尾中可以重提", sh.get("returnReason") == "照片不清晰"
-          and (sh.get("answers", {}).get("q_greet") or {}).get("value") == "o2" and ub.body_code(t) == 200 and ub.body_code(t2) == 200
+    answer_steps(token_a, ta, q_greet="o1", q_words=["b"])
+    photo_sheet, _ = sheet(token_a, ta)
+    check("B9-17b 改为有问候后补答原先跳过的题，未退回的评分题保持锁定",
+          (sh.get("answers", {}).get("q_greet") or {}).get("value") == "o2" and not sh.get("attachments")
+          and (data(t) or {}).get("rejected") and not photo_sheet.get("answers"), t[:120])
+    answer_steps(token_a, ta, q_photo=("new.png", PNG_HEAD + os.urandom(300), "image/png"))
+    t2 = submit_finished(token_a, ta)
+    check("B9-17 补正展示原因并保留原附件，收尾中可以重提", ub.body_code(returned) == 200 and sh.get("returnReason") == reason
+          and any(str(f.get("attachmentId")) == str(aid2) for f in (photo_sheet.get("attachments") or {}).get("q_photo", []))
+          and ub.body_code(t2) == 200
           and task_status(ta) == "scoring", f"{str(sh)[:120]} / {t[:60]} / {t2[:60]}")
 
     status, t = vcall("GET", f"/gs/m/tasks/{tb['taskId']}/questionnaire", token_a)
@@ -1489,7 +1548,7 @@ def b9():
     stale, _ = upload_attachment(token_d, tc["taskId"], "q_photo", "stale.png", PNG_HEAD + b"s" * 300, stop_after=0)
     _, t = ub.call("POST", "/gs/dispatch/jobs/run?uploadHours=0", admin, headers=in_qa)
     _, t2 = vcall("GET", f"/gs/m/attachments/{stale}", token_d)
-    check("B9-21 定时任务清理长期未完成的上传", (data(t) or {}).get("uploadsCleared", 0) >= 1
+    check("B9-21 定时任务清理长期未完成的上传", stale and (data(t) or {}).get("uploadsCleared", 0) >= 1
           and (data(t2) or {}).get("status") in (None, "cleared"), f"{t[:120]} / {t2[:120]}")
 
     status, t = ub.call("GET", f"/gs/m/tasks", admin)
@@ -1502,6 +1561,7 @@ def review_schema():
     """fill_schema 的变体：门头照片改为 AI 计分，隐藏题需要 CK 判定"""
     sc = fill_schema()
     sc[1]["children"][1]["gs"]["scoreSource"] = "ai"
+    sc[1]["children"][2]["gs"]["required"] = True  # 选答不判分，审核用例需要一项必判的内部题。
     return sc
 
 
@@ -1559,17 +1619,10 @@ def b10():
         vcall("POST", f"/gs/m/invitations/{inv['invitationId']}/accept", token)
         ub.call("POST", f"/gs/dispatch/invitations/{inv['invitationId']}/select", admin, headers=in_qa)
 
-    def fill_submit(token, task, greet="o1", rate=4):
-        items = {"q_greet": greet, "q_rate": rate}
-        if greet == "o1":
-            items["q_words"] = ["a"]
-        vcall("PUT", f"/gs/m/tasks/{task['taskId']}/answers", token,
-              {"items": [{"questionKey": k, "value": v, "clientTime": int(time.time() * 1000)} for k, v in items.items()]})
-        _, sh = vcall("GET", f"/gs/m/tasks/{task['taskId']}/sheet", token)
-        if not ((data(sh) or {}).get("attachments") or {}).get("q_photo"):
-            upload_attachment(token, task["taskId"], "q_photo", "door.png", PNG_HEAD + os.urandom(400))
-        _, t = vcall("POST", f"/gs/m/tasks/{task['taskId']}/submit", token)
-        return t
+    def fill_submit(token, task):
+        answer_steps(token, task, q_greet="o1", q_words=["a"], q_rate=4,
+                     q_photo=("door.png", PNG_HEAD + os.urandom(400), "image/png"))
+        return submit_finished(token, task)
 
     def detail(task):
         _, t = ub.call("GET", f"/gs/review/tasks/{task['taskId']}", admin, headers=in_qa)
@@ -1659,16 +1712,27 @@ def b10():
           and (q_of(d, "q_greet").get("final") or {}).get("layer") == "ck", str(q_of(d, "q_words"))[:120])
     t = act(t2, "return", {"step": "ck", "target": "qc", "reason": "不允许的去向"})
     check("B10-12 退回去向必须在配置里", ub.body_code(t) != 200, t[:120])
-    t = act(t2, "return", {"step": "ck", "target": "visitor", "reason": "照片模糊"})
+    reason = "请核对问候情况并补传照片"
+    empty = act(t2, "return", {"step": "ck", "target": "visitor", "reason": reason})
+    hidden = act(t2, "return", {"step": "ck", "target": "visitor", "reason": reason, "questionKeys": ["q_ck"]})
+    check("B10-12b 退回访问员不能漏选补正题或选择内部题",
+          ub.body_code(empty) != 200 and ub.body_code(hidden) != 200, f"{empty[:80]} / {hidden[:80]}")
+    t = act(t2, "return", {"step": "ck", "target": "visitor", "reason": reason, "questionKeys": ["q_photo", "q_greet"]})
     _, tk = ub.call("GET", f"/gs/task/{t2['taskId']}", admin, headers=in_qa)
     _, sh = vcall("GET", f"/gs/m/tasks/{t2['taskId']}/sheet", token_b)
-    check("B10-13 退回访问员：任务待补正，访问员看到原因", ub.body_code(t) == 200 and (data(tk) or {}).get("status") == "returned"
-          and (data(sh) or {}).get("returnReason") == "照片模糊", f"{t[:80]} / {sh[:120]}")
+    check("B10-13 退回按问卷顺序只开放首道指定题，保留原答并展示原因",
+          ub.body_code(t) == 200 and (data(tk) or {}).get("status") == "returned"
+          and (data(sh) or {}).get("returnReason") == reason and not (data(sh) or {}).get("attachments")
+          and list((data(sh) or {}).get("answers") or {}) == ["q_greet"]
+          and data(sh)["answers"]["q_greet"]["value"] == "o1", f"{t[:80]} / {sh[:120]}")
     ub.call("POST", "/gs/review/dev/ai-mode", admin, {"mode": "ok"}, headers=in_qa)
-    t = fill_submit(token_b, t2, rate=5)
+    answer_steps(token_b, t2, q_greet="o2", q_photo=("clear.png", PNG_HEAD + os.urandom(400), "image/png"))
+    t = submit_finished(token_b, t2)
     d = wait_ai(t2, "ok")
     check("B10-14 补正重提后回到第一步、重新 AI 判定，CK 判过的题标出访问员已修改", ub.body_code(t) == 200 and d.get("currentStep") == "ck"
-          and (q_of(d, "q_photo").get("ai") or {}).get("status") == "ok" and q_of(d, "q_greet").get("changedByVisitor") is True,
+          and (q_of(d, "q_photo").get("ai") or {}).get("status") == "ok" and q_of(d, "q_greet").get("changedByVisitor") is True
+          and (q_of(d, "q_greet").get("final") or {}).get("layer") == "visitor" and q_of(d, "q_words").get("skipped") is True
+          and str((q_of(d, "q_rate").get("visitor") or {}).get("value")) == "4",
           f"{t[:80]} / {str(q_of(d, 'q_greet'))[:160]}")
 
     # ---- 第二轮：自定义三步，QC 抽检 0%
@@ -1811,16 +1875,13 @@ def b11():
             time.sleep(0.5)
         return d
 
-    def save(token, task, items):
-        return vcall("PUT", f"/gs/m/tasks/{task['taskId']}/answers", token,
-                     {"items": [{"questionKey": k, "value": v, "clientTime": int(time.time() * 1000)} for k, v in items.items()]})[1]
-
     _, token_a, va = verified_visitor(admin)
     _, token_b, vb = verified_visitor(admin)
     assign(ta, va, token_a)
     assign(tb, vb, token_b)
     ub.call("POST", "/gs/review/dev/speech-mode", admin, {"mode": "ok"}, headers=in_qa)
 
+    answer_steps(token_a, ta, q_greet="o1", q_words=["a"])
     _, t = vcall("GET", f"/gs/m/tasks/{ta['taskId']}/questionnaire", token_a)
     story = [q for q in (data(t) or {}).get("questions", []) if q.get("questionKey") == "q_story"]
     check("B11-1 下发的问卷标出开了转写的题", story and story[0].get("transcribe") is True, str(story)[:160])
@@ -1835,10 +1896,6 @@ def b11():
     _, t = vcall("GET", f"/gs/m/dictations?taskId={ta['taskId']}&questionKey=q_story", token_a)
     check("B11-4 能查看本题的口述记录", len(data(t) or []) >= 1, t[:120])
 
-    bad = [dictate(token_a, ta, k) for k in ("q_note", "q_photo", "q_ck")]
-    # 被拒原因必须是题目资格（隐藏题对访问员等同不存在），不能是鉴权或参数问题
-    check("B11-5 没开转写的题、附件题、对访问员隐藏的题不能口述", all(ub.body_code(x) != 200 and "频繁" not in x and "401" not in x
-          and any(w in x for w in ("转写", "口述", "不存在", "不可作答", "文本")) for x in bad), " / ".join(x[:60] for x in bad))
     t1 = dictate(token_a, ta, "q_story", name="a.exe", content=b"MZ" + os.urandom(100), ctype="application/octet-stream")
     t2 = dictate(token_a, ta, "q_story", name="fake.wav", content=b"not audio" * 20)
     t3 = dictate(token_a, ta, "q_story", dur=601)
@@ -1854,9 +1911,21 @@ def b11():
           and (ub.body_code(t2) != 200 or data(t2) == [])
           and ub.body_code(t3) != 200, f"{t[:60]} / {t2[:60]} / {t3[:60]}")
 
-    save(token_a, ta, {"q_greet": "o1", "q_words": ["a"], "q_rate": 4, "q_story": org})
-    upload_attachment(token_a, ta["taskId"], "q_photo", "door.png", PNG_HEAD + os.urandom(300))
-    _, t = vcall("POST", f"/gs/m/tasks/{ta['taskId']}/submit", token_a)
+    answer_steps(token_a, ta, q_story=org)
+    _, old = vcall("GET", f"/gs/m/dictations/{did}", token_a)
+    _, old_list = vcall("GET", f"/gs/m/dictations?taskId={ta['taskId']}&questionKey=q_story", token_a)
+    check("B11-4b 锁题后旧口述详情和列表均不可读",
+          all(ub.body_code(x) not in (None, 200) and not data(x) for x in (old, old_list)), old[:80])
+    # 在相应题目成为当前题时检查口述资格，避免被题序校验提前挡住。
+    note = dictate(token_a, ta, "q_note")
+    answer_steps(token_a, ta, q_note=None, q_rate=4)
+    photo = dictate(token_a, ta, "q_photo")
+    hidden = dictate(token_a, ta, "q_ck")
+    check("B11-5 没开转写的题、附件题、对访问员隐藏的题不能口述",
+          all(ub.body_code(x) not in (None, 200, 401) and "频繁" not in x for x in (note, photo, hidden))
+          and "未开启" in note and "文本题" in photo and "当前题" in hidden, f"{note[:80]} / {photo[:80]} / {hidden[:80]}")
+    answer_steps(token_a, ta, q_photo=("door.png", PNG_HEAD + os.urandom(300), "image/png"))
+    t = submit_finished(token_a, ta)
     t2 = dictate(token_a, ta, "q_story")
     _, t3 = vcall("POST", f"/gs/m/dictations/{did}/organize", token_a, {})
     check("B11-8 整理结果填入答案后可以提交；提交后不能再口述、不能重新整理", ub.body_code(t) == 200 and ub.body_code(t2) != 200
@@ -1867,12 +1936,13 @@ def b11():
           str(q)[:200])
 
     ub.call("POST", "/gs/review/dev/speech-mode", admin, {"mode": "fail"}, headers=in_qa)
+    answer_steps(token_b, tb, q_greet="o1", q_words=["a"])
     t = dictate(token_b, tb, "q_story")
     d = wait_done(token_b, (data(t) or {}).get("dictationId")) if (data(t) or {}).get("dictationId") else {}
     ub.call("POST", "/gs/review/dev/speech-mode", admin, {"mode": "ok"}, headers=in_qa)
-    save(token_b, tb, {"q_greet": "o2", "q_rate": 3, "q_story": "手工填写的迎宾过程"})
-    upload_attachment(token_b, tb["taskId"], "q_photo", "door.png", PNG_HEAD + os.urandom(300))
-    _, t2 = vcall("POST", f"/gs/m/tasks/{tb['taskId']}/submit", token_b)
+    answer_steps(token_b, tb, q_story="手工填写的迎宾过程", q_note=None, q_rate=3,
+                 q_photo=("door.png", PNG_HEAD + os.urandom(300), "image/png"))
+    t2 = submit_finished(token_b, tb)
     check("B11-10 服务失败时记录为失败并带提示，访问员仍可手工填写并提交", d.get("status") == "failed" and d.get("error")
           and ub.body_code(t2) == 200, f"{str(d)[:120]} / {t2[:80]}")
 
@@ -1968,12 +2038,10 @@ def b12():
         inv = [i for i in (data(t) or []) if str(i.get("taskId")) == str(task["taskId"]) and i["status"] == "sent"][0]
         vcall("POST", f"/gs/m/invitations/{inv['invitationId']}/accept", token)
         ub.call("POST", f"/gs/dispatch/invitations/{inv['invitationId']}/select", admin, headers=in_qa)
-        vcall("PUT", f"/gs/m/tasks/{task['taskId']}/answers", token,
-              {"items": [{"questionKey": k, "value": v, "clientTime": int(time.time() * 1000)}
-                         for k, v in {"q_greet": "o1", "q_words": ["a"], "q_rate": rate}.items()]})
-        upload_attachment(token, task["taskId"], "q_photo", "door.png", PNG_HEAD + os.urandom(300))
-        upload_attachment(token, task["taskId"], "q_audio", "voice.mp3", b"ID3" + os.urandom(500), ctype="audio/mpeg")
-        _, t = vcall("POST", f"/gs/m/tasks/{task['taskId']}/submit", token)
+        answer_steps(token, task, q_greet="o1", q_words=["a"], q_rate=rate,
+                     q_photo=("door.png", PNG_HEAD + os.urandom(300), "image/png"),
+                     q_audio=("voice.mp3", b"ID3" + os.urandom(500), "audio/mpeg"))
+        t = submit_finished(token, task)
         if ub.body_code(t) != 200:
             sys.exit(f"提交失败：{t[:200]}")
         for _ in range(40):
@@ -2143,11 +2211,9 @@ def release_task(admin, in_qa, task, rate=4, visitor=None):
     inv = [i for i in (data(t) or []) if str(i.get("taskId")) == str(task["taskId"]) and i["status"] == "sent"][0]
     vcall("POST", f"/gs/m/invitations/{inv['invitationId']}/accept", token)
     ub.call("POST", f"/gs/dispatch/invitations/{inv['invitationId']}/select", admin, headers=in_qa)
-    vcall("PUT", f"/gs/m/tasks/{task['taskId']}/answers", token,
-          {"items": [{"questionKey": k, "value": v, "clientTime": int(time.time() * 1000)}
-                     for k, v in {"q_greet": "o1", "q_words": ["a"], "q_rate": rate}.items()]})
-    upload_attachment(token, task["taskId"], "q_photo", "door.png", PNG_HEAD + os.urandom(300))
-    _, t = vcall("POST", f"/gs/m/tasks/{task['taskId']}/submit", token)
+    answer_steps(token, task, q_greet="o1", q_words=["a"], q_rate=rate,
+                 q_photo=("door.png", PNG_HEAD + os.urandom(300), "image/png"), q_audio=None)
+    t = submit_finished(token, task)
     if ub.body_code(t) != 200:
         sys.exit(f"提交失败：{t[:200]}")
     for _ in range(40):
@@ -2569,6 +2635,7 @@ def e2e():
     check("E2E-4 访问员注册认证、受邀接受、前台确认与准入后任务待执行", mine and mine[0].get("visitorStatus") == "ready", str(mine)[:120])
 
     for idx, (task, (mobile, token, _vid)) in enumerate(zip(tasks, visitors)):
+        answer_steps(token, task, q_greet="o1", q_words=["a", "b"])
         r = vupload("/gs/m/dictations", token, {"taskId": task["taskId"], "questionKey": "q_story", "durationSec": 20},
                     "a.wav", wav_bytes(), "audio/wav")[1]
         did = (data(r) or {}).get("dictationId")
@@ -2579,11 +2646,9 @@ def e2e():
                 organized = (data(d) or {}).get("organized") or organized
                 break
             time.sleep(0.5)
-        vcall("PUT", f"/gs/m/tasks/{task['taskId']}/answers", token,
-              {"items": [{"questionKey": k, "value": v, "clientTime": int(time.time() * 1000)}
-                         for k, v in {"q_greet": "o1", "q_words": ["a", "b"], "q_rate": 5 - idx * 2, "q_story": organized}.items()]})
-        upload_attachment(token, task["taskId"], "q_photo", "door.png", PNG_HEAD + os.urandom(2000))
-        _, t = vcall("POST", f"/gs/m/tasks/{task['taskId']}/submit", token)
+        answer_steps(token, task, q_story=organized, q_note=None, q_rate=5 - idx * 2,
+                     q_photo=("door.png", PNG_HEAD + os.urandom(2000), "image/png"))
+        t = submit_finished(token, task)
         if ub.body_code(t) != 200:
             sys.exit(f"提交失败：{t[:200]}")
     _, t = ub.call("GET", f"/gs/task/list?pageNum=1&pageSize=50&roundId={rid}", admin, headers=in_qa)

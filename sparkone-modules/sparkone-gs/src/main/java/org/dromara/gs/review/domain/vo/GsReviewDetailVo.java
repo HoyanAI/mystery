@@ -127,6 +127,8 @@ public class GsReviewDetailVo {
         private String kind;
         private String scoreSource;
         private Boolean hiddenFromVisitor;
+        /** 本次访问员实际可见的题目，独立于 CK 改答后的计分路径 */
+        private Boolean visitorVisible;
         /** 满分 */
         private BigDecimal score;
         private List<OptionRow> options = new ArrayList<>();

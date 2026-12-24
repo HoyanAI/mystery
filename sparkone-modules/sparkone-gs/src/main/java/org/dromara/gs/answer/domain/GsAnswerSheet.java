@@ -33,4 +33,8 @@ public class GsAnswerSheet extends TenantEntity {
     private String returnReason;
     /** 续填回到的模块标识 */
     private String currentModule;
+    /** 待确认候选题 JSON 数组，只有首项可以编辑 */
+    private String pendingQuestions;
+    /** 本次填写或补正已确认的题数 */
+    private Integer completedCount;
 }
