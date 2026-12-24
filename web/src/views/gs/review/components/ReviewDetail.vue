@@ -10,12 +10,14 @@
             <b class="total">{{ scoreText(detail.total) }}</b>
             <span v-if="detail.missing.length" class="muted">（缺 {{ detail.missing.length }} 题判定）</span>
           </el-descriptions-item>
-          <el-descriptions-item v-if="detail.task.returnReason" label="退回访问员的原因" :span="4">
+          <el-descriptions-item v-if="detail.task.returnReason && !pendingReturn?.visitorCorrection" label="退回访问员的原因" :span="4">
             <span class="return-reason">{{ detail.task.returnReason }}</span>
           </el-descriptions-item>
         </el-descriptions>
         <el-alert v-if="!draft && pendingReturn" class="mt-2" type="warning" show-icon :closable="false">
-          <template #title><span class="return-reason">退回原因：{{ pendingReturn.reason }}</span></template>
+          <template #title>
+            <span class="return-reason">{{ pendingReturn.visitorCorrection ? '补正待复核 · 原退回原因' : '退回原因' }}：{{ pendingReturn.reason }}</span>
+          </template>
         </el-alert>
         <details v-if="!draft && previousReturns.length" class="return-history mt-2">
           <summary>{{ pendingReturn ? '此前的内部退回记录' : '内部退回记录' }}（{{ previousReturns.length }} 次）</summary>
@@ -323,8 +325,11 @@ let blobUrls: string[] = [];
 let loadSeq = 0;
 
 const pendingReturn = computed(() => detail.value?.task.ckReadOnly ? undefined : detail.value?.task.pendingReturn);
-// 历史按时间倒序，当前待处理的退回已在上方单独展示。
-const previousReturns = computed(() => detail.value?.returnHistory?.slice(pendingReturn.value ? 1 : 0) ?? []);
+// 内部退回历史按时间倒序，访问员补正原因已记录在访问员提交历史中。
+const previousReturns = computed(() => {
+  const internalReturn = pendingReturn.value && !pendingReturn.value.visitorCorrection;
+  return detail.value?.returnHistory?.slice(internalReturn ? 1 : 0) ?? [];
+});
 const steps = computed(() => stepStates(detail.value?.steps ?? [], detail.value?.currentStep));
 const activeStep = computed(() => {
   const i = steps.value.findIndex((s) => s.state === 'current');

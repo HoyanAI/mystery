@@ -171,10 +171,11 @@ public class GsReviewService {
             GsAnswerSheet sheet = sheets.get(t.getTaskId() + ":" + t.getVisitorId());
             List<GsAnswerItem> its = sheet == null ? List.of() : items.getOrDefault(sheet.getSheetId(), List.of());
             GsReviewTaskVo vo = baseRow(t, round, steps, visitors.get(t.getVisitorId()), sheet);
-            var flow = GsReviewReturns.sheetFlow(t.getVisitorId(), flows.getOrDefault(t.getTaskId(), List.of()));
+            var events = flows.getOrDefault(t.getTaskId(), List.of());
+            var flow = GsReviewReturns.sheetFlow(t.getVisitorId(), events);
             vo.setCkReadOnly(reviewReadOnly(t, flow));
             if (!vo.isCkReadOnly()) {
-                vo.setPendingReturn(GsReviewReturns.pending(vo, steps, flow));
+                vo.setPendingReturn(GsReviewReturns.pending(vo, steps, events, LoginHelper.getUserId()));
             }
             GsReviewData.VersionInfo version = versions.computeIfAbsent(t.getVersionId(), data::version);
             FinalAnswerComposer.Result c = FinalAnswerComposer.compose(version.schema(), GsReviewData.layers(its), version.scoreMode());
@@ -287,8 +288,12 @@ public class GsReviewService {
             vo.setReturnHistory(GsReviewReturns.history(c.steps(), flow, id -> operatorNames.computeIfAbsent(id, this::operatorName)));
             if (row.isCkReadOnly()) {
                 vo.getReturnTargets().clear();
-            } else if (GsReviewReturns.isPending(row, flow)) {
-                row.setPendingReturn(vo.getReturnHistory().getFirst());
+            } else {
+                var pending = GsReviewReturns.pending(row, c.steps(), events, LoginHelper.getUserId());
+                if (pending != null) {
+                    row.setPendingReturn(pending.visitorCorrection() || vo.getReturnHistory().isEmpty()
+                        ? pending : vo.getReturnHistory().getFirst());
+                }
             }
         }
         Set<String> visitorPath = AnswerProgress.visibleKeys(c.version().schema(), visitorAnswers(c.items()));

@@ -229,6 +229,27 @@ describe('审核详情提交历史', () => {
     for (const write of [saveJudgements, passReview, returnReview, releaseReview]) expect(write).not.toHaveBeenCalled();
   });
 
+  it('CK 看到补正重交和原退回原因，保留此前内部退回记录', async () => {
+    const pendingReturn = {
+      fromStepName: 'CK 评分', toStepName: '访问员', reason: '请补拍门头照片',
+      returnedAt: '2026-12-24 09:55:00', operatorName: '评分甲', visitorCorrection: true
+    };
+    const returnHistory = [{ fromStepName: 'QC 终审', toStepName: 'CK 评分', reason: '此前质检退回原因' }];
+    vi.mocked(getReviewTask).mockResolvedValueOnce({
+      data: {
+        ...detail, currentStep: 'ck', returnHistory,
+        task: { ...detail.task, status: 'scoring', pendingReturn, returnReason: pendingReturn.reason }
+      }
+    } as any);
+    const wrapper = await openDetail();
+    expect(wrapper.get('.el-alert').text()).toBe('补正待复核 · 原退回原因：请补拍门头照片');
+    expect(wrapper.findAll('.return-reason').map((reason) => reason.text())).toEqual([
+      '补正待复核 · 原退回原因：请补拍门头照片', '此前质检退回原因'
+    ]);
+    expect(wrapper.text()).not.toContain(pendingReturn.returnedAt);
+    expect(wrapper.text()).not.toContain(pendingReturn.operatorName);
+  });
+
   it.each(['visitor', 'ck'])('QC 退回到 %s 时，仅访问员补正需要勾选原路径题目', async (target) => {
     const steps = [{ key: 'ck', name: 'CK 评分' }, { key: 'qc', name: 'QC 终审' }];
     const common = { moduleKey: 'arrival', score: 0, scoreSource: 'visitor', kind: 'text', skipped: false };

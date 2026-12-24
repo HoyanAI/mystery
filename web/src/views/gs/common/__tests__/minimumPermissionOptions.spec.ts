@@ -208,15 +208,24 @@ describe('最小岗位权限的筛选选项', () => {
     expect(listReviewTasks).toHaveBeenLastCalledWith(expect.objectContaining({ pendingReturn: true, roundId: undefined, pageNum: 1 }));
   });
 
-  it('普通列表中仅提示本人退回，其他 CK 负责的答卷仍可查看', async () => {
+  it('普通列表区分初审、内部退回和本人退回的补正答卷，其他 CK 负责的答卷仍可查看', async () => {
     const row = { ...task, status: 'scoring', currentStep: 'ck', currentStepName: 'CK 评分' };
     vi.mocked(listReviewTasks).mockResolvedValue({ rows: [
       { ...row, pendingReturn: { reason: '本人退回原因' } },
-      { ...row, taskId: 'T2', ckReadOnly: true, pendingReturn: { reason: '他人退回原因' } }
-    ], total: 2 } as any);
+      { ...row, taskId: 'T2', ckReadOnly: true, pendingReturn: { reason: '他人退回原因' } },
+      { ...row, taskId: 'T3', storeCode: 'QIMU06', storeName: '栖木咖啡·黄浦店',
+        pendingReturn: { visitorCorrection: true, reason: '请补拍门头照片' } },
+      { ...row, taskId: 'T4' }
+    ], total: 4 } as any);
     const { wrapper, click } = await open(Review, 'gs:review:list', 'gs:review:judge', 'gs:review:query');
     expect(wrapper.text()).toContain('本人退回原因');
     expect(wrapper.text()).not.toContain('他人退回原因');
+    expect(wrapper.text()).toContain('退回待处理');
+    const corrected = wrapper.findAll('tbody tr').find((row) => row.text().includes('QIMU06'))!;
+    expect(corrected.text()).toContain('栖木咖啡·黄浦店');
+    expect(corrected.text()).toContain('补正待复核');
+    expect(corrected.text()).toContain('请补拍门头照片');
+    expect(wrapper.findAll('.el-table__body .el-tag').map((tag) => tag.text())).toContain('评分中');
     await click('查看');
     expect(getReviewTask).toHaveBeenCalledWith('T2');
   });

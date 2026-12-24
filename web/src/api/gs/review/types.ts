@@ -8,6 +8,8 @@ export interface ReviewReturn {
   reason: string;
   returnedAt: string;
   operatorName?: string;
+  /** CK 退回访问员后，访问员已重新提交。 */
+  visitorCorrection?: boolean;
 }
 
 export interface ReviewTaskVO {

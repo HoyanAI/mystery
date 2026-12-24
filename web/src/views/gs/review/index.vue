@@ -45,7 +45,9 @@
           <el-table-column label="承接人" align="center" prop="visitorName" width="100" />
           <el-table-column label="状态" align="center" width="124">
             <template #default="scope">
-              <el-tag v-if="hasMyReturn(scope.row)" type="danger">退回待处理</el-tag>
+              <el-tag v-if="hasMyReturn(scope.row)" type="danger">
+                {{ scope.row.pendingReturn.visitorCorrection ? '补正待复核' : '退回待处理' }}
+              </el-tag>
               <el-tag v-else :type="statusMeta(TASK_STATUS, scope.row.status).type">{{ statusMeta(TASK_STATUS, scope.row.status).label }}</el-tag>
             </template>
           </el-table-column>

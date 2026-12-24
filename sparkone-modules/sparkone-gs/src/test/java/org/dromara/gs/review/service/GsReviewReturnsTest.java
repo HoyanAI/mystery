@@ -60,8 +60,9 @@ class GsReviewReturnsTest {
         var second = event("return_step", "复核录音");
         var first = event("return_step", "核对照片");
         var flow = List.of(second, event("pass", null), first);
-        var current = GsReviewReturns.pending(row, steps, flow);
+        var current = GsReviewReturns.pending(row, steps, flow, 13L);
         assertEquals("复核录音", current.reason());
+        assertFalse(current.visitorCorrection());
         assertEquals("QC 终审", current.fromStepName());
         assertEquals("CK 评分", current.toStepName());
         assertEquals(second.getOperTime(), current.returnedAt());
@@ -70,13 +71,48 @@ class GsReviewReturnsTest {
         assertEquals("质检员", history.getFirst().operatorName());
         assertEquals("核对照片", history.getLast().reason());
         for (String next : List.of("enter_review", "pass", "return_visitor", "release", "release_batch")) {
-            assertNull(GsReviewReturns.pending(row, steps, List.of(event(next, null), first)), next);
+            assertNull(GsReviewReturns.pending(row, steps, List.of(event(next, null), first), 13L), next);
         }
         row.setCurrentStep("ck2");
-        assertNull(GsReviewReturns.pending(row, steps, flow));
+        assertNull(GsReviewReturns.pending(row, steps, flow, 13L));
         row.setCurrentStep("ck");
         row.setStatus("qc");
-        assertNull(GsReviewReturns.pending(row, steps, flow));
+        assertNull(GsReviewReturns.pending(row, steps, flow, 13L));
+    }
+
+    @Test
+    void visitorCorrectionRequiresSuccessfulResubmissionOfTheLatestCkReturnAndOnlyRemindsItsAuthor() {
+        var row = new GsReviewTaskVo();
+        row.setVisitorId(81L);
+        row.setStatus("scoring");
+        row.setCurrentStep("ck");
+        row.setSubmitCount(2);
+        var steps = GsAuditFlow.defaultSteps();
+        var enter = event("enter_review", null);
+        var submit = event("submit", null);
+        submit.setBeforeValue("{\"visitorId\":81,\"status\":\"returned\"}");
+        var old = event("return_visitor", "上次补正");
+        var returned = event("return_visitor", "请补迎宾照片");
+        old.setBeforeValue("{\"step\":\"ck\",\"status\":\"scoring\"}");
+        returned.setBeforeValue(old.getBeforeValue());
+        returned.setOperator(19L);
+        var events = List.of(enter, submit, returned, enter, submit, old);
+        var pending = GsReviewReturns.pending(row, steps, events, 19L);
+        assertTrue(pending.visitorCorrection());
+        assertEquals("请补迎宾照片", pending.reason());
+        assertEquals("CK 评分", pending.fromStepName());
+        assertNull(GsReviewReturns.pending(row, steps, events, 13L));
+        assertNull(GsReviewReturns.pending(row, steps, List.of(submit, returned), 19L));
+        assertNull(GsReviewReturns.pending(row, steps, List.of(returned, enter, submit, old), 19L));
+        assertNull(GsReviewReturns.pending(row, steps, List.of(event("pass", null), enter, submit, returned), 19L));
+        row.setVisitorId(82L);
+        assertNull(GsReviewReturns.pending(row, steps, events, 19L));
+        row.setVisitorId(81L);
+        returned.setBeforeValue("{\"step\":\"qc\",\"status\":\"qc\"}");
+        assertNull(GsReviewReturns.pending(row, steps, events, 19L));
+        returned.setBeforeValue(old.getBeforeValue());
+        submit.setBeforeValue("{\"visitorId\":81,\"status\":\"doing\"}");
+        assertNull(GsReviewReturns.pending(row, steps, events, 19L));
     }
 
     @Test
@@ -164,7 +200,10 @@ class GsReviewReturnsTest {
         assertTrue(sql.contains("n.tenant_id = '000123'"), sql);
         assertTrue(sql.contains("p.tenant_id = '000123'"), sql);
         assertTrue(sql.contains("s.tenant_id = '000123'"), sql);
-        assertEquals(5, sql.split("tenant_id = '000123'", -1).length - 1, sql);
+        assertTrue(sql.contains("r.tenant_id = '000123'"), sql);
+        assertTrue(sql.contains("c.tenant_id = '000123'"), sql);
+        assertTrue(sql.contains("owner.tenant_id = '000123'"), sql);
+        assertEquals(12, sql.split("tenant_id = '000123'", -1).length - 1, sql);
         assertFalse(sql.contains("'judge'"), sql);
     }
 }
