@@ -1,5 +1,6 @@
 package org.dromara.gs.audit.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.satoken.utils.LoginHelper;
@@ -36,6 +37,19 @@ public class GsAuditLogService {
     public static final String BIZ_SETTLEMENT = "settlement";
 
     private final GsAuditLogMapper auditLogMapper;
+
+    /** 退给访问员时当前步骤会清空。补正交卷时从最近一次退回记录区分 CK 和 QC。 */
+    public String lastVisitorReturnStatus(Long taskId) {
+        GsAuditLog log = auditLogMapper.selectOne(new LambdaQueryWrapper<GsAuditLog>()
+            .select(GsAuditLog::getBeforeValue)
+            .eq(GsAuditLog::getBizType, BIZ_TASK)
+            .eq(GsAuditLog::getBizId, taskId)
+            .eq(GsAuditLog::getAction, "return_visitor")
+            .orderByDesc(GsAuditLog::getOperTime, GsAuditLog::getLogId)
+            .last("limit 1"));
+        var before = log == null ? null : QuestionnaireJson.read(log.getBeforeValue());
+        return before == null ? null : before.path("status").asString("");
+    }
 
     /**
      * 记录一条审计日志

@@ -34,7 +34,7 @@ public class GsTaskVo implements Serializable {
     private Long visitorId;
     /** 访问员昵称，没有昵称时为打码手机号 */
     private String visitorName;
-    /** unassigned、gated、ready、doing、scoring、qc、returned、released、cancelled */
+    /** unassigned、gated、ready、doing、scoring、rescoring、qc、returned、released、cancelled */
     private String status;
     /** 项目详情展示阶段，待分配时区分未邀、待回复和待选人。 */
     private String dispatchStage;

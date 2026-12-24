@@ -98,6 +98,7 @@ class GsAppAnswerServiceTest {
     @Test
     void visitorStatusMapping() {
         assertEquals("submitted", GsAppAnswerService.visitorStatus("scoring"));
+        assertEquals("submitted", GsAppAnswerService.visitorStatus("rescoring"));
         assertEquals("submitted", GsAppAnswerService.visitorStatus("qc"));
         assertEquals("submitted", GsAppAnswerService.visitorStatus("released"));
         assertEquals("ready", GsAppAnswerService.visitorStatus("ready"));

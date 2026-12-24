@@ -16,7 +16,7 @@
         </el-descriptions>
         <el-alert v-if="!draft && pendingReturn" class="mt-2" type="warning" show-icon :closable="false">
           <template #title>
-            <span class="return-reason">{{ pendingReturn.visitorCorrection ? '补正待复核 · 原退回原因' : '退回原因' }}：{{ pendingReturn.reason }}</span>
+            <span class="return-reason">{{ pendingReturn.visitorCorrection ? '待重评 · 原退回原因' : '退回原因' }}：{{ pendingReturn.reason }}</span>
           </template>
         </el-alert>
         <details v-if="!draft && previousReturns.length" class="return-history mt-2">

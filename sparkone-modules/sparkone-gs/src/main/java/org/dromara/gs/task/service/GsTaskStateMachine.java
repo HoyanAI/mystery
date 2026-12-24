@@ -13,15 +13,16 @@ import java.util.Set;
  * unassigned -> gated     确认承接人（B8）
  * gated -> ready          开放问卷（B8）
  * ready -> doing         访问员第一次保存作答或初始化附件（B9）
- * doing | returned -> scoring  访问员提交（B9）
- * scoring -> qc          审核通过，进入 QC 步骤（B10）
+ * doing | returned -> scoring  首次提交或 QC 直接退给访问员后重交
+ * returned -> rescoring  CK 退给访问员后补正重交
+ * rescoring -> scoring   重评通过后还有其他非 QC 审核步骤
+ * scoring | rescoring -> qc  通过后进入 QC 步骤
  * qc -> scoring          退回到较早的审核步骤（B10）
- * scoring | qc -> returned  退回访问员补正（B10）
+ * scoring | rescoring | qc -> returned  退回访问员补正
  * qc -> released         QC 放行（B10）
  * gated | ready | doing -> unassigned  撤回（承接人清空）
  * 放行前任一状态          -> cancelled   取消
  * </pre>
- * 放行前的状态：unassigned、gated、ready、doing、scoring、qc、returned。
  *
  * @author jin
  */
@@ -33,8 +34,9 @@ public final class GsTaskStateMachine {
         GsTaskStatus.READY, Set.of(GsTaskStatus.DOING, GsTaskStatus.UNASSIGNED, GsTaskStatus.CANCELLED),
         GsTaskStatus.DOING, Set.of(GsTaskStatus.SCORING, GsTaskStatus.UNASSIGNED, GsTaskStatus.CANCELLED),
         GsTaskStatus.SCORING, Set.of(GsTaskStatus.QC, GsTaskStatus.RETURNED, GsTaskStatus.CANCELLED),
+        GsTaskStatus.RESCORING, Set.of(GsTaskStatus.SCORING, GsTaskStatus.QC, GsTaskStatus.RETURNED, GsTaskStatus.CANCELLED),
         GsTaskStatus.QC, Set.of(GsTaskStatus.SCORING, GsTaskStatus.RETURNED, GsTaskStatus.RELEASED, GsTaskStatus.CANCELLED),
-        GsTaskStatus.RETURNED, Set.of(GsTaskStatus.SCORING, GsTaskStatus.CANCELLED),
+        GsTaskStatus.RETURNED, Set.of(GsTaskStatus.SCORING, GsTaskStatus.RESCORING, GsTaskStatus.CANCELLED),
         GsTaskStatus.RELEASED, Set.of(),
         GsTaskStatus.CANCELLED, Set.of()
     );

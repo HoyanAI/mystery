@@ -1,4 +1,4 @@
-export type ReviewStatus = 'scoring' | 'qc';
+export type ReviewStatus = 'scoring' | 'rescoring' | 'qc';
 export type ScoreSource = 'visitor' | 'ai' | 'ck';
 export type AiStatus = 'ok' | 'failed' | 'pending';
 

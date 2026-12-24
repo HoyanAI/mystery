@@ -13,7 +13,7 @@ import java.util.List;
  * 审核流转（纯函数）：按轮次配置快照里的步骤列表算出第一步、下一步、是否 QC 步骤、对应任务状态、可退回去向。
  * <ul>
  * <li>第一步是列表里的第一项；通过后去向取步骤的 passTo，值为 {@code release} 表示放行。</li>
- * <li>passTo 为 release 的步骤是 QC 步骤，任务在这一步时状态为 qc，其他步骤为 scoring。</li>
+ * <li>passTo 为 release 的步骤是 QC 步骤，状态为 qc。其他步骤默认为 scoring，CK 补正重交时为 rescoring。</li>
  * <li>退回去向取步骤的 returnTo：{@code visitor} 表示退回访问员，其余是步骤标识。</li>
  * </ul>
  *
@@ -91,7 +91,7 @@ public final class GsAuditFlow {
         return RELEASE.equals(next(steps, key));
     }
 
-    /** 任务处于该步骤时的状态：QC 步骤为 qc，其他为 scoring */
+    /** 步骤的默认状态。补正重交时由交卷服务根据退回来源决定是否进入待重评。 */
     public static String taskStatus(List<GsAuditStep> steps, String key) {
         return isQcStep(steps, key) ? GsTaskStatus.QC : GsTaskStatus.SCORING;
     }

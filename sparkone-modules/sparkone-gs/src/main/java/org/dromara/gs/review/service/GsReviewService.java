@@ -81,7 +81,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class GsReviewService {
 
-    private static final Set<String> REVIEW_STATUSES = Set.of(GsTaskStatus.SCORING, GsTaskStatus.QC);
+    private static final Set<String> REVIEW_STATUSES = Set.of(GsTaskStatus.SCORING, GsTaskStatus.RESCORING, GsTaskStatus.QC);
     private static final Duration PREVIEW_TTL = Duration.ofHours(1);
     private static final int MAX_LISTED_MISSING = 20;
 
@@ -112,18 +112,17 @@ public class GsReviewService {
     public long pendingReturnCount() {
         GsStaffGuard.requireInternalStaff();
         GsTenantGuard.requireBrandTenant();
-        return taskMapper.selectCount(new LambdaQueryWrapper<GsTask>()
-            .eq(GsTask::getStatus, GsTaskStatus.SCORING).exists(GsReviewReturns.PENDING));
+        return taskMapper.selectCount(new LambdaQueryWrapper<GsTask>().and(GsReviewReturns::pendingFilter));
     }
 
     public TableDataInfo<GsReviewTaskVo> list(GsReviewQueryBo bo, PageQuery pageQuery) {
         GsTenantGuard.requireBrandTenant();
         if (StrUtil.isNotBlank(bo.getStatus()) && !REVIEW_STATUSES.contains(bo.getStatus())) {
-            throw new ServiceException("状态只能是 scoring 或 qc");
+            throw new ServiceException("状态只能是 scoring、rescoring 或 qc");
         }
         LambdaQueryWrapper<GsTask> lqw = new LambdaQueryWrapper<GsTask>()
             .eq(StrUtil.isNotBlank(bo.getStatus()), GsTask::getStatus, bo.getStatus())
-            .in(StrUtil.isBlank(bo.getStatus()), GsTask::getStatus, GsTaskStatus.SCORING, GsTaskStatus.QC)
+            .in(StrUtil.isBlank(bo.getStatus()), GsTask::getStatus, REVIEW_STATUSES)
             .eq(bo.getRoundId() != null, GsTask::getRoundId, bo.getRoundId())
             .eq(StrUtil.isNotBlank(bo.getStep()), GsTask::getCurrentStep, bo.getStep())
             .eq(bo.getQcSampled() != null, GsTask::getQcSampled, bo.getQcSampled())
@@ -132,7 +131,7 @@ public class GsReviewService {
         if (Boolean.TRUE.equals(bo.getPendingReturn())) {
             GsStaffGuard.requireInternalStaff();
             StpUtil.checkPermission("gs:review:judge");
-            lqw.eq(GsTask::getStatus, GsTaskStatus.SCORING).exists(GsReviewReturns.PENDING);
+            lqw.and(GsReviewReturns::pendingFilter);
         }
         if (Boolean.TRUE.equals(bo.getAiFailed())) {
             lqw.exists("select 1 from gs_answer_item i join gs_answer_sheet s on s.sheet_id = i.sheet_id"
@@ -708,7 +707,7 @@ public class GsReviewService {
         if (GsTaskStatus.QC.equals(task.getStatus())) {
             return !StpUtil.hasPermission("gs:review:release");
         }
-        return GsTaskStatus.SCORING.equals(task.getStatus()) && !StpUtil.hasPermission("gs:review:judge");
+        return GsTaskStatus.isCkReview(task.getStatus()) && !StpUtil.hasPermission("gs:review:judge");
     }
 
     /** 已锁定任务并核实当前步骤，所有写入口都按实时身份复查。 */

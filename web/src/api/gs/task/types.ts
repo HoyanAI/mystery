@@ -1,5 +1,5 @@
 /** 任务状态 */
-export type TaskStatus = 'unassigned' | 'gated' | 'ready' | 'doing' | 'scoring' | 'qc' | 'returned' | 'released' | 'cancelled';
+export type TaskStatus = 'unassigned' | 'gated' | 'ready' | 'doing' | 'scoring' | 'rescoring' | 'qc' | 'returned' | 'released' | 'cancelled';
 
 export interface TaskVO {
   taskId: number | string;

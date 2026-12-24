@@ -50,7 +50,7 @@ public class GsReviewController extends BaseController {
     private final GsRoundOptionsService optionsService;
 
     /**
-     * 审核列表：评分中与待 QC 的任务
+     * 审核列表：评分中、待重评与待 QC 的任务
      */
     @SaCheckPermission("gs:review:list")
     @GetMapping("/tasks")

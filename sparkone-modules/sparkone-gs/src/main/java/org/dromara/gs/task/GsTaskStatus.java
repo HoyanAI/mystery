@@ -16,6 +16,8 @@ public interface GsTaskStatus {
     String DOING = "doing";
     /** 评分中 */
     String SCORING = "scoring";
+    /** CK 退回访问员后，已补正重交，等待 CK 重评 */
+    String RESCORING = "rescoring";
     /** 待 QC */
     String QC = "qc";
     /** 待补正 */
@@ -24,4 +26,8 @@ public interface GsTaskStatus {
     String RELEASED = "released";
     /** 已取消 */
     String CANCELLED = "cancelled";
+
+    static boolean isCkReview(String status) {
+        return SCORING.equals(status) || RESCORING.equals(status);
+    }
 }

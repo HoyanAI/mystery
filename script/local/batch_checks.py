@@ -1540,7 +1540,7 @@ def b9():
     check("B9-17 补正展示原因并保留原附件，收尾中可以重提", ub.body_code(returned) == 200 and sh.get("returnReason") == reason
           and any(str(f.get("attachmentId")) == str(aid2) for f in (photo_sheet.get("attachments") or {}).get("q_photo", []))
           and ub.body_code(t2) == 200
-          and task_status(ta) == "scoring", f"{str(sh)[:120]} / {t[:60]} / {t2[:60]}")
+          and task_status(ta) == "rescoring", f"{str(sh)[:120]} / {t[:60]} / {t2[:60]}")
 
     status, t = vcall("GET", f"/gs/m/tasks/{tb['taskId']}/questionnaire", token_a)
     check("B9-18 不能拿别人任务的问卷", ub.body_code(t) != 200, t[:100])
@@ -1763,7 +1763,7 @@ def b10():
     check("B10-17 其他租户看不到审核详情", ub.body_code(t) != 200 or not data(t), t[:120])
     status, t = vcall("GET", "/gs/review/tasks?pageNum=1&pageSize=10", token_a)
     check("B10-18 访问员不能调审核接口", denied(status, t), f"HTTP {status} {t[:80]}")
-    _, t = ub.call("GET", f"/gs/review/tasks?pageNum=1&pageSize=50&roundId={rid1}&status=scoring", admin, headers=in_qa)
+    _, t = ub.call("GET", f"/gs/review/tasks?pageNum=1&pageSize=50&roundId={rid1}&status=rescoring", admin, headers=in_qa)
     row = [r for r in rows(t) if str(r["taskId"]) == str(t2["taskId"])]
     check("B10-19 审核列表带当前步骤与提交次数", row and row[0].get("currentStepName") == "CK 评分" and int(row[0].get("submitCount") or 0) == 2,
           str(row)[:200])

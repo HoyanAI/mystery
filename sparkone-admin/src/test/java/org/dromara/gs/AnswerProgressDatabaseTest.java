@@ -160,7 +160,10 @@ class AnswerProgressDatabaseTest {
         service.advance(2L, 4L, "q_8");
         assertTrue(service.questionnaire(2L).isFinished());
         assertEquals(1, service.submit(2L, 4L).getSubmitCount());
+        verify(transition).advance(task, "scoring", "submit");
+        verify(audit, never()).lastVisitorReturnStatus(anyLong());
 
+        when(audit.lastVisitorReturnStatus(2L)).thenReturn("scoring", "rescoring");
         correct(task, review);
         save(service, "q_3", "yes", true);
         service.advance(2L, 4L, "q_3");
@@ -182,12 +185,16 @@ class AnswerProgressDatabaseTest {
         assertTrue(service.questionnaire(2L).isFinished());
         save(service, "q_8", "覆盖未退回题", false);
         assertEquals(2, service.submit(2L, 4L).getSubmitCount());
+        verify(transition).advance(task, "rescoring", "submit");
+        verify(transition).moveReview(task, "rescoring", "ck", false, null, "enter_review", null);
 
         correct(task, review);
         save(service, "q_3", "no", true);
         service.advance(2L, 4L, "q_3");
         assertTrue(service.questionnaire(2L).isFinished());
         assertEquals(3, service.submit(2L, 4L).getSubmitCount());
+        verify(transition, times(2)).advance(task, "rescoring", "submit");
+        verify(transition, times(2)).moveReview(task, "rescoring", "ck", false, null, "enter_review", null);
         var rows = history.selectList(null).stream().sorted(Comparator.comparing(GsAnswerSubmission::getSubmitNo)).toList();
         assertEquals(3, rows.size());
         assertEquals("archived", files.selectById(6L).getStatus());

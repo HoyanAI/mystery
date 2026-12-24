@@ -15,6 +15,7 @@ export const TASK_GROUPS: TaskGroup[] = [
   { name: 'gated', label: '待准入', statuses: ['gated'] },
   { name: 'executing', label: '执行中', statuses: ['ready', 'doing', 'returned'] },
   { name: 'scoring', label: TASK_STATUS.scoring.label, statuses: ['scoring'] },
+  { name: 'rescoring', label: TASK_STATUS.rescoring.label, statuses: ['rescoring'] },
   { name: 'qc', label: TASK_STATUS.qc.label, statuses: ['qc'] },
   { name: 'released', label: '已放行', statuses: ['released'] }
 ];

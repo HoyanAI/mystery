@@ -210,7 +210,8 @@ describe('最小岗位权限的筛选选项', () => {
     vi.mocked(listReviewTasks).mockResolvedValue({ rows: [{ ...task, status: 'scoring', submitCount: 1,
       pendingReturn: { fromStepName: 'QC 终审', reason: '请核对第 3 题录音' } }], total: 1 } as any);
     const { wrapper, changeRound, click } = await open(Review, 'gs:review:list', 'gs:review:judge', 'gs:review:query');
-    expect(listReviewTasks).toHaveBeenLastCalledWith(expect.objectContaining({ pendingReturn: true, status: 'scoring', pageNum: 1 }));
+    expect(listReviewTasks).toHaveBeenLastCalledWith(expect.objectContaining({ pendingReturn: true, pageNum: 1 }));
+    expect(vi.mocked(listReviewTasks).mock.lastCall![0]).not.toHaveProperty('status');
     expect(wrapper.findAllComponents(ElOption).find((opt) => opt.props('value') === 'pendingReturn')?.props('label')).toBe('退回待处理');
     expect(wrapper.text()).toContain('QC 终审');
     expect(wrapper.text()).toContain('请核对第 3 题录音');
@@ -227,7 +228,7 @@ describe('最小岗位权限的筛选选项', () => {
     const row = { ...task, status: 'scoring', currentStep: 'ck', currentStepName: 'CK 评分' };
     vi.mocked(listReviewTasks).mockResolvedValue({ rows: [
       { ...row, pendingReturn: { reason: '请核实录音' } },
-      { ...row, taskId: 'T3', storeCode: 'QIMU06', storeName: '栖木咖啡·黄浦店',
+      { ...row, taskId: 'T3', status: 'rescoring', storeCode: 'QIMU06', storeName: '栖木咖啡·黄浦店',
         pendingReturn: { visitorCorrection: true, operatorName: '另一位评分员', reason: '请补拍门头照片' } },
       { ...row, taskId: 'T4', storeCode: 'QIMU07' }
     ], total: 3 } as any);
@@ -237,7 +238,7 @@ describe('最小岗位权限的筛选选项', () => {
     expect(returned.get('button').text()).toBe('审核');
     const corrected = wrapper.findAll('tbody tr').find((row) => row.text().includes('QIMU06'))!;
     expect(corrected.text()).toContain('栖木咖啡·黄浦店');
-    expect(corrected.text()).toContain('补正待复核');
+    expect(corrected.text()).toContain('待重评');
     expect(corrected.text()).toContain('请补拍门头照片');
     expect(corrected.get('button').text()).toBe('审核');
     expect(wrapper.findAll('tbody tr').find((row) => row.text().includes('QIMU07'))!.text()).toContain('评分中');
@@ -245,6 +246,22 @@ describe('最小岗位权限的筛选选项', () => {
     await flushPromises();
     expect(getReviewTask).toHaveBeenCalledWith('T3');
   });
+
+  it.each([['审核工作台', Review, listReviewTasks], ['单店任务', Task, listTask]] as const)(
+    '%s 未收到共享提醒时也按任务状态展示和筛选待重评', async (_name, page, list) => {
+      vi.mocked(listRound).mockResolvedValue({ rows: [round], total: 1 } as any);
+      vi.mocked(list).mockResolvedValue({ rows: [{ ...task, status: 'rescoring' }], total: 1 } as any);
+      const { wrapper, click } = await open(page, 'gs:task:list', 'gs:review:list');
+      expect(wrapper.get('tbody').text()).toContain('待重评');
+      const status = wrapper.findAllComponents(ElSelect).find((select) =>
+        select.findAllComponents(ElOption).some((opt) => opt.props('value') === 'rescoring' && opt.props('label') === '待重评')
+      )!;
+      status.vm.$emit('update:modelValue', 'rescoring');
+      await click('搜索');
+      expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ pageNum: 1, status: 'rescoring' }));
+      expect(vi.mocked(list).mock.lastCall![0]).not.toHaveProperty('pendingReturn');
+    }
+  );
 
   it('有审核查询权的 QC 岗位点击行可以打开详情', async () => {
     const { wrapper, changeRound } = await open(Qc, 'gs:review:list', 'gs:review:query', 'gs:review:release');

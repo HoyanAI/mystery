@@ -238,14 +238,14 @@ describe('审核详情提交历史', () => {
     vi.mocked(getReviewTask).mockResolvedValueOnce({
       data: {
         ...detail, currentStep: 'ck', returnHistory,
-        task: { ...detail.task, status: 'scoring', pendingReturn, returnReason: pendingReturn.reason }
+        task: { ...detail.task, status: 'rescoring', pendingReturn, returnReason: pendingReturn.reason }
       }
     } as any);
     const wrapper = await openDetail();
-    expect(wrapper.get('.el-alert').text()).toBe('补正待复核 · 原退回原因：请补拍门头照片');
+    expect(wrapper.get('.el-alert').text()).toBe('待重评 · 原退回原因：请补拍门头照片');
     expect(wrapper.get('.footer').text()).toContain('通过');
     expect(wrapper.findAll('.return-reason').map((reason) => reason.text())).toEqual([
-      '补正待复核 · 原退回原因：请补拍门头照片', '此前质检退回原因'
+      '待重评 · 原退回原因：请补拍门头照片', '此前质检退回原因'
     ]);
     expect(wrapper.text()).not.toContain(pendingReturn.returnedAt);
     expect(wrapper.text()).not.toContain(pendingReturn.operatorName);

@@ -80,7 +80,7 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
     private static final String STALE = GsTaskTransitionService.STALE;
     /** 算作“去过这家门店”的任务状态：已提交答卷之后 */
     private static final List<String> VISITED_STATUSES = List.of(
-        GsTaskStatus.SCORING, GsTaskStatus.QC, GsTaskStatus.RETURNED, GsTaskStatus.RELEASED);
+        GsTaskStatus.SCORING, GsTaskStatus.RESCORING, GsTaskStatus.QC, GsTaskStatus.RETURNED, GsTaskStatus.RELEASED);
     private static final int DEFAULT_EXPIRE_HOURS = 48;
 
     private final GsTaskMapper taskMapper;

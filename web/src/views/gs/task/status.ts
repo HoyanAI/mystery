@@ -7,6 +7,7 @@ export const TASK_STATUS: Record<string, StatusMeta> = {
   ready: { label: '待执行', type: 'primary' },
   doing: { label: '执行中', type: 'primary' },
   scoring: { label: '评分中', type: 'warning' },
+  rescoring: { label: '待重评', type: 'danger' },
   qc: { label: '待 QC', type: 'warning' },
   returned: { label: '待补正', type: 'danger' },
   released: { label: '已放行', type: 'success' },

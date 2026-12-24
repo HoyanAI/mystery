@@ -129,7 +129,7 @@ class GsAttachmentServiceTest {
             assertEquals(file, service.requirePreview(99L));
         }
         verify(store, never()).presignDownload(any(), any());
-        for (String status : List.of("scoring", "qc", "released")) {
+        for (String status : List.of("scoring", "rescoring", "qc", "released")) {
             task.setStatus(status);
             assertEquals(403, assertThrows(ServiceException.class, () -> service.requirePreview(99L)).getCode());
             assertEquals(403, assertThrows(ServiceException.class, () -> service.state(99L)).getCode());

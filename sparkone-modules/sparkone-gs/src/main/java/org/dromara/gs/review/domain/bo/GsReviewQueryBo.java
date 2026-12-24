@@ -11,7 +11,7 @@ import lombok.Data;
 public class GsReviewQueryBo {
 
     private Long roundId;
-    /** scoring 或 qc */
+    /** scoring、rescoring 或 qc */
     private String status;
     /** 审核步骤标识 */
     private String step;
@@ -20,6 +20,6 @@ public class GsReviewQueryBo {
     private String storeCode;
     /** true 只看有 AI 判定失败题的任务 */
     private Boolean aiFailed;
-    /** 仅显示当前等待重新审核的内部退回 */
+    /** 仅显示当前内部退回和补正重交待重评的任务 */
     private Boolean pendingReturn;
 }

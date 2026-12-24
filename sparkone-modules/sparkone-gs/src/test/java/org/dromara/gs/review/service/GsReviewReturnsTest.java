@@ -85,7 +85,7 @@ class GsReviewReturnsTest {
     void visitorCorrectionRequiresSuccessfulResubmissionOfTheLatestCkReturn() {
         var row = new GsReviewTaskVo();
         row.setVisitorId(81L);
-        row.setStatus("scoring");
+        row.setStatus("rescoring");
         row.setCurrentStep("ck");
         row.setSubmitCount(2);
         var steps = GsAuditFlow.defaultSteps();
@@ -102,6 +102,11 @@ class GsReviewReturnsTest {
         assertTrue(pending.visitorCorrection());
         assertEquals("请补迎宾照片", pending.reason());
         assertEquals("CK 评分", pending.fromStepName());
+        row.setStatus("scoring");
+        assertNull(GsReviewReturns.pending(row, steps, events));
+        row.setStatus("rescoring");
+        returned.setBeforeValue("{\"step\":\"ck\",\"status\":\"rescoring\"}");
+        assertEquals(pending, GsReviewReturns.pending(row, steps, events));
         returned.setOperator(null);
         assertEquals(pending, GsReviewReturns.pending(row, steps, events));
         assertNull(GsReviewReturns.pending(row, steps, List.of(submit, returned)));
@@ -199,13 +204,11 @@ class GsReviewReturnsTest {
     void pendingCountAndFilterApplyTenantToTaskAndEveryAuditQuery() {
         var interceptor = new TenantLineInnerInterceptor(() -> new StringValue("000123"));
         String sql = interceptor.parserSingle("select count(*) from gs_task where status = 'scoring' and exists ("
-            + GsReviewReturns.PENDING + ")", null);
+            + GsReviewReturns.INTERNAL_RETURN + ")", null);
         assertTrue(sql.contains("a.tenant_id = '000123'"), sql);
         assertTrue(sql.contains("n.tenant_id = '000123'"), sql);
-        assertTrue(sql.contains("r.tenant_id = '000123'"), sql);
-        assertTrue(sql.contains("c.tenant_id = '000123'"), sql);
         assertFalse(sql.contains("operator"), sql);
-        assertEquals(7, sql.split("tenant_id = '000123'", -1).length - 1, sql);
+        assertEquals(3, sql.split("tenant_id = '000123'", -1).length - 1, sql);
         assertFalse(sql.contains("'judge'"), sql);
     }
 }

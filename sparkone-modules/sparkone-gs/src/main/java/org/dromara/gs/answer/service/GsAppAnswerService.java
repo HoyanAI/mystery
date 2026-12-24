@@ -65,8 +65,8 @@ import java.util.stream.Collectors;
 public class GsAppAnswerService {
 
     private static final int MAX_ROWS = 200;
-    /** 已提交（评分中、待 QC、已放行合并展示） */
-    private static final Set<String> SUBMITTED = Set.of(GsTaskStatus.SCORING, GsTaskStatus.QC, GsTaskStatus.RELEASED);
+    /** 已提交（评分中、待重评、待 QC、已放行合并展示） */
+    private static final Set<String> SUBMITTED = Set.of(GsTaskStatus.SCORING, GsTaskStatus.RESCORING, GsTaskStatus.QC, GsTaskStatus.RELEASED);
     private static final long FUTURE_SKEW_MS = 5L * 60 * 1000;
 
     private final GsTaskMapper taskMapper;
@@ -485,7 +485,7 @@ public class GsAppAnswerService {
 
     /**
      * 提交：用访问员作答在服务端重新计算跳转，再查必填。缺项时不提交，返回 missing。
-     * 通过后答卷转 submitted、submit_count 加 1，任务 doing 或 returned 转 scoring，并写审计。
+     * 通过后答卷转 submitted、submit_count 加 1，按退回来源进入评分或重评，并写审计。
      * 轮次收尾中只接受补正重提（已提交过），已完结的轮次不接受提交
      */
     public GsAppSubmitVo submit(Long taskId, Long versionId) {
@@ -546,11 +546,15 @@ public class GsAppAnswerService {
             answers.keySet().retainAll(visible);
             submissions.save(sheet, before + 1, now, answers, savedAttachments.stream()
                 .filter(file -> visible.contains(file.getQuestionKey())).toList());
-            transitionService.advance(task, GsTaskStatus.SCORING, "submit");
             // 补正重提回到审核第一步，保留未受影响的 CK 判定，AI 层重新分发。
             List<GsAuditStep> steps = GsAuditFlow.parseSteps(round == null ? null : round.getConfigSnapshot());
             String firstStep = GsAuditFlow.firstStep(steps);
             String firstStatus = GsAuditFlow.taskStatus(steps, firstStep);
+            if (GsTaskStatus.RETURNED.equals(task.getStatus()) && GsTaskStatus.SCORING.equals(firstStatus)
+                && GsTaskStatus.isCkReview(auditLogService.lastVisitorReturnStatus(taskId))) {
+                firstStatus = GsTaskStatus.RESCORING;
+            }
+            transitionService.advance(task, GsTaskStatus.QC.equals(firstStatus) ? GsTaskStatus.SCORING : firstStatus, "submit");
             Boolean sampled = GsTaskStatus.QC.equals(firstStatus) ? Boolean.valueOf(GsAuditFlow.sampled(task.getTaskId(),
                 GsAuditFlow.sampleRate(round == null ? null : round.getConfigSnapshot()))) : Boolean.FALSE;
             transitionService.moveReview(task, firstStatus, firstStep, sampled, null, "enter_review", null);

@@ -21,7 +21,7 @@ import java.util.Map;
 
 /**
  * 同一轮每人只能承接一家门店。轮次快照的 repeatLimitMonths 只控制跨轮次的项目限制。
- * “做过”按本项目内该访问员已选中或已放行的任务判断：即已确认承接（待准入、待执行、执行中、评分中、待 QC、待补正）或已放行，
+ * “做过”按本项目内该访问员已选中或已放行的任务判断：即已确认承接（待准入、待执行、执行中、评分中、待重评、待 QC、待补正）或已放行，
  * 时间以确认承接的时间（assigned_time）为准。已取消和待分配（承接人已清空）的不算
  *
  * @author jin
@@ -33,7 +33,7 @@ public final class GsRepeatRule {
     /** 算作“已选中或已放行”的任务状态 */
     public static final List<String> COUNTED_STATUSES = List.of(
         GsTaskStatus.GATED, GsTaskStatus.READY, GsTaskStatus.DOING, GsTaskStatus.SCORING,
-        GsTaskStatus.QC, GsTaskStatus.RETURNED, GsTaskStatus.RELEASED);
+        GsTaskStatus.RESCORING, GsTaskStatus.QC, GsTaskStatus.RETURNED, GsTaskStatus.RELEASED);
 
     /** 默认限制月数（轮次没有快照时） */
     public static final int DEFAULT_MONTHS = 6;

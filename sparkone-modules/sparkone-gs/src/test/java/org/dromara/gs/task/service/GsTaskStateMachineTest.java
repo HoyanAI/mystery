@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 任务状态机：枚举全部 9x9 组合，只有承接、开放、撤回、取消、开始填写、提交六类转移合法
+ * 任务状态机：枚举全部状态组合，覆盖初评、重评、补正及 QC。
  */
 @Tag("dev")
 @Tag("prod")
@@ -22,11 +22,11 @@ class GsTaskStateMachineTest {
 
     private static final List<String> ALL = List.of(
         GsTaskStatus.UNASSIGNED, GsTaskStatus.GATED, GsTaskStatus.READY, GsTaskStatus.DOING, GsTaskStatus.SCORING,
-        GsTaskStatus.QC, GsTaskStatus.RETURNED, GsTaskStatus.RELEASED, GsTaskStatus.CANCELLED);
+        GsTaskStatus.RESCORING, GsTaskStatus.QC, GsTaskStatus.RETURNED, GsTaskStatus.RELEASED, GsTaskStatus.CANCELLED);
 
     private static final Set<String> BEFORE_RELEASE = Set.of(
         GsTaskStatus.UNASSIGNED, GsTaskStatus.GATED, GsTaskStatus.READY, GsTaskStatus.DOING,
-        GsTaskStatus.SCORING, GsTaskStatus.QC, GsTaskStatus.RETURNED);
+        GsTaskStatus.SCORING, GsTaskStatus.RESCORING, GsTaskStatus.QC, GsTaskStatus.RETURNED);
 
     private static final Set<String> WITHDRAWABLE = Set.of(GsTaskStatus.GATED, GsTaskStatus.READY, GsTaskStatus.DOING);
 
@@ -40,9 +40,11 @@ class GsTaskStateMachineTest {
                     || (GsTaskStatus.READY.equals(to) && GsTaskStatus.GATED.equals(from))
                     || (GsTaskStatus.DOING.equals(to) && GsTaskStatus.READY.equals(from))
                     || (GsTaskStatus.SCORING.equals(to) && (GsTaskStatus.DOING.equals(from) || GsTaskStatus.RETURNED.equals(from)
-                        || GsTaskStatus.QC.equals(from)))
-                    || (GsTaskStatus.QC.equals(to) && GsTaskStatus.SCORING.equals(from))
-                    || (GsTaskStatus.RETURNED.equals(to) && (GsTaskStatus.SCORING.equals(from) || GsTaskStatus.QC.equals(from)))
+                        || GsTaskStatus.QC.equals(from) || GsTaskStatus.RESCORING.equals(from)))
+                    || (GsTaskStatus.RESCORING.equals(to) && GsTaskStatus.RETURNED.equals(from))
+                    || (GsTaskStatus.QC.equals(to) && (GsTaskStatus.SCORING.equals(from) || GsTaskStatus.RESCORING.equals(from)))
+                    || (GsTaskStatus.RETURNED.equals(to) && (GsTaskStatus.SCORING.equals(from)
+                        || GsTaskStatus.RESCORING.equals(from) || GsTaskStatus.QC.equals(from)))
                     || (GsTaskStatus.RELEASED.equals(to) && GsTaskStatus.QC.equals(from));
                 assertEquals(expected, GsTaskStateMachine.canTransit(from, to), from + " -> " + to);
             }

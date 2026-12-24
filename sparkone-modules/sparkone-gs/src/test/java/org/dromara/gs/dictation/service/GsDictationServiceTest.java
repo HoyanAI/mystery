@@ -119,7 +119,7 @@ class GsDictationServiceTest {
         when(access.requireOwnedTask(100L)).thenReturn(task);
         try (var visitor = mockStatic(VisitorScope.class)) {
             visitor.when(() -> VisitorScope.oneOwned(eq(mapper), any(), any())).thenReturn(row(1, "done"));
-            for (String status : List.of(GsTaskStatus.SCORING, GsTaskStatus.QC, GsTaskStatus.RELEASED)) {
+            for (String status : List.of(GsTaskStatus.SCORING, GsTaskStatus.RESCORING, GsTaskStatus.QC, GsTaskStatus.RELEASED)) {
                 task.setStatus(status);
                 assertEquals(403, assertThrows(ServiceException.class, () -> svc.get(5L)).getCode());
                 assertEquals(403, assertThrows(ServiceException.class, () -> svc.list(100L, "q_a")).getCode());

@@ -76,7 +76,7 @@ public class GsAppTaskAccess {
         if (GsTaskStatus.RELEASED.equals(task.getStatus())) {
             throw new ServiceException("任务已放行，仅可查看任务摘要", 403);
         }
-        if (GsTaskStatus.SCORING.equals(task.getStatus()) || GsTaskStatus.QC.equals(task.getStatus())) {
+        if (GsTaskStatus.isCkReview(task.getStatus()) || GsTaskStatus.QC.equals(task.getStatus())) {
             throw new ServiceException("答卷已提交，仅可查看任务摘要", 403);
         }
         requireWritableStatus(task);

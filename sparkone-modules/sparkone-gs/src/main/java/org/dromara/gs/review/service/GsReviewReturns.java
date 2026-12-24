@@ -11,6 +11,7 @@ import org.dromara.gs.review.GsAuditFlow;
 import org.dromara.gs.review.domain.vo.GsReviewReturnVo;
 import org.dromara.gs.review.domain.vo.GsReviewTaskVo;
 import org.dromara.gs.task.GsTaskStatus;
+import org.dromara.gs.task.domain.GsTask;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -33,25 +34,19 @@ public class GsReviewReturns {
         where n.biz_type = 'task' and n.biz_id = gs_task.task_id and n.action in ('%s')
         order by n.oper_time desc, n.log_id desc
         """.formatted(String.join("','", FLOW));
-    // 品牌内共享。计数和分页均按最近流转判断内部退回、访问员补正重交。
-    static final String PENDING = """
+    static final String INTERNAL_RETURN = """
         select 1 from gs_audit_log a
         where a.biz_type = 'task' and a.biz_id = gs_task.task_id
           and a.log_id = (%s limit 1)
           and jsonb_extract_path_text(a.after_value, 'step') = gs_task.current_step
-          and (
-            a.action = 'return_step'
-            or (a.action = 'enter_review' and exists (
-                select 1 from gs_audit_log r join gs_audit_log c on c.biz_id = r.biz_id
-                where r.biz_type = 'task' and c.biz_type = 'task' and r.biz_id = a.biz_id
-                  and c.log_id = (%s limit 1 offset 1) and c.action = 'submit'
-                  and jsonb_extract_path_text(c.before_value, 'status') = 'returned'
-                  and jsonb_extract_path_text(c.before_value, 'visitorId') = cast(gs_task.visitor_id as text)
-                  and r.log_id = (%s limit 1 offset 2) and r.action = 'return_visitor'
-                  and jsonb_extract_path_text(r.before_value, 'status') = 'scoring'
-            ))
-          )
-        """.formatted(RECENT_FLOW, RECENT_FLOW, RECENT_FLOW);
+          and a.action = 'return_step'
+        """.formatted(RECENT_FLOW);
+
+    /** 待重评直接用任务状态，评分中只有最近一次流转是内部退回才算共享待办。 */
+    static void pendingFilter(LambdaQueryWrapper<GsTask> query) {
+        query.eq(GsTask::getStatus, GsTaskStatus.RESCORING)
+            .or(q -> q.eq(GsTask::getStatus, GsTaskStatus.SCORING).exists(INTERNAL_RETURN));
+    }
 
     Map<Long, List<GsAuditLog>> flow(Collection<Long> ids) {
         return logs.selectList(new LambdaQueryWrapper<GsAuditLog>()
@@ -81,24 +76,25 @@ public class GsReviewReturns {
 
     /** 调用方已检查当前账号能否处理答卷。补正按最近的实际流转识别。 */
     static GsReviewReturnVo pending(GsReviewTaskVo row, List<GsAuditStep> steps, List<GsAuditLog> flow) {
-        if (flow.isEmpty() || !GsTaskStatus.SCORING.equals(row.getStatus())) {
+        if (flow.isEmpty() || !GsTaskStatus.isCkReview(row.getStatus())) {
             return null;
         }
         GsAuditLog latest = flow.getFirst();
         if (!value(latest.getAfterValue(), "step").equals(row.getCurrentStep())) {
             return null;
         }
-        if ("return_step".equals(latest.getAction())) {
+        if (GsTaskStatus.SCORING.equals(row.getStatus()) && "return_step".equals(latest.getAction())) {
             return describe(steps, latest, null);
         }
-        if (!"enter_review".equals(latest.getAction()) || flow.size() < 3 || row.getVisitorId() == null) {
+        if (!GsTaskStatus.RESCORING.equals(row.getStatus()) || !"enter_review".equals(latest.getAction())
+            || flow.size() < 3 || row.getVisitorId() == null) {
             return null;
         }
         GsAuditLog submit = flow.get(1);
         GsAuditLog returned = flow.get(2);
         if (!"submit".equals(submit.getAction()) || !GsTaskStatus.RETURNED.equals(value(submit.getBeforeValue(), "status"))
             || !row.getVisitorId().toString().equals(value(submit.getBeforeValue(), "visitorId"))
-            || !"return_visitor".equals(returned.getAction()) || !GsTaskStatus.SCORING.equals(value(returned.getBeforeValue(), "status"))) {
+            || !"return_visitor".equals(returned.getAction()) || !GsTaskStatus.isCkReview(value(returned.getBeforeValue(), "status"))) {
             return null;
         }
         return new GsReviewReturnVo(GsAuditFlow.targetName(steps, value(returned.getBeforeValue(), "step")),

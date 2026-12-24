@@ -103,7 +103,7 @@ public class GsTaskTransitionService {
     }
 
     /**
-     * 访问员侧状态推进（开始填写 ready 到 doing，提交 doing 或 returned 到 scoring）：
+     * 访问员侧状态推进（开始填写、首次提交或补正重交）：
      * 状态机检查，带当前状态的条件更新，写审计。调用方须已锁任务行并在任务所属租户上下文中
      */
     @Transactional(rollbackFor = Exception.class)
@@ -125,7 +125,7 @@ public class GsTaskTransitionService {
     }
 
     /**
-     * 审核流转（B10）：评分中、待 QC、待补正、已放行之间的转移。状态不变（同为评分中的两个步骤）时只改步骤。
+     * 审核流转（B10）：评分中、待重评、待 QC、待补正、已放行之间的转移。状态不变时只改步骤。
      * 带当前状态与当前步骤的条件更新，写审计。调用方须已锁任务行并在任务所属租户上下文中
      *
      * @param targetStatus 目标状态

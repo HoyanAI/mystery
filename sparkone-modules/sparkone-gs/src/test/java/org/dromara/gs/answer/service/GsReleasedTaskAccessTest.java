@@ -110,7 +110,7 @@ class GsReleasedTaskAccessTest {
             task.setStatus(status);
             assertDoesNotThrow(() -> GsAppTaskAccess.requireContentReadable(task));
         }
-        for (String status : List.of("scoring", "qc", "released")) {
+        for (String status : List.of("scoring", "rescoring", "qc", "released")) {
             task.setStatus(status);
             assertEquals(403, assertThrows(ServiceException.class, () -> GsAppTaskAccess.requireContentReadable(task)).getCode());
             assertThrows(ServiceException.class, () -> GsAppTaskAccess.requireWritableStatus(task));

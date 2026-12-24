@@ -21,7 +21,7 @@ public class GsReviewTaskVo {
     private String city;
     private Long visitorId;
     private String visitorName;
-    /** scoring、qc */
+    /** scoring、rescoring、qc */
     private String status;
     private String currentStep;
     private String currentStepName;

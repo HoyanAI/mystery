@@ -13,8 +13,7 @@
           <el-form-item label="状态" prop="status">
             <el-select v-model="queryParams.status" placeholder="状态" clearable style="width: 150px">
               <el-option v-if="canViewReturns" label="退回待处理" value="pendingReturn" />
-              <el-option label="评分中" value="scoring" />
-              <el-option label="待 QC" value="qc" />
+              <el-option v-for="status in ['scoring', 'rescoring', 'qc']" :key="status" :label="TASK_STATUS[status].label" :value="status" />
             </el-select>
           </el-form-item>
           <el-form-item label="步骤" prop="step">
@@ -45,9 +44,7 @@
           <el-table-column label="承接人" align="center" prop="visitorName" width="100" />
           <el-table-column label="状态" align="center" width="124">
             <template #default="scope">
-              <el-tag v-if="hasPendingReturn(scope.row)" type="danger">
-                {{ scope.row.pendingReturn.visitorCorrection ? '补正待复核' : '退回待处理' }}
-              </el-tag>
+              <el-tag v-if="scope.row.status === 'scoring' && hasPendingReturn(scope.row) && !scope.row.pendingReturn.visitorCorrection" type="danger">退回待处理</el-tag>
               <el-tag v-else :type="statusMeta(TASK_STATUS, scope.row.status).type">{{ statusMeta(TASK_STATUS, scope.row.status).label }}</el-tag>
             </template>
           </el-table-column>
@@ -136,7 +133,7 @@ const getList = async () => {
   try {
     const params = { ...queryParams.value };
     if (params.status === 'pendingReturn') {
-      params.status = canViewReturns.value ? 'scoring' : '';
+      delete params.status;
       if (canViewReturns.value) params.pendingReturn = true;
     }
     const res = await listReviewTasks(params);
