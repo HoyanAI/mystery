@@ -13,22 +13,27 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mockStatic;
 
 /**
- * 调价审批：申请人不能审批自己提交的调价
+ * 只有平台超管可以审批自己提交的调价
  */
 @Tag("dev")
 @Tag("prod")
 class GsTaskSelfApproveTest {
 
     @Test
-    void applicantCannotDecideOwnAdjust() {
+    void onlyPlatformSuperAdminCanDecideOwnAdjust() {
         GsPriceAdjust adj = new GsPriceAdjust();
         adj.setApplicant(7L);
         try (MockedStatic<LoginHelper> login = mockStatic(LoginHelper.class)) {
             login.when(LoginHelper::getUserId).thenReturn(7L);
             assertEquals("不能审批自己提交的调价",
-                assertThrows(ServiceException.class, () -> GsTaskServiceImpl.requireNotSelfApplied(adj)).getMessage());
+                assertThrows(ServiceException.class, () -> GsTaskServiceImpl.checkPriceApprover(adj)).getMessage());
+            login.when(LoginHelper::isTenantAdmin).thenReturn(true);
+            assertThrows(ServiceException.class, () -> GsTaskServiceImpl.checkPriceApprover(adj));
             login.when(LoginHelper::getUserId).thenReturn(8L);
-            assertDoesNotThrow(() -> GsTaskServiceImpl.requireNotSelfApplied(adj));
+            assertDoesNotThrow(() -> GsTaskServiceImpl.checkPriceApprover(adj));
+            login.when(LoginHelper::getUserId).thenReturn(7L);
+            login.when(LoginHelper::isSuperAdmin).thenReturn(true);
+            assertDoesNotThrow(() -> GsTaskServiceImpl.checkPriceApprover(adj));
         }
     }
 }

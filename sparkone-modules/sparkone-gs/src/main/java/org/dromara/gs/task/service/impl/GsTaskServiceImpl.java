@@ -150,10 +150,13 @@ public class GsTaskServiceImpl implements IGsTaskService {
             .like(StrUtil.isNotBlank(bo.getStoreCode()), GsTask::getStoreCode, bo.getStoreCode())
             .eq(bo.getVisitorId() != null, GsTask::getVisitorId, bo.getVisitorId());
         if (pendingPrice) {
-            lqw.notIn(GsTask::getStatus, GsTaskStatus.RELEASED, GsTaskStatus.CANCELLED)
-                .exists("select 1 from gs_price_adjust pa where pa.task_id = gs_task.task_id"
-                    + " and pa.status = {0} and (pa.applicant is null or pa.applicant <> {1})",
-                    PENDING, LoginHelper.getUserId());
+            lqw.notIn(GsTask::getStatus, GsTaskStatus.RELEASED, GsTaskStatus.CANCELLED);
+            String pending = "select 1 from gs_price_adjust pa where pa.task_id = gs_task.task_id and pa.status = {0}";
+            if (LoginHelper.isSuperAdmin()) {
+                lqw.exists(pending, PENDING);
+            } else {
+                lqw.exists(pending + " and (pa.applicant is null or pa.applicant <> {1})", PENDING, LoginHelper.getUserId());
+            }
         }
         if (progress != null) {
             progress.filter(lqw, bo.getStatuses());
@@ -261,7 +264,7 @@ public class GsTaskServiceImpl implements IGsTaskService {
     public void approve(Long adjustId, String remark) {
         GsTenantGuard.requireBrandTenant();
         GsPriceAdjust adj = requireAdjust(adjustId);
-        requireNotSelfApplied(adj);
+        checkPriceApprover(adj);
         // 先锁任务行再改调价记录，顺序与取消一致，避免死锁
         GsTask task = lockTask(adj.getTaskId(), "任务已放行或已取消，不能审批");
         decide(adj, APPROVED, remark);
@@ -282,16 +285,16 @@ public class GsTaskServiceImpl implements IGsTaskService {
     public void reject(Long adjustId, String remark) {
         GsTenantGuard.requireBrandTenant();
         GsPriceAdjust adj = requireAdjust(adjustId);
-        requireNotSelfApplied(adj);
+        checkPriceApprover(adj);
         decide(adj, REJECTED, remark);
         auditLogService.record(GsAuditLogService.BIZ_PRICE, adjustId, "reject",
             Map.of("status", PENDING), Map.of("status", REJECTED), remark);
     }
 
-    /** 审批人不能是申请人，防止一人申请并自行批准 */
-    static void requireNotSelfApplied(GsPriceAdjust adj) {
-        Long me = currentUserId();
-        if (me != null && me.equals(adj.getApplicant())) {
+    /** 只有平台超管可以通过或驳回本人发起的调价。 */
+    static void checkPriceApprover(GsPriceAdjust adj) {
+        Long me = LoginHelper.getUserId();
+        if (me != null && me.equals(adj.getApplicant()) && !LoginHelper.isSuperAdmin()) {
             throw new ServiceException("不能审批自己提交的调价");
         }
     }

@@ -23,6 +23,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -45,14 +47,16 @@ class GsPendingPriceTest {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), GsTask.class);
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
     @SuppressWarnings("unchecked")
-    void countAndPageUseSameActionableTasksInCurrentBrand() {
+    void countAndPageUseSameActionableTasksInCurrentBrand(boolean superAdmin) {
         try (var tenant = mockStatic(TenantHelper.class);
              var login = mockStatic(LoginHelper.class);
              var permissions = mockStatic(StpUtil.class)) {
             tenant.when(TenantHelper::getTenantId).thenReturn("123456");
             login.when(LoginHelper::getUserId).thenReturn(42L);
+            login.when(LoginHelper::isSuperAdmin).thenReturn(superAdmin);
             GsTaskBo bo = new GsTaskBo();
             bo.setProjectId(21L);
             bo.setRoundId(31L);
@@ -76,9 +80,11 @@ class GsPendingPriceTest {
             assertEquals(where, page.getSqlSegment().split(" ORDER BY ")[0]);
             assertEquals(count.getParamNameValuePairs(), page.getParamNameValuePairs());
             assertTrue(where.contains("status NOT IN") && where.contains("EXISTS"), where);
-            assertTrue(where.contains("pa.task_id = gs_task.task_id") && where.contains("pa.applicant <>"), where);
+            assertTrue(where.contains("pa.task_id = gs_task.task_id"), where);
+            assertEquals(!superAdmin, where.contains("pa.applicant <>"), where);
+            assertEquals(!superAdmin, count.getParamNameValuePairs().containsValue(42L));
             assertTrue(count.getParamNameValuePairs().values().containsAll(List.of(21L, 31L, "杭州", "华东",
-                "%HZ%", GsTaskStatus.UNASSIGNED, GsTaskStatus.RELEASED, GsTaskStatus.CANCELLED, "pending", 42L)));
+                "%HZ%", GsTaskStatus.UNASSIGNED, GsTaskStatus.RELEASED, GsTaskStatus.CANCELLED, "pending")));
 
             var interceptor = new TenantLineInnerInterceptor(() -> new StringValue("123456"));
             String sql = interceptor.parserSingle("select count(*) from gs_task where "

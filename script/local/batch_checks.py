@@ -84,7 +84,7 @@ def ensure_user(admin, user_name, role_id):
 
 
 def approver_token(admin):
-    """另一个内部员工：只有“调价审批”（24044）与“切换租户”（2104）。调价不能由申请人自己审批（安全审查 B15）"""
+    """另一位内部审批员工，用于验证非申请人也可以处理调价。"""
     role = ensure_role(admin, "qa_price_approver", "QA调价审批员", [24000, 24040, 24044, 2104])
     ensure_user(admin, "qaapprover", role)
     return ub.login("qaapprover", QA_PASSWORD, tenant_id="000000")
@@ -921,11 +921,25 @@ def b7():
     check("B7-11 超过审批比例进入审批，价格暂不变", d.get("applied") is False and float(t1b["finalPrice"]) == 120.5, t[:160])
     _, t = ub.call("POST", f"/gs/task/{t1['taskId']}/price", admin, {"newPrice": 210, "reason": "再调"}, headers=in_qa)
     check("B7-12 同一任务同时只能有一条待审批", ub.body_code(t) != 200, t[:160])
-    _, t_self = ub.call("POST", f"/gs/task/price/{d.get('adjustId')}/approve", admin, {"remark": "自批"}, headers=in_qa)
-    check("B7-13a 申请人不能审批自己提交的调价", ub.body_code(t_self) != 200 and "自己" in t_self, t_self[:120])
+    pending_scope = f"roundId={round_id}&storeCode={codes[1]}"
+    _, count = ub.call("GET", f"/gs/task/pending-price-count?{pending_scope}", admin, headers=in_qa)
+    _, pending = ub.call("GET", f"/gs/task/list?pendingPriceApproval=true&{pending_scope}", admin, headers=in_qa)
+    check("B7-13a 平台超管能筛出本人提交的调价", str(data(count)) == "1"
+          and [x["taskId"] for x in rows(pending)] == [t1["taskId"]], pending[:160])
+    _, t_self = ub.call("POST", f"/gs/task/price/{d.get('adjustId')}/approve", admin, {"remark": "超管通过"}, headers=in_qa)
+    _, count = ub.call("GET", f"/gs/task/pending-price-count?{pending_scope}", admin, headers=in_qa)
+    check("B7-13b 超管自批后价格生效并退出待办", ub.body_code(t_self) == 200 and str(data(count)) == "0"
+          and any(x["taskId"] == t1["taskId"] and float(x["finalPrice"]) == 200 for x in tasks()), t_self[:160])
+    _, t = ub.call("POST", f"/gs/task/{t1['taskId']}/price", admin, {"newPrice": 220, "reason": "临时调整"}, headers=in_qa)
+    d = data(t) or {}
+    _, t_self = ub.call("POST", f"/gs/task/price/{d.get('adjustId')}/reject", admin, {"remark": "超管驳回"}, headers=in_qa)
+    check("B7-13c 超管驳回本人申请后保留原价", ub.body_code(t_self) == 200
+          and any(x["taskId"] == t1["taskId"] and float(x["finalPrice"]) == 200 for x in tasks()), t_self[:160])
+    _, t = ub.call("POST", f"/gs/task/{t1['taskId']}/price", admin, {"newPrice": 215, "reason": "另人复核"}, headers=in_qa)
+    d = data(t) or {}
     _, t = ub.call("POST", f"/gs/task/price/{d.get('adjustId')}/approve", approver_token(admin), {"remark": "同意"}, headers=in_qa)
     t1c = [x for x in tasks() if x["taskId"] == t1["taskId"]][0]
-    check("B7-13 另一位员工审批通过后价格生效", ub.body_code(t) == 200 and float(t1c["finalPrice"]) == 200, t[:160])
+    check("B7-13 另一位员工审批通过后价格生效", ub.body_code(t) == 200 and float(t1c["finalPrice"]) == 215, t[:160])
 
     _, t = ub.call("POST", f"/gs/task/{t0['taskId']}/withdraw", admin, {"reason": "无承接人"}, headers=in_qa)
     check("B7-14 待分配的任务不能撤回（状态机）", ub.body_code(t) != 200, t[:160])
