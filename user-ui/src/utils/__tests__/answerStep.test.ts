@@ -1,15 +1,29 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { advanceBlocker, currentQuestion, hasAnswer, pendingForStep } from '../answerStep.ts'
+import { advanceBlocker, answerProgress, currentQuestion, hasAnswer, pendingForStep } from '../answerStep.ts'
 
 const arrival = { moduleKey: 'store', questionKey: 'arrival', kind: 'single', required: true, title: '是否已到店' }
 const evidence = { ...arrival, questionKey: 'evidence', title: '请上传门头照片', kind: 'image',
   attachment: { kind: 'image' as const, accept: ['jpg'], maxCount: 2 } }
 const questionnaire = {
-  versionId: '4', finished: false, completedCount: 0,
+  versionId: '4', finished: false, totalCount: 5, completedCount: 0,
   modules: [{ moduleKey: 'store', title: '到店', questionKeys: ['arrival'] }],
   renderSchema: [], questions: [arrival]
 }
+
+test('进度按整次答题计数，跳题、补正及交卷前以服务端返回的题数为准', () => {
+  assert.deepEqual(answerProgress(questionnaire), { total: 5, done: 0, remaining: 5, percentage: 0 })
+  assert.deepEqual(answerProgress({ ...questionnaire, totalCount: 4, completedCount: 1 }),
+    { total: 4, done: 1, remaining: 3, percentage: 25 })
+  assert.deepEqual(answerProgress({ ...questionnaire, totalCount: 1, completedCount: 1, finished: true, questions: [] }),
+    { total: 1, done: 1, remaining: 0, percentage: 100 })
+})
+
+test('总题数不可用或小于已答题数时不显示错误的进度条', () => {
+  for (const totalCount of [0, NaN, 1]) {
+    assert.equal(answerProgress({ ...questionnaire, totalCount, completedCount: 2 }), undefined)
+  }
+})
 
 test('只展示后端指定的一道题，补正和跳转后不按已确认数推算题号', () => {
   assert.equal(currentQuestion(questionnaire), arrival)

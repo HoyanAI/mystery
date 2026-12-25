@@ -46,6 +46,8 @@ class GsAppAnswerServiceTest {
     @Test
     void outputHasNoHiddenQuestionsOrInternalFields() {
         GsAppQuestionnaireVo vo = GsAppAnswerService.buildQuestionnaire(visible(), null);
+        assertEquals(3, vo.getTotalCount(), "只统计访问员可见的题目");
+        assertEquals(0, vo.getCompletedCount());
         String json = QuestionnaireJson.write(vo);
         assertFalse(json.contains("q_h"), "隐藏题 q_h 不下发（含跳转目标改写）");
         assertFalse(json.contains("q_x"));
@@ -74,15 +76,24 @@ class GsAppAnswerServiceTest {
     void ratingAndAttachmentMeta() {
         GsAnswerSheet sheet = new GsAnswerSheet();
         sheet.setPendingQuestions("[\"q_r\",\"q_i\"]");
+        sheet.setCompletedCount(1);
         GsAppQuestionnaireVo vo = GsAppAnswerService.buildQuestionnaire(visible(), sheet);
+        assertEquals(3, vo.getTotalCount());
+        assertEquals(1, vo.getCompletedCount());
+        String json = QuestionnaireJson.write(vo);
+        assertFalse(json.contains("q_a") || json.contains("q_i"), "续答不下发前后题");
         assertEquals(10, vo.getQuestions().getFirst().getMaxRating());
         sheet.setPendingQuestions("[\"q_i\"]");
+        sheet.setCompletedCount(2);
         var photo = GsAppAnswerService.buildQuestionnaire(visible(), sheet);
+        assertEquals(3, photo.getTotalCount());
+        assertEquals(2, photo.getCompletedCount());
         GsAppQuestionnaireVo.AttachmentRule rule = photo.getQuestions().getFirst().getAttachment();
         sheet.setPendingQuestions("[]");
         sheet.setCompletedCount(3);
         var done = GsAppAnswerService.buildQuestionnaire(visible(), sheet);
         assertTrue(done.isFinished());
+        assertEquals(3, done.getTotalCount());
         assertEquals(3, done.getCompletedCount());
         assertTrue(done.getQuestions().isEmpty() && done.getModules().isEmpty() && done.getRenderSchema().isEmpty());
         assertNotNull(rule);

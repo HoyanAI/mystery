@@ -11,16 +11,30 @@
     <template v-else-if="q">
       <header class="head">
         <div class="head-top">
-          <span>{{ returnReason ? '补正' : '作答' }} · 已确认 {{ q.completedCount }} 题</span>
+          <div v-if="question" class="module-title">
+            {{ q.modules[0]?.title }}
+            <van-tag :type="question.required ? 'primary' : 'default'">{{ question.required ? '必答' : '选答' }}</van-tag>
+          </div>
+          <span v-else>{{ returnReason ? '补正进度' : '答题进度' }}</span>
           <span v-if="question" class="sync" :class="{ warn: !online || saveError }" aria-live="polite">
             {{ syncText }}
             <button v-if="pending.length && saveError && online" class="retry" @click="flush()">重试</button>
           </span>
         </div>
-        <div v-if="question" class="module-title">
-          {{ q.modules[0]?.title }}
-          <van-tag :type="question.required ? 'primary' : 'default'">{{ question.required ? '必答' : '选答' }}</van-tag>
-        </div>
+        <template v-if="progress">
+          <div class="counts">
+            <span>{{ returnReason ? '补正共' : '共' }} <strong>{{ progress.total }}</strong> 题</span>
+            <span class="answered">已答 <strong>{{ progress.done }}</strong> 题</span>
+            <span>未答 <strong>{{ progress.remaining }}</strong> 题</span>
+          </div>
+          <van-progress
+            :percentage="progress.percentage" :show-pivot="false"
+            stroke-width="var(--space-2)" track-color="var(--surface-container)" color="var(--color-primary)"
+            role="progressbar" :aria-label="returnReason ? '补正进度' : '答题进度'"
+            :aria-valuenow="progress.done" :aria-valuemax="progress.total"
+          />
+        </template>
+        <span v-else>已确认 {{ q.completedCount }} 题</span>
         <div v-if="returnReason" class="return-box">退回原因：{{ returnReason }}</div>
       </header>
 
@@ -72,7 +86,7 @@ import { useTaskStore } from '@/stores/task'
 import { useTaskRefresh } from '@/composables/useTaskRefresh'
 import { prepareDictationUpload } from '@/utils/dictation'
 import { moduleRules, type PageRule } from '@/utils/renderRules'
-import { advanceBlocker, currentQuestion, hasAnswer, pendingForStep } from '@/utils/answerStep'
+import { advanceBlocker, answerProgress, currentQuestion, hasAnswer, pendingForStep } from '@/utils/answerStep'
 import {
   applySaveResult, classifyError, createAnswerFlusher, loadPending, savePending, type AnswerItem
 } from '@/utils/answerQueue'
@@ -86,6 +100,7 @@ const loading = ref(true)
 const loadError = ref('')
 const busy = ref(false)
 const q = shallowRef<QuestionnaireVo>()
+const progress = computed(() => q.value && answerProgress(q.value))
 const question = computed(() => q.value && currentQuestion(q.value))
 const returnReason = ref('')
 const fApi = ref<any>(null)
@@ -361,10 +376,20 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: var(--space-2);
 }
-.head-top { display: flex; justify-content: space-between; font-size: var(--fs-small); color: var(--text-secondary); }
-.sync { color: var(--color-success); }
+.head-top, .counts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--fs-small);
+  color: var(--text-secondary);
+}
+.counts { flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.counts strong { font-size: var(--fs-body); }
+.answered { color: var(--color-primary); }
+.sync { flex-shrink: 0; color: var(--color-success); }
 .sync.warn { color: var(--color-warning); }
-.module-title { font-size: var(--fs-lead); font-weight: 600; color: var(--text-primary); }
+.module-title { overflow-wrap: anywhere; font-size: var(--fs-lead); font-weight: 600; color: var(--text-primary); }
 .return-box {
   background: var(--color-danger-soft);
   color: var(--color-danger);

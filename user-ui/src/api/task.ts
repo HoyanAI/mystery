@@ -50,6 +50,8 @@ export interface QuestionnaireVo {
   versionId: number | string
   /** 已交卷时不下发题目 */
   readonly?: boolean
+  /** 本次作答或补正的题数，随确认后的跳题结果更新 */
+  totalCount: number
   completedCount: number
   finished: boolean
   renderSchema: any[]

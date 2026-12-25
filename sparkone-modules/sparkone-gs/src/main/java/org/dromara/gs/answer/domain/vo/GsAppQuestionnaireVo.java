@@ -14,6 +14,8 @@ import java.util.List;
 public class GsAppQuestionnaireVo {
 
     private Long versionId;
+    /** 本次答题或补正路径上已确认和待确认的题目总数 */
+    private int totalCount;
     private int completedCount;
     /** 题目已确认完毕，等待正式交卷 */
     private boolean finished;

@@ -195,17 +195,34 @@ public class GsAppAnswerService {
         return access.read(owned, () -> {
             GsAnswerSheet sheet = access.findSheet(taskId, owned.getVisitorId());
             GsAppTaskAccess.requireWritableSheet(sheet);
-            return buildQuestionnaire(access.visibleSchema(owned.getVersionId()), sheet);
+            var visible = access.visibleSchema(owned.getVersionId());
+            if (sheet != null && GsSheetStatus.RETURNED.equals(sheet.getStatus())) {
+                return buildQuestionnaire(visible, sheet, visitorAnswers(sheet.getSheetId()));
+            }
+            return buildQuestionnaire(visible, sheet);
         });
     }
 
     static GsAppQuestionnaireVo buildQuestionnaire(GsAppTaskAccess.Visible v, GsAnswerSheet sheet) {
+        return buildQuestionnaire(v, sheet, Map.of());
+    }
+
+    static GsAppQuestionnaireVo buildQuestionnaire(GsAppTaskAccess.Visible v, GsAnswerSheet sheet,
+                                                  Map<String, Object> returnAnswers) {
         GsAppQuestionnaireVo vo = new GsAppQuestionnaireVo();
-        String key = AnswerProgress.current(v.schema(), sheet);
+        List<String> pending = AnswerProgress.pending(v.schema(), sheet);
+        String key = pending.isEmpty() ? null : pending.getFirst();
+        int remaining = pending.size();
+        if (!returnAnswers.isEmpty() && !pending.isEmpty()) {
+            // 补正队列还保留了改选后可能出现的分支，进度只统计当前可达的题。
+            Set<String> visible = AnswerProgress.visibleKeys(v.full(), returnAnswers);
+            remaining = (int) pending.stream().filter(visible::contains).count();
+        }
         vo.setVersionId(v.versionId());
         vo.setReadonly(false);
         vo.setFinished(key == null);
         vo.setCompletedCount(completedCount(sheet));
+        vo.setTotalCount(vo.getCompletedCount() + remaining);
         ArrayNode render = QuestionnaireJson.MAPPER.createArrayNode();
         for (var module : v.renderSchema()) {
             for (var child : module.path("children")) {
@@ -325,6 +342,14 @@ public class GsAppAnswerService {
             .eq(GsAnswerItem::getSheetId, sheetId).eq(GsAnswerItem::getLayer, GsAnswerLayer.VISITOR));
     }
 
+    private Map<String, Object> visitorAnswers(Long sheetId) {
+        Map<String, Object> answers = new HashMap<>();
+        for (GsAnswerItem item : visitorItems(sheetId)) {
+            answers.put(item.getQuestionKey(), QuestionnaireJson.MAPPER.readValue(item.getValue(), Object.class));
+        }
+        return answers;
+    }
+
     /**
      * 批量即时保存作答（离线补传也用），逐项给出结果：合法的保存；clientTime 旧于已存的跳过并带回服务端当前值；
      * 不合法的（题目不存在或不可见、附件题、值形状错、含不支持字符）拒绝并给原因，不影响其他项。
@@ -436,10 +461,7 @@ public class GsAppAnswerService {
             var schema = access.visibleSchema(ctx.task().getVersionId()).full();
             GsAnswerSheet sheet = access.ensureSheet(ctx);
             var current = AnswerProgress.requireCurrent(schema, sheet, questionKey);
-            Map<String, Object> answers = new HashMap<>();
-            for (GsAnswerItem item : visitorItems(sheet.getSheetId())) {
-                answers.put(item.getQuestionKey(), QuestionnaireJson.MAPPER.readValue(item.getValue(), Object.class));
-            }
+            Map<String, Object> answers = visitorAnswers(sheet.getSheetId());
             if (AnswerValueValidator.isAttachmentKind(current.kind)) {
                 var files = attachmentMapper.selectList(new LambdaQueryWrapper<GsAttachment>()
                     .eq(GsAttachment::getSheetId, sheet.getSheetId())
@@ -506,13 +528,10 @@ public class GsAppAnswerService {
             if (AnswerProgress.current(v.schema(), existing) != null) {
                 throw new ServiceException("请先逐题确认后再提交");
             }
-            Map<String, Object> answers = new HashMap<>();
+            Map<String, Object> answers = existing == null ? new HashMap<>() : visitorAnswers(existing.getSheetId());
             Map<String, Integer> saved = new HashMap<>();
             List<GsAttachment> savedAttachments = List.of();
             if (existing != null) {
-                for (GsAnswerItem item : visitorItems(existing.getSheetId())) {
-                    answers.put(item.getQuestionKey(), QuestionnaireJson.MAPPER.readValue(item.getValue(), Object.class));
-                }
                 savedAttachments = attachmentMapper.selectList(new LambdaQueryWrapper<GsAttachment>()
                         .eq(GsAttachment::getSheetId, existing.getSheetId())
                         .eq(GsAttachment::getVisitorId, ctx.visitorId())

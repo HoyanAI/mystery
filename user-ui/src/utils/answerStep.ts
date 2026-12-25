@@ -1,6 +1,12 @@
 import type { QuestionMeta, QuestionnaireVo } from '../api/task'
 import type { AnswerItem, PendingState } from './answerQueue'
 
+/** 以服务端确认的进度为准，编辑、保存草稿都不增加已答数。 */
+export function answerProgress({ totalCount: total, completedCount: done }: QuestionnaireVo) {
+  if (!Number.isInteger(total) || total <= 0 || !Number.isInteger(done) || done < 0 || done > total) return
+  return { total, done, remaining: total - done, percentage: done / total * 100 }
+}
+
 /** 题目顺序由服务端决定。遇到旧版全卷响应或异常数据时，不猜测当前题。 */
 export function currentQuestion(q: QuestionnaireVo): QuestionMeta | undefined {
   if (q.readonly || q.finished || q.questions?.length !== 1) return
