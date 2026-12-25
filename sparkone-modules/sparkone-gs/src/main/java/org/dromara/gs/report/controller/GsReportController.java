@@ -86,7 +86,7 @@ public class GsReportController extends BaseController {
     }
 
     /**
-     * 上传报告的文件地址（客户只能取已发布报告的当前版本）
+     * 上传报告的文件地址（仅内部员工）
      *
      * @param fileId    报告文件编号
      * @param versionNo 版本号，员工可指定，不传取当前版本

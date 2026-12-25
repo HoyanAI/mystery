@@ -29,7 +29,7 @@ import java.nio.file.Path;
 /**
  * 报告文件内容：仅本地存储模式（{@code gs.storage.mode=local}，开发测试）注册。
  * S3 模式下地址接口直接返回预签名地址，不需要这两个接口。权限校验与地址接口完全一致
- * （门店范围、已放行、题目对客户可见、录音与附件开关、上传报告只看已发布的当前版本）
+ * （门店范围、已放行、题目对客户可见、录音与附件开关、上传报告仅限内部员工）
  *
  * @author jin
  */
@@ -62,7 +62,7 @@ public class GsReportLocalController {
      * 上传报告内容。PDF 内嵌，其他格式下载
      *
      * @param fileId    报告文件编号
-     * @param versionNo 版本号，客户只能取当前版本
+     * @param versionNo 版本号，默认当前版本
      */
     @SaCheckPermission("gs:report:query")
     @GetMapping("/files/{fileId}/content")

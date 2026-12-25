@@ -22,7 +22,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 
 /**
- * 上传的报告管理（员工）。客户不能调用；客户看到的是门店报告里已发布的部分
+ * 上传的报告管理（仅内部员工）
  *
  * @author jin
  */

@@ -112,9 +112,28 @@ class QuestionImportConverterTest {
     }
 
     @Test
+    void sliderPreservesScoreSeparatelyFromScaleAndRejectsChoiceOptions() {
+        var slider = text("接待", "回应速度");
+        slider.setKind("滑块");
+        slider.setRequired("是");
+        slider.setScore("10");
+        slider.setScoreSource("访问员");
+        var q = QuestionImportConverter.convert(rows(slider), null).schema().at("/0/children/0");
+        assertEquals("slider", q.path("type").stringValue());
+        assertEquals("rating", q.at("/gs/kind").stringValue());
+        assertEquals(10, q.at("/gs/score").intValue());
+        assertEquals(5, q.at("/gs/maxRating").intValue());
+        assertEquals(0, q.at("/props/min").asInt(-1));
+        assertEquals(5, q.at("/props/max").intValue());
+        assertEquals(1, q.at("/props/step").intValue());
+        slider.setOptions("慢|快");
+        assertTrue(error(rows(slider), null).contains("第 2 行：该题型不需要填写选项"));
+    }
+
+    @Test
     void illegalKind() {
         GsQuestionImportVo v = text("A", "q");
-        v.setKind("滑块");
+        v.setKind("未知题型");
         assertTrue(error(rows(v), null).contains("第 2 行：题型不合法"));
     }
 

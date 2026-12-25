@@ -119,7 +119,7 @@ public class GsReportService {
         return list;
     }
 
-    /** 已放行任务分页，带门店快照、最新版本总分、是否合格、已发布的上传报告数 */
+    /** 已放行任务分页，只有内部员工可见已发布的上传报告数 */
     public TableDataInfo<GsReportTaskVo> tasks(GsReportQueryBo bo, PageQuery pageQuery) {
         GsReportAccess.Scope scope = access.scope();
         if (scope.empty()) {
@@ -127,7 +127,7 @@ public class GsReportService {
         }
         Page<GsTask> page = taskMapper.selectPage(pageQuery.build(),
             releasedTasks(scope, bo).orderByDesc(GsTask::getReleasedTime).orderByAsc(GsTask::getTaskId));
-        TableDataInfo<GsReportTaskVo> info = TableDataInfo.build(toRows(page.getRecords()));
+        TableDataInfo<GsReportTaskVo> info = TableDataInfo.build(toRows(page.getRecords(), scope.staff()));
         info.setTotal(page.getTotal());
         return info;
     }
@@ -143,22 +143,23 @@ public class GsReportService {
             .like(StrUtil.isNotBlank(bo.getStoreCode()), GsTask::getStoreCode, bo.getStoreCode());
     }
 
-    private List<GsReportTaskVo> toRows(List<GsTask> tasks) {
+    private List<GsReportTaskVo> toRows(List<GsTask> tasks, boolean staff) {
         if (tasks.isEmpty()) {
             return new ArrayList<>();
         }
         List<Long> taskIds = tasks.stream().map(GsTask::getTaskId).toList();
         Map<Long, GsRound> rounds = loadRounds(tasks.stream().map(GsTask::getRoundId).filter(x -> x != null).distinct().toList());
         Map<Long, GsReportVersion> latest = latestVersions(taskIds, false);
-        Map<Long, Integer> published = publishedCounts(taskIds);
+        Map<Long, Integer> published = staff ? publishedCounts(taskIds) : Map.of();
         List<GsReportTaskVo> rows = new ArrayList<>(tasks.size());
         for (GsTask t : tasks) {
-            rows.add(toRow(t, rounds.get(t.getRoundId()), latest.get(t.getTaskId()), published.getOrDefault(t.getTaskId(), 0)));
+            Integer count = staff ? published.getOrDefault(t.getTaskId(), 0) : null;
+            rows.add(toRow(t, rounds.get(t.getRoundId()), latest.get(t.getTaskId()), count));
         }
         return rows;
     }
 
-    private static GsReportTaskVo toRow(GsTask t, GsRound round, GsReportVersion v, int publishedCount) {
+    private static GsReportTaskVo toRow(GsTask t, GsRound round, GsReportVersion v, Integer publishedCount) {
         GsReportTaskVo vo = new GsReportTaskVo();
         vo.setTaskId(t.getTaskId());
         vo.setRoundId(t.getRoundId());
@@ -284,7 +285,9 @@ public class GsReportService {
         Map<String, List<GsReportDetailVo.AttachmentRow>> attachments = attachmentsOf(task);
 
         vo.getModules().addAll(buildModules(schema, answers, questionScores, moduleScores, skipped, attachments, scope));
-        vo.getFiles().addAll(publishedFiles(taskId));
+        if (scope.staff()) {
+            vo.getFiles().addAll(publishedFiles(taskId));
+        }
         vo.setAppeal(appealService.reportInfo(task, round, scope));
         return vo;
     }

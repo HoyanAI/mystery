@@ -1,7 +1,7 @@
 export interface CandidateVO {
   visitorId: number | string;
   nickName: string;
-  /** 已打码 */
+  /** 仅派店选人时向可发送邀请的账号展示完整号码 */
   mobile: string;
   city: string;
   authStatus: string;

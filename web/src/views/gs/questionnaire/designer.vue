@@ -668,6 +668,35 @@ onBeforeUnmount(() => {
 .designer-wrap :deep(._fc-l) { --el-aside-width: clamp(228px, 17cqi, 384px) !important; }
 .designer-wrap :deep(._fc-r) { --el-aside-width: clamp(348px, 24cqi, 544px) !important; }
 .designer-wrap :deep(._fc-l-group ._fc-l-list) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* buildMenu 将模块固定在首位。保留设计器原有的点击和拖拽区域。 */
+.designer-wrap :deep(._fc-l-list > ._fc-l-item:first-child) {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 8px 8px;
+  padding: 10px 4px;
+  border: 1px solid var(--el-color-primary-light-5);
+  border-radius: 6px;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary-dark-2);
+  font-weight: 600;
+}
+.designer-wrap :deep(._fc-l-list > ._fc-l-item:first-child ._fc-l-icon) { padding: 0; }
+.designer-wrap :deep(._fc-l-list > ._fc-l-item:first-child::after) {
+  content: '先建模块，再添加题目';
+  flex-basis: 100%;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--el-text-color-regular);
+}
+.designer-wrap :deep(._fc-l-list > ._fc-l-item:first-child:hover) {
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary-light-8);
+}
 .designer-wrap :deep(._fc-r-config) { grid-template-columns: minmax(0, 1fr); }
 .designer-wrap :deep(:is(._fc-l-tab, ._fc-l-title, ._fc-r-tab, .el-divider__text)) { font-size: 16px; }
 .designer-wrap :deep(:is(._fc-l-name, ._fd-tree-node__label)) { font-size: 15px; }

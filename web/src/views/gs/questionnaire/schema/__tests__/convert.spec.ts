@@ -100,6 +100,22 @@ const sample = () => [
 ];
 
 describe('契约与设计器规则往返', () => {
+  it('导入的滑块保存重开仍是滑块，调整量表上限不改变题目分值', () => {
+    const imported = [{
+      type: 'gsModule', field: 'm_visit', title: '接待服务',
+      children: [{
+        type: 'slider', field: 'q_speed', title: '回应速度', props: { min: 0, max: 5, step: 1 },
+        gs: { kind: 'rating', maxRating: 5, score: 10, weight: 1, required: true, scoreSource: 'visitor' }
+      }]
+    }];
+    const designer = contractToDesigner(imported);
+    designer[0].children[0].gs.maxRating = 20;
+    const saved = designerToContract(designer);
+    expect(contractToDesigner(saved)[0].children[0]).toMatchObject({
+      type: 'slider', props: { min: 0, max: 20, step: 1 }, gs: { kind: 'rating', maxRating: 20, score: 10 }
+    });
+  });
+
   it('识别 Vant 多行控件的 input + props.type 标识，并在改题名后保存重开', () => {
     const raw = [{
       type: 'gsModule', field: 'm_types', title: '题型',

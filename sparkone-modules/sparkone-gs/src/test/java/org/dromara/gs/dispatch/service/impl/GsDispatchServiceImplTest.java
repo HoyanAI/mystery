@@ -1,12 +1,15 @@
 package org.dromara.gs.dispatch.service.impl;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
+import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.dromara.common.core.exception.ServiceException;
+import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.common.satoken.utils.LoginHelper;
 import org.dromara.common.tenant.helper.TenantHelper;
 import org.dromara.gs.answer.mapper.GsAnswerSheetMapper;
@@ -14,6 +17,7 @@ import org.dromara.gs.audit.service.GsAuditLogService;
 import org.dromara.gs.common.GsTenantGuard;
 import org.dromara.gs.dispatch.controller.GsDispatchController;
 import org.dromara.gs.dispatch.domain.bo.GsBatchInviteBo;
+import org.dromara.gs.dispatch.domain.bo.GsCandidateBo;
 import org.dromara.gs.dispatch.domain.bo.GsInviteBo;
 import org.dromara.gs.dispatch.domain.vo.GsBatchInviteResultVo;
 import org.dromara.gs.dispatch.service.GsRepeatRule;
@@ -78,6 +82,43 @@ class GsDispatchServiceImplTest {
     void escapeLikeEscapesWildcardsAndBackslash() {
         assertEquals("a\\%b\\_c\\\\d", GsDispatchServiceImpl.escapeLike("a%b_c\\d"));
         assertEquals("张三", GsDispatchServiceImpl.escapeLike("张三"));
+    }
+
+    @Test
+    void candidateMobileIsVisibleOnlyWhenOperatorCanInviteForThisTask() {
+        GsTaskMapper tasks = mock(GsTaskMapper.class);
+        GsRoundMapper rounds = mock(GsRoundMapper.class);
+        GsVisitorMapper visitors = mock(GsVisitorMapper.class);
+        var service = new GsDispatchServiceImpl(tasks, rounds, visitors, mock(GsInvitationMapper.class),
+            mock(GsAdmissionMapper.class), mock(GsRepeatRule.class), mock(GsAnswerSheetMapper.class),
+            mock(GsInvitationService.class), mock(GsTaskOpenService.class), mock(GsAuditLogService.class),
+            mock(GsNotifyService.class), mock(PlatformTransactionManager.class));
+        GsCandidateBo query = new GsCandidateBo();
+        query.setTaskId(10L);
+        PageQuery page = new PageQuery(10, 1);
+        GsTask task = new GsTask();
+        task.setRoundId(30L);
+        task.setStatus(GsTaskStatus.UNASSIGNED);
+        GsRound round = new GsRound();
+        round.setStatus(GsRoundStatus.RUNNING);
+        when(tasks.selectById(10L)).thenReturn(task);
+        when(rounds.selectById(30L)).thenReturn(round);
+        GsVisitor visitor = new GsVisitor();
+        visitor.setVisitorId(40L);
+        visitor.setMobile("13812345678");
+        when(visitors.selectPage(any(), any())).thenReturn(new Page<GsVisitor>().setRecords(List.of(visitor)));
+        try (var guard = mockStatic(GsTenantGuard.class); var permissions = mockStatic(StpUtil.class)) {
+            guard.when(GsTenantGuard::requireBrandTenant).thenReturn("brand");
+            assertEquals("138****5678", service.candidates(query, page).getRows().getFirst().getMobile());
+            permissions.when(() -> StpUtil.hasPermission("gs:dispatch:invite")).thenReturn(true);
+            assertEquals("13812345678", service.candidates(query, page).getRows().getFirst().getMobile());
+
+            task.setStatus(GsTaskStatus.READY);
+            assertEquals("138****5678", service.candidates(query, page).getRows().getFirst().getMobile());
+            task.setStatus(GsTaskStatus.UNASSIGNED);
+            round.setStatus(GsRoundStatus.FINISHED);
+            assertEquals("138****5678", service.candidates(query, page).getRows().getFirst().getMobile());
+        }
     }
 
     @Test

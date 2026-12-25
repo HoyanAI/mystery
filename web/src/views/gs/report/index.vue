@@ -35,7 +35,7 @@
           <el-table-column label="合格" align="center" width="90">
             <template #default="scope"><el-tag :type="passMeta(scope.row.passed).type">{{ passMeta(scope.row.passed).label }}</el-tag></template>
           </el-table-column>
-          <el-table-column label="上传报告" align="center" width="90">
+          <el-table-column v-if="staff" label="上传报告" align="center" width="90">
             <template #default="scope">{{ scope.row.publishedFileCount ?? 0 }}</template>
           </el-table-column>
           <el-table-column label="放行时间" align="center" width="170">
@@ -54,7 +54,7 @@
     </template>
 
     <el-drawer v-model="drawer.visible" :title="drawer.title" size="90%" append-to-body destroy-on-close>
-      <ReportDetail v-if="drawer.taskId" :task-id="drawer.taskId" @loaded="onLoaded" />
+      <ReportDetail v-if="drawer.taskId" :task-id="drawer.taskId" :staff="staff" @loaded="onLoaded" />
     </el-drawer>
   </div>
 </template>
@@ -65,11 +65,14 @@ import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import ReportDetail from './components/ReportDetail.vue';
 import { REPORT_EXPORT_TASKS, listReportRounds, listReportTasks } from '@/api/gs/report';
 import type { ReportDetail as ReportDetailData, ReportRound, ReportTaskQuery, ReportTaskRow } from '@/api/gs/report/types';
-import { BRAND_TENANT_TIP_REPORT, isDefaultTenant } from '../common/tenant';
+import { useUserStore } from '@/store/modules/user';
+import { BRAND_TENANT_TIP_REPORT, DEFAULT_TENANT_ID, isDefaultTenant } from '../common/tenant';
 import { passMeta, roundLabel, scoreText } from './report';
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const defaultTenant = computed(() => isDefaultTenant());
+// 与后端 GsStoreScope 一致，按登录租户区分员工和客户，切换品牌不改变身份。
+const staff = computed(() => useUserStore().tenantId === DEFAULT_TENANT_ID);
 
 const list = ref<ReportTaskRow[]>([]);
 const loading = ref(false);

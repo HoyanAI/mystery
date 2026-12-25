@@ -37,6 +37,8 @@ public final class QuestionImportConverter {
     static final int MAX_ERRORS_SHOWN = 100;
 
     private static final BigDecimal MAX_NUMBER = BigDecimal.valueOf(10000);
+    /** 评分和滑块共用设计器的默认量表上限，独立于题目分值。 */
+    private static final int DEFAULT_MAX_RATING = 5;
     /** 非负、最多 2 位小数 */
     private static final Pattern NUMBER = Pattern.compile("\\d+(\\.\\d{1,2})?");
 
@@ -48,6 +50,7 @@ public final class QuestionImportConverter {
         Map.entry("多行文本", new String[] {"textarea", "textarea"}),
         Map.entry("数值", new String[] {"number", "inputNumber"}),
         Map.entry("评分", new String[] {"rating", "rate"}),
+        Map.entry("滑块", new String[] {"rating", "slider"}),
         Map.entry("日期", new String[] {"date", "datePicker"}),
         Map.entry("时间", new String[] {"time", "timePicker"}),
         Map.entry("图片", new String[] {"image", "gsAttachment"}),
@@ -224,7 +227,10 @@ public final class QuestionImportConverter {
         gs.put("hiddenFromVisitor", hiddenVisitor);
         gs.put("hiddenFromClient", hiddenClient);
         if ("rating".equals(kind[0])) {
-            gs.put("maxRating", 5);
+            gs.put("maxRating", DEFAULT_MAX_RATING);
+            if ("slider".equals(kind[1])) {
+                q.putObject("props").put("min", 0).put("max", DEFAULT_MAX_RATING).put("step", 1);
+            }
         }
         return q;
     }

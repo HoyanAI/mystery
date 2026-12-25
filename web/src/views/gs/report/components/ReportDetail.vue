@@ -94,7 +94,7 @@
           </el-collapse>
         </el-tab-pane>
 
-        <el-tab-pane :label="'上传的报告（' + detail.files.length + '）'" name="files">
+        <el-tab-pane v-if="staff" :label="'上传的报告（' + detail.files.length + '）'" name="files">
           <el-empty v-if="!detail.files.length" description="暂无已发布的上传报告" :image-size="60" />
           <el-table v-else border :data="detail.files">
             <el-table-column label="标题" prop="title" show-overflow-tooltip />
@@ -115,7 +115,7 @@
           </el-table>
         </el-tab-pane>
 
-        <el-tab-pane v-if="canManageFiles" label="上传报告" name="manage" lazy>
+        <el-tab-pane v-if="staff && canManageFiles" label="上传报告" name="manage" lazy>
           <ReportFiles :task-id="detail.taskId" @changed="reloadFiles" />
         </el-tab-pane>
       </el-tabs>
@@ -144,7 +144,7 @@ import { APPEAL_MAX_LEN, statusMeta, validateContent } from '../../appeal/appeal
 import ReportFiles from './ReportFiles.vue';
 import { fileKind, mediaKindOf, moduleBarPercent, needsAuthFetch, passMeta, questionScoreText, scoreText } from '../report';
 
-const props = defineProps<{ taskId: number | string }>();
+const props = defineProps<{ taskId: number | string; staff: boolean }>();
 const emit = defineEmits<{ (e: 'loaded', d: ReportDetail): void }>();
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;

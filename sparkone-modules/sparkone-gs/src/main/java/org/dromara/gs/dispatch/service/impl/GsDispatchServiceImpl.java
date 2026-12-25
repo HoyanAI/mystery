@@ -1,7 +1,8 @@
 package org.dromara.gs.dispatch.service.impl;
 
-import cn.hutool.core.util.StrUtil;
+import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.util.DesensitizedUtil;
+import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -165,12 +166,17 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
                 .forEach(t -> visited.add(t.getVisitorId()));
         }
         Map<Long, String> blocked = repeatRule.blockedReasons(round, ids, new Date());
+        // 候选列表也可从历史任务打开，仅在当前能发邀请时展示完整手机号。
+        boolean canInvite = GsRoundStatus.RUNNING.equals(round.getStatus())
+            && GsTaskStatus.UNASSIGNED.equals(task.getStatus()) && StpUtil.hasPermission("gs:dispatch:invite");
         List<GsCandidateVo> rows = new ArrayList<>(visitors.size());
         for (GsVisitor v : visitors) {
             GsCandidateVo vo = new GsCandidateVo();
             vo.setVisitorId(v.getVisitorId());
             vo.setNickName(v.getNickName());
-            vo.setMobile(StrUtil.isBlank(v.getMobile()) ? null : DesensitizedUtil.mobilePhone(v.getMobile()));
+            if (StrUtil.isNotBlank(v.getMobile())) {
+                vo.setMobile(canInvite ? v.getMobile() : DesensitizedUtil.mobilePhone(v.getMobile()));
+            }
             vo.setCity(v.getCity());
             vo.setAuthStatus(v.getAuthStatus());
             vo.setCompletedCount(v.getCompletedCount());

@@ -24,7 +24,7 @@ public class GsCandidateVo implements Serializable {
     /** 昵称 */
     private String nickName;
 
-    /** 手机号（打码） */
+    /** 手机号，仅派店选人时向可发送邀请的账号展示完整号码 */
     private String mobile;
 
     /** 常驻城市 */

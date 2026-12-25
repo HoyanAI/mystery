@@ -36,12 +36,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 上传的报告：员工上传（新报告或已有报告的新版本）、发布、撤下，客户与员工取文件地址。
+ * 上传的报告仅供内部员工上传、发布、撤下和取文件地址。
  * <ul>
  * <li>存储写在事务外，插记录失败时删除对象；对象键含版本号，同一版本号只会被一次成功的占位写入；</li>
  * <li>给已有报告传新版本：先用“版本号加一”的条件更新占位（并发的第二个请求更新不到，报状态已变化），
  * 再写存储、插版本记录，任一步失败按条件还原；</li>
- * <li>新版本上传后状态回到草稿，需要重新发布，未经确认的新稿不会直接对客户可见；</li>
+ * <li>新版本上传后状态回到草稿，需要重新发布；</li>
  * <li>状态变更都带当前状态条件并写审计。</li>
  * </ul>
  *
@@ -282,29 +282,13 @@ public class GsReportFileService {
 
     // ---------------------------------------------------------------- 取文件
 
-    /**
-     * 校验并返回可访问的版本。员工可取任意版本（默认当前版本）；客户须能看这家店的标准报告
-     * （门店在授权范围内、任务已放行），且只能取已发布报告的当前版本
-     */
+    /** 文件地址和本地文件内容共用此检查。仅内部员工可取文件，默认当前版本。 */
     public GsReportFileVersion requireAccessibleVersion(Long fileId, Integer versionNo) {
-        GsReportAccess.Scope scope = access.scope();
-        GsReportFile f = fileId == null ? null : fileMapper.selectById(fileId);
-        if (f == null) {
+        if (!access.scope().staff()) {
             throw new ServiceException(GsReportAccess.NOT_FOUND);
         }
-        int use;
-        if (scope.staff()) {
-            use = versionNo != null ? versionNo : f.getCurrentVersion();
-        } else {
-            access.requireReleasedTask(f.getTaskId(), scope);
-            if (!GsReportFileStatus.PUBLISHED.equals(f.getStatus())) {
-                throw new ServiceException(GsReportAccess.NOT_FOUND);
-            }
-            if (versionNo != null && !versionNo.equals(f.getCurrentVersion())) {
-                throw new ServiceException("只能查看报告的当前版本");
-            }
-            use = f.getCurrentVersion();
-        }
+        GsReportFile f = requireFile(fileId);
+        int use = versionNo != null ? versionNo : f.getCurrentVersion();
         GsReportFileVersion v = versionMapper.selectOne(new LambdaQueryWrapper<GsReportFileVersion>()
             .eq(GsReportFileVersion::getFileId, fileId).eq(GsReportFileVersion::getVersionNo, use), false);
         if (v == null) {

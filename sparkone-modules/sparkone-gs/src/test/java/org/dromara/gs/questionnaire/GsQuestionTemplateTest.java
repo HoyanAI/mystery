@@ -43,7 +43,7 @@ class GsQuestionTemplateTest {
                 assertEquals(HEADERS.get(i), header.getCell(i).getStringCellValue());
             }
             assertDropdown(book, "C2:C501", "单选", "多选", "单行文本", "多行文本", "数值", "评分",
-                "日期", "时间", "图片", "音频", "视频", "文档");
+                "滑块", "日期", "时间", "图片", "音频", "视频", "文档");
             assertDropdown(book, "I2:I501", "访问员", "AI", "CK");
             for (String range : List.of("H2:H501", "J2:J501", "K2:K501")) {
                 assertDropdown(book, range, "是", "否");
@@ -65,11 +65,17 @@ class GsQuestionTemplateTest {
         var listener = new GsQuestionImportListener(null);
         read(filledTemplate(false), listener);
         var result = listener.getResult();
-        assertEquals(13, result.questionCount());
+        assertEquals(14, result.questionCount());
         assertEquals(5, result.moduleCount());
         var schema = result.schema();
         assertEquals(1.5, schema.at("/2/children/0/gs/weight").doubleValue());
         assertEquals("rate", schema.at("/2/children/2/type").stringValue());
+        var slider = schema.at("/2/children/3");
+        assertEquals("slider", slider.path("type").stringValue());
+        assertEquals("rating", slider.at("/gs/kind").stringValue());
+        assertEquals(5, slider.at("/gs/maxRating").intValue());
+        assertEquals(5, slider.at("/gs/score").intValue());
+        assertTrue(slider.at("/gs/required").booleanValue());
         assertEquals("ck", schema.at("/4/children/0/gs/scoreSource").stringValue());
         assertTrue(schema.at("/4/children/0/gs/hiddenFromVisitor").booleanValue());
         var problems = QuestionnaireSchemaParser.parse(schema).problems();
@@ -77,12 +83,12 @@ class GsQuestionTemplateTest {
     }
 
     @Test
-    void pastedSliderRejectsEntireBatchWithExcelRowNumber() throws IOException {
+    void invalidKindRejectsEntireBatchWithExcelRowNumber() throws IOException {
         byte[] bytes = filledTemplate(true);
         var listener = new GsQuestionImportListener(null);
         var error = assertThrows(ServiceException.class, () -> read(bytes, listener));
         assertTrue(error.getMessage().contains("第 10 行"), error.getMessage());
-        assertTrue(error.getMessage().contains("滑块"), error.getMessage());
+        assertTrue(error.getMessage().contains("未知题型"), error.getMessage());
         assertNull(listener.getResult());
     }
 
@@ -99,11 +105,11 @@ class GsQuestionTemplateTest {
         assertArrayEquals(expected, validation.getValidationConstraint().getExplicitListValues(), range);
     }
 
-    private static byte[] filledTemplate(boolean replaceRatingWithSlider) throws IOException {
+    private static byte[] filledTemplate(boolean invalidKind) throws IOException {
         try (var book = new XSSFWorkbook(new ByteArrayInputStream(download()))) {
             var entry = book.getSheetAt(0);
-            // 仅粘贴示例 B6:L18 的值到录入页 A2:K14，保留数值单元格类型。
-            for (int i = 0; i < 13; i++) {
+            // 仅粘贴示例 B6:L19 的值到录入页 A2:K15，保留数值单元格类型。
+            for (int i = 0; i < 14; i++) {
                 var source = book.getSheetAt(2).getRow(i + 5);
                 var target = entry.getRow(i + 1);
                 for (int j = 0; j < HEADERS.size(); j++) {
@@ -119,8 +125,8 @@ class GsQuestionTemplateTest {
                     }
                 }
             }
-            if (replaceRatingWithSlider) {
-                entry.getRow(9).getCell(2).setCellValue("滑块");
+            if (invalidKind) {
+                entry.getRow(9).getCell(2).setCellValue("未知题型");
             }
             book.setActiveSheet(2);
             var output = new ByteArrayOutputStream();
