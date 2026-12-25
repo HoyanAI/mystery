@@ -74,7 +74,7 @@
               </div>
               <div class="round-actions">
                 <el-button v-if="canQueryRound" @click="roundActions?.openRoster(selectedRound)">名单</el-button>
-                <el-button v-if="!isDraft && canTasks" @click="openRoundPanel('tasks')">任务管理</el-button>
+                <el-button v-if="!isDraft && canTasks" @click="openRoundPanel('tasks')">调价</el-button>
                 <el-button v-if="isRunning && canDispatch" type="primary" icon="Position" @click="openRoundPanel('dispatch')">派店</el-button>
               </div>
             </div>
@@ -168,7 +168,7 @@
         <Questionnaires v-if="panel === 'questionnaires'" :project="project" />
         <Rounds v-else-if="panel === 'rounds'" :project="project" @changed="loadOverview">
           <template #actions="{ round }">
-            <el-button v-if="round.status !== 'draft' && canTasks" link type="primary" @click="openRoundPanel('tasks', round)">任务管理</el-button>
+            <el-button v-if="round.status !== 'draft' && canTasks" link type="primary" @click="openRoundPanel('tasks', round)">调价</el-button>
             <el-button v-if="round.status === 'running' && canDispatch" link type="primary" @click="openRoundPanel('dispatch', round)">派店</el-button>
           </template>
         </Rounds>
