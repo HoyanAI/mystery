@@ -105,8 +105,10 @@ describe('项目问卷树与轮次详情', () => {
     expect(listRound).toHaveBeenLastCalledWith({ pageNum: 2, pageSize: 100, projectId });
     expect(wrapper.get('.round-heading').text()).toContain('十二月轮次');
     expect(wrapper.get('.round-node[aria-pressed="true"]').text()).toContain('十二月轮次');
-    expect(wrapper.findAll('.stat-tile .value').map((value) => value.text())).toEqual(['3 份', '4 轮', '1 轮']);
-    expect(wrapper.get('.project-progress').text()).toContain('已放行 3 / 7');
+    const header = wrapper.get('.page-header');
+    expect(header.findAll('.project-summary strong').map((value) => value.text())).toEqual(['3 份', '4 轮', '1 轮']);
+    expect(header.get('.project-progress').text()).toContain('已放行 3 / 7');
+    expect(header.get('.project-actions').text()).toContain('创建审查轮次');
     expect(wrapper.text()).toContain('待派门店乙');
     expect(wrapper.text()).not.toContain('未确认邀请人');
     const executing = wrapper.findAll('.task-filters button').find((button) => button.text().startsWith('执行中'))!;

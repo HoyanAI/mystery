@@ -1,10 +1,24 @@
 <template>
   <div class="project-workspace">
-    <PageHeader :title="project?.projectName || '项目详情'" :subtitle="project?.status === '1' ? '已归档' : undefined">
+    <PageHeader class="project-header" :title="project?.projectName || '项目详情'" :subtitle="project?.status === '1' ? '已归档' : undefined">
       <template #actions>
-        <el-button icon="ArrowLeft" @click="$emit('back')">返回项目列表</el-button>
-        <el-button v-if="project && canQuestionnaires" icon="Document" @click="setPanel('questionnaires')">管理问卷</el-button>
-        <el-button v-if="project && canCreateRound" type="primary" icon="Plus" @click="roundActions?.openCreate(expandedId || undefined)">创建审查轮次</el-button>
+        <div v-if="project" v-loading="loadingOverview" class="project-summary">
+          <span>项目问卷 <strong>{{ canQuestionnaires && questionnairesLoaded ? questionnaires.length + ' 份' : '—' }}</strong></span>
+          <span>审查轮次 <strong>{{ roundsLoaded ? rounds.length + ' 轮' : '—' }}</strong></span>
+          <span>执行中轮次 <strong>{{ roundsLoaded ? runningCount + ' 轮' : '—' }}</strong></span>
+          <div class="project-progress" aria-label="项目任务进度">
+            <template v-if="projectTaskTotal">
+              <span>已放行 {{ countStatus(projectCounts, 'released') }} / {{ projectTaskTotal }}</span>
+              <el-progress :percentage="projectProgress" />
+            </template>
+            <span v-else>{{ !canTasks ? '无权查看任务' : projectCounts ? '暂无单店任务' : '—' }}</span>
+          </div>
+        </div>
+        <div class="project-actions">
+          <el-button icon="ArrowLeft" @click="$emit('back')">返回项目列表</el-button>
+          <el-button v-if="project && canQuestionnaires" icon="Document" @click="setPanel('questionnaires')">管理问卷</el-button>
+          <el-button v-if="project && canCreateRound" type="primary" icon="Plus" @click="roundActions?.openCreate(expandedId || undefined)">创建审查轮次</el-button>
+        </div>
       </template>
     </PageHeader>
     <el-skeleton v-if="loadingProject" animated :rows="4" />
@@ -13,20 +27,6 @@
       <el-alert v-if="overviewError" class="mb-2" type="warning" show-icon :closable="false" title="部分项目数据加载失败">
         <el-button link type="primary" @click="loadOverview">重新加载</el-button>
       </el-alert>
-      <div class="project-summary" v-loading="loadingOverview">
-        <StatTile label="项目问卷" :value="canQuestionnaires && questionnairesLoaded ? questionnaires.length + ' 份' : '—'" />
-        <StatTile label="审查轮次" :value="roundsLoaded ? rounds.length + ' 轮' : '—'" />
-        <StatTile label="执行中轮次" :value="roundsLoaded ? runningCount + ' 轮' : '—'" />
-        <SurfaceCard class="project-progress">
-          <div class="progress-title">
-            <strong>项目任务进度</strong>
-            <span v-if="projectTaskTotal">已放行 {{ countStatus(projectCounts, 'released') }} / {{ projectTaskTotal }}</span>
-          </div>
-          <el-progress v-if="projectTaskTotal" :percentage="projectProgress" />
-          <span v-else class="muted">{{ !canTasks ? '无权查看任务' : projectCounts ? '暂无单店任务' : '—' }}</span>
-        </SurfaceCard>
-      </div>
-
       <div class="project-panels">
         <SurfaceCard class="panel">
           <div class="panel-heading">
@@ -200,7 +200,6 @@ import { useRoute, useRouter } from 'vue-router';
 import { ArrowDown, ArrowRight, Document } from '@element-plus/icons-vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
-import StatTile from '@/components/common/StatTile.vue';
 import { getProject, listProject } from '@/api/gs/project';
 import { listRound, listRoundStores } from '@/api/gs/round';
 import { listQuestionnaire } from '@/api/gs/questionnaire';
@@ -537,26 +536,66 @@ onMounted(async () => {
 <style scoped>
 .project-workspace {
   min-width: 0;
+  container-type: inline-size;
 }
-.project-workspace :deep(.page-header .actions) {
-  flex-wrap: wrap;
-  justify-content: flex-end;
+.project-workspace .project-header {
+  align-items: center;
+  gap: var(--space-3, 12px);
+  margin-bottom: var(--space-4, 16px);
 }
-.project-workspace :deep(.page-header .actions .el-button + .el-button),
+.project-header :deep(.text) {
+  min-width: 4em;
+  max-width: 25%;
+}
+.project-header :deep(h1) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 20px;
+}
+.project-header :deep(.actions) {
+  display: contents;
+}
+.project-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+  margin-left: auto;
+}
+.project-actions .el-button + .el-button,
 .round-actions .el-button + .el-button,
 .task-filters .el-button + .el-button {
   margin-left: 0;
 }
 .project-summary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(110px, 1fr)) minmax(225px, 2fr);
-  gap: var(--space-3, 12px);
-  margin-bottom: var(--space-4, 16px);
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  gap: 8px clamp(12px, 1.5cqi, 28px);
+  border-left: 1px solid var(--el-border-color);
+  padding-left: var(--space-4, 16px);
+  color: var(--text-muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.project-summary strong {
+  color: var(--text-primary);
+  font-size: 16px;
 }
 .project-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 180px;
+  max-width: 380px;
+}
+.project-progress .el-progress {
+  flex: 1;
+  min-width: 80px;
+}
+.project-progress :deep(.el-progress__text) {
   min-width: 0;
 }
-.progress-title,
 .panel-heading {
   display: flex;
   justify-content: space-between;
@@ -565,7 +604,6 @@ onMounted(async () => {
   gap: var(--space-2, 8px);
   margin-bottom: var(--space-2, 8px);
 }
-.progress-title span,
 .muted {
   color: var(--text-muted);
   font-size: 13px;
@@ -574,7 +612,7 @@ onMounted(async () => {
   display: grid;
   grid-template-columns: minmax(240px, 29%) minmax(0, 1fr);
   gap: var(--space-4, 16px);
-  height: max(380px, calc(100dvh - 320px));
+  height: max(380px, calc(100dvh - 220px));
 }
 .panel {
   display: flex;
@@ -666,13 +704,46 @@ onMounted(async () => {
   justify-content: flex-end;
   overflow: auto;
 }
-@media (max-width: 920px) {
+@container (max-width: 1160px) {
+  .project-actions .el-button {
+    padding-inline: 6px;
+  }
+}
+@container (max-width: 1040px) {
+  .project-actions :deep(.el-icon) {
+    display: none;
+  }
+  .project-actions :deep(.el-button span) {
+    margin: 0;
+  }
   .project-summary {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    padding-left: 8px;
   }
-  .project-progress {
-    grid-column: 1 / -1;
+  .project-summary strong {
+    font-size: 14px;
   }
+}
+@container (max-width: 920px) {
+  .project-workspace .project-header,
+  .project-actions,
+  .project-summary {
+    flex-wrap: wrap;
+  }
+  .project-header :deep(.text) {
+    max-width: max(100px, 100% - 340px);
+  }
+  .project-actions {
+    flex-shrink: 1;
+  }
+  .project-summary {
+    order: 1;
+    flex: 1 1 100%;
+    border: 0;
+    padding: 0;
+  }
+}
+@media (max-width: 920px) {
   .project-panels {
     height: auto;
   }
@@ -681,13 +752,6 @@ onMounted(async () => {
   }
 }
 @media (max-width: 650px) {
-  .project-workspace :deep(.page-header) {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  .project-workspace :deep(.page-header .actions) {
-    justify-content: flex-start;
-  }
   .project-panels {
     grid-template-columns: minmax(0, 1fr);
   }
