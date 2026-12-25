@@ -82,7 +82,8 @@ public class GsTaskServiceImpl implements IGsTaskService {
         if (bo.isPendingPriceApproval()) {
             StpUtil.checkPermission("gs:task:priceApprove");
         }
-        return pageTasks(bo, pageQuery);
+        GsDispatchProgress.Progress progress = loadProgress(bo);
+        return pageTasks(taskFilter(bo, progress, bo.isPendingPriceApproval()), progress, pageQuery);
     }
 
     @Override
@@ -110,25 +111,34 @@ public class GsTaskServiceImpl implements IGsTaskService {
     }
 
     @Override
-    public TableDataInfo<GsTaskVo> selectDispatchPage(Long roundId, boolean onlyUnassigned, PageQuery pageQuery) {
+    public TableDataInfo<GsTaskVo> selectDispatchPage(Long roundId, boolean onlyUnassigned, String city, String keyword,
+                                                      PageQuery pageQuery) {
         GsTenantGuard.requireBrandTenant();
         GsRound round = roundMapper.selectById(roundId);
         if (round == null || !GsRoundStatus.RUNNING.equals(round.getStatus())) {
             return TableDataInfo.build(List.of());
         }
-        GsTaskBo bo = new GsTaskBo();
-        bo.setRoundId(roundId);
-        if (onlyUnassigned) {
-            bo.setStatus(GsTaskStatus.UNASSIGNED);
+        LambdaQueryWrapper<GsTask> query = new LambdaQueryWrapper<GsTask>()
+            .eq(GsTask::getRoundId, roundId)
+            .eq(onlyUnassigned, GsTask::getStatus, GsTaskStatus.UNASSIGNED);
+        if (StrUtil.isNotBlank(city)) {
+            query.like(GsTask::getCity, literalKeyword(city));
         }
-        return pageTasks(bo, pageQuery);
+        if (StrUtil.isNotBlank(keyword)) {
+            String term = literalKeyword(keyword);
+            query.and(w -> w.like(GsTask::getStoreName, term).or().like(GsTask::getStoreCode, term));
+        }
+        return pageTasks(query, null, pageQuery);
     }
 
-    private TableDataInfo<GsTaskVo> pageTasks(GsTaskBo bo, PageQuery pageQuery) {
-        GsDispatchProgress.Progress progress = loadProgress(bo);
-        LambdaQueryWrapper<GsTask> lqw = taskFilter(bo, progress, bo.isPendingPriceApproval())
-            .orderByDesc(GsTask::getTaskId);
-        Page<GsTask> page = baseMapper.selectPage(pageQuery.build(), lqw);
+    /** 门店名称和编码中的下划线、百分号按普通字符匹配。 */
+    private static String literalKeyword(String value) {
+        return value.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
+    private TableDataInfo<GsTaskVo> pageTasks(LambdaQueryWrapper<GsTask> query, GsDispatchProgress.Progress progress,
+                                             PageQuery pageQuery) {
+        Page<GsTask> page = baseMapper.selectPage(pageQuery.build(), query.orderByDesc(GsTask::getTaskId));
         TableDataInfo<GsTaskVo> info = TableDataInfo.build(toVos(page.getRecords(), progress));
         info.setTotal(page.getTotal());
         return info;

@@ -9,9 +9,11 @@ import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.common.mybatis.core.page.TableDataInfo;
 import org.dromara.common.web.core.BaseController;
 import org.dromara.gs.dispatch.domain.bo.GsAdmissionBo;
+import org.dromara.gs.dispatch.domain.bo.GsBatchInviteBo;
 import org.dromara.gs.dispatch.domain.bo.GsCandidateBo;
 import org.dromara.gs.dispatch.domain.bo.GsInviteBo;
 import org.dromara.gs.dispatch.domain.vo.GsAdmissionVo;
+import org.dromara.gs.dispatch.domain.vo.GsBatchInviteResultVo;
 import org.dromara.gs.dispatch.domain.vo.GsCandidateVo;
 import org.dromara.gs.dispatch.domain.vo.GsInvitationVo;
 import org.dromara.gs.dispatch.domain.vo.GsInviteResultVo;
@@ -53,11 +55,13 @@ public class GsDispatchController extends BaseController {
         return optionsService.dispatchRounds(keyword, pageQuery);
     }
 
-    /** 派店工作台按轮次查看本品牌的任务。 */
+    /** 派店工作台按轮次、城市及门店名称或编码筛选本品牌的任务。 */
     @SaCheckPermission("gs:dispatch:list")
     @GetMapping("/tasks")
-    public TableDataInfo<GsTaskVo> tasks(@RequestParam Long roundId, @RequestParam(defaultValue = "true") boolean onlyUnassigned, PageQuery pageQuery) {
-        return taskService.selectDispatchPage(roundId, onlyUnassigned, pageQuery);
+    public TableDataInfo<GsTaskVo> tasks(@RequestParam Long roundId, @RequestParam(defaultValue = "true") boolean onlyUnassigned,
+                                         @RequestParam(required = false) String city, @RequestParam(required = false) String keyword,
+                                         PageQuery pageQuery) {
+        return taskService.selectDispatchPage(roundId, onlyUnassigned, city, keyword, pageQuery);
     }
 
     /**
@@ -77,6 +81,14 @@ public class GsDispatchController extends BaseController {
     @PostMapping("/invite")
     public R<List<GsInviteResultVo>> invite(@Validated @RequestBody GsInviteBo bo) {
         return R.ok(dispatchService.invite(bo));
+    }
+
+    /** 向同一名访问员发送本轮多家门店的邀请，逐店返回结果。 */
+    @SaCheckPermission("gs:dispatch:invite")
+    @Log(title = "批量派店邀请", businessType = BusinessType.INSERT)
+    @PostMapping("/batch-invite")
+    public R<List<GsBatchInviteResultVo>> batchInvite(@Validated @RequestBody GsBatchInviteBo bo) {
+        return R.ok(dispatchService.batchInvite(bo));
     }
 
     /**

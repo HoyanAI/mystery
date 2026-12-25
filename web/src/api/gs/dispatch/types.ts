@@ -32,6 +32,18 @@ export interface InviteResult {
   message?: string;
 }
 
+export interface BatchInviteForm {
+  roundId: number | string;
+  taskIds: Array<number | string>;
+  visitorId: number | string;
+}
+
+export interface BatchInviteResult {
+  taskId: number | string;
+  success: boolean;
+  message?: string;
+}
+
 export interface InvitationVO {
   invitationId: number | string;
   taskId: number | string;

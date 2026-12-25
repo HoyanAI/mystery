@@ -3,9 +3,11 @@ package org.dromara.gs.dispatch.service;
 import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.common.mybatis.core.page.TableDataInfo;
 import org.dromara.gs.dispatch.domain.bo.GsAdmissionBo;
+import org.dromara.gs.dispatch.domain.bo.GsBatchInviteBo;
 import org.dromara.gs.dispatch.domain.bo.GsCandidateBo;
 import org.dromara.gs.dispatch.domain.bo.GsInviteBo;
 import org.dromara.gs.dispatch.domain.vo.GsAdmissionVo;
+import org.dromara.gs.dispatch.domain.vo.GsBatchInviteResultVo;
 import org.dromara.gs.dispatch.domain.vo.GsCandidateVo;
 import org.dromara.gs.dispatch.domain.vo.GsInvitationVo;
 import org.dromara.gs.dispatch.domain.vo.GsInviteResultVo;
@@ -24,6 +26,9 @@ public interface IGsDispatchService {
 
     /** 发送邀请，逐个返回结果 */
     List<GsInviteResultVo> invite(GsInviteBo bo);
+
+    /** 同一轮次多家门店邀请同一人，按所选任务顺序返回结果。 */
+    List<GsBatchInviteResultVo> batchInvite(GsBatchInviteBo bo);
 
     /** 任务的邀请列表 */
     List<GsInvitationVo> invitations(Long taskId);

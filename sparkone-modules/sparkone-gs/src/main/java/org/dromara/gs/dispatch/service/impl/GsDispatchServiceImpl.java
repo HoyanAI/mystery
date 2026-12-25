@@ -17,9 +17,11 @@ import org.dromara.gs.answer.mapper.GsAnswerSheetMapper;
 import org.dromara.gs.audit.service.GsAuditLogService;
 import org.dromara.gs.common.GsTenantGuard;
 import org.dromara.gs.dispatch.domain.bo.GsAdmissionBo;
+import org.dromara.gs.dispatch.domain.bo.GsBatchInviteBo;
 import org.dromara.gs.dispatch.domain.bo.GsCandidateBo;
 import org.dromara.gs.dispatch.domain.bo.GsInviteBo;
 import org.dromara.gs.dispatch.domain.vo.GsAdmissionVo;
+import org.dromara.gs.dispatch.domain.vo.GsBatchInviteResultVo;
 import org.dromara.gs.dispatch.domain.vo.GsCandidateVo;
 import org.dromara.gs.dispatch.domain.vo.GsInvitationVo;
 import org.dromara.gs.dispatch.domain.vo.GsInviteResultVo;
@@ -194,55 +196,95 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
         if (!GsTaskStatus.UNASSIGNED.equals(task.getStatus())) {
             throw new ServiceException("只有待分配的任务才能发送邀请");
         }
-        GsRound round = roundMapper.selectById(task.getRoundId());
-        if (round == null || !GsRoundStatus.RUNNING.equals(round.getStatus())) {
-            throw new ServiceException("轮次不在执行中，不能发送新邀请");
-        }
-        List<Long> ids = new ArrayList<>(new LinkedHashSet<>(bo.getVisitorIds()));
-        Map<Long, GsVisitor> visitors = visitorMapper.selectList(new LambdaQueryWrapper<GsVisitor>()
-                .in(GsVisitor::getVisitorId, ids))
-            .stream().collect(Collectors.toMap(GsVisitor::getVisitorId, Function.identity()));
-        Map<Long, GsInvitation> active = invitationMapper.selectList(new LambdaQueryWrapper<GsInvitation>()
-                .eq(GsInvitation::getTaskId, task.getTaskId())
-                .in(GsInvitation::getVisitorId, ids)
-                .in(GsInvitation::getStatus, GsInvitationStatus.ACTIVE))
+        GsRound round = invitationRound(task.getRoundId());
+        Set<Long> ids = new LinkedHashSet<>(bo.getVisitorIds());
+        Map<Long, GsVisitor> visitors = loadVisitors(ids);
+        Map<Long, GsInvitation> active = activeInvitations(List.of(task.getTaskId()), ids)
             .stream().collect(Collectors.toMap(GsInvitation::getVisitorId, Function.identity()));
         int hours = expireHours(round);
         Long sender = LoginHelper.getUserId();
 
         List<GsInviteResultVo> results = new ArrayList<>(ids.size());
         for (Long vid : ids) {
-            GsVisitor v = visitors.get(vid);
-            GsInvitation previous = active.get(vid);
-            String problem = null;
-            if (v == null) {
-                problem = "访问员不存在";
-            } else if (!GsVisitorConstants.STATUS_NORMAL.equals(v.getStatus())) {
-                problem = "访问员已停用或被拉黑";
-            }
-            if (problem != null) {
-                results.add(result(vid, false, problem));
-                continue;
-            }
-            try {
-                // 每个访问员一个独立事务：单个失败（含唯一索引冲突）不影响其他人
-                tx.executeWithoutResult(s -> {
-                    repeatRule.lockAssignment(tenantId, task, vid);
-                    Date now = new Date();
-                    repeatRule.requireEligible(task, round, vid, now);
-                    if (previous != null && !expired(previous, now)) {
-                        throw new ServiceException("已有有效邀请");
-                    }
-                    createInvitation(task, round, v, hours, sender, previous);
-                });
-                results.add(result(vid, true, "已发送"));
-            } catch (DuplicateKeyException e) {
-                results.add(result(vid, false, "已有有效邀请"));
-            } catch (ServiceException e) {
-                results.add(result(vid, false, e.getMessage()));
+            results.add(sendInvite(tenantId, task, round, vid, visitors.get(vid), active.get(vid), hours, sender));
+        }
+        return results;
+    }
+
+    @Override
+    public List<GsBatchInviteResultVo> batchInvite(GsBatchInviteBo bo) {
+        String tenantId = GsTenantGuard.requireBrandTenant();
+        GsRound round = invitationRound(bo.getRoundId());
+        Set<Long> taskIds = new LinkedHashSet<>(bo.getTaskIds());
+        Map<Long, GsTask> tasks = taskMapper.selectList(new LambdaQueryWrapper<GsTask>()
+                .eq(GsTask::getRoundId, bo.getRoundId())
+                .in(GsTask::getTaskId, taskIds))
+            .stream().collect(Collectors.toMap(GsTask::getTaskId, Function.identity()));
+        Long vid = bo.getVisitorId();
+        GsVisitor visitor = loadVisitors(List.of(vid)).get(vid);
+        Map<Long, GsInvitation> active = activeInvitations(tasks.keySet(), List.of(vid))
+            .stream().collect(Collectors.toMap(GsInvitation::getTaskId, Function.identity()));
+        int hours = expireHours(round);
+        Long sender = LoginHelper.getUserId();
+
+        List<GsBatchInviteResultVo> results = new ArrayList<>(taskIds.size());
+        for (Long taskId : taskIds) {
+            GsTask task = tasks.get(taskId);
+            if (task == null) {
+                results.add(new GsBatchInviteResultVo(taskId, false, "任务不存在或不属于当前轮次"));
+            } else if (!GsTaskStatus.UNASSIGNED.equals(task.getStatus())) {
+                results.add(new GsBatchInviteResultVo(taskId, false, "只有待分配的任务才能发送邀请"));
+            } else {
+                GsInviteResultVo result = sendInvite(tenantId, task, round, vid, visitor, active.get(taskId), hours, sender);
+                results.add(new GsBatchInviteResultVo(taskId, result.getSuccess(), result.getMessage()));
             }
         }
         return results;
+    }
+
+    private GsRound invitationRound(Long roundId) {
+        GsRound round = roundMapper.selectById(roundId);
+        if (round == null || !GsRoundStatus.RUNNING.equals(round.getStatus())) {
+            throw new ServiceException("轮次不在执行中，不能发送新邀请");
+        }
+        return round;
+    }
+
+    private List<GsInvitation> activeInvitations(Collection<Long> taskIds, Collection<Long> visitorIds) {
+        if (taskIds.isEmpty()) {
+            return List.of();
+        }
+        return invitationMapper.selectList(new LambdaQueryWrapper<GsInvitation>()
+            .in(GsInvitation::getTaskId, taskIds)
+            .in(GsInvitation::getVisitorId, visitorIds)
+            .in(GsInvitation::getStatus, GsInvitationStatus.ACTIVE));
+    }
+
+    /** 两种发邀入口共用，每对任务和访问员独立提交。发邀不改变承接人。 */
+    private GsInviteResultVo sendInvite(String tenantId, GsTask task, GsRound round, Long vid, GsVisitor visitor,
+                                        GsInvitation previous, int hours, Long sender) {
+        if (visitor == null) {
+            return result(vid, false, "访问员不存在");
+        }
+        if (!GsVisitorConstants.STATUS_NORMAL.equals(visitor.getStatus())) {
+            return result(vid, false, "访问员已停用或被拉黑");
+        }
+        try {
+            tx.executeWithoutResult(s -> {
+                repeatRule.lockAssignment(tenantId, task, vid);
+                Date now = new Date();
+                repeatRule.requireEligible(task, round, vid, now);
+                if (previous != null && !expired(previous, now)) {
+                    throw new ServiceException("已有有效邀请");
+                }
+                createInvitation(task, round, visitor, hours, sender, previous);
+            });
+            return result(vid, true, "已发送");
+        } catch (DuplicateKeyException e) {
+            return result(vid, false, "已有有效邀请");
+        } catch (ServiceException e) {
+            return result(vid, false, e.getMessage());
+        }
     }
 
     private void createInvitation(GsTask task, GsRound round, GsVisitor visitor, int hours, Long sender,

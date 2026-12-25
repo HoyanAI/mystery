@@ -35,12 +35,14 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -96,6 +98,33 @@ class GsInvitationAppServiceImplTest {
         order.verify(tasks).selectList(any());
         verify(invitations, never()).update(isNull(), any(LambdaUpdateWrapper.class));
         verifyNoInteractions(audit);
+    }
+
+    @Test
+    void acceptsEachStoreSeparatelyUntilFrontDeskConfirmsOne() {
+        GsVisitor visitor = new GsVisitor();
+        visitor.setStatus(GsVisitorConstants.STATUS_NORMAL);
+        when(visitors.selectById(40L)).thenReturn(visitor);
+        when(rounds.selectById(30L)).thenReturn(new GsRound());
+        when(tasks.update(isNull(), any(LambdaUpdateWrapper.class))).thenReturn(1);
+        when(invitations.update(isNull(), any(LambdaUpdateWrapper.class))).thenReturn(1);
+        for (long id : List.of(5L, 6L)) {
+            GsInvitation invitation = sentInvitation();
+            invitation.setInvitationId(id);
+            invitation.setTaskId(id + 5);
+            GsTask task = new GsTask();
+            task.setTaskId(invitation.getTaskId());
+            task.setRoundId(30L);
+            task.setProjectId(20L);
+            when(tasks.selectById(task.getTaskId())).thenReturn(task);
+            respondInBrand(invitation, () -> service.accept(id));
+            verify(audit).record(eq(GsAuditLogService.BIZ_INVITATION), eq(id), eq(GsInvitationStatus.ACCEPTED),
+                any(), any(), isNull());
+        }
+        verify(invitations, times(2)).update(isNull(), any(LambdaUpdateWrapper.class));
+        // 每次接受只锁定待分配任务，不写入承接人。
+        verify(tasks, times(2)).update(isNull(), argThat((LambdaUpdateWrapper<GsTask> update) ->
+            "status = status".equals(update.getSqlSet())));
     }
 
     @Test

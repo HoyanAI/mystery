@@ -27,7 +27,7 @@ public interface IGsTaskService {
     Map<String, Long> selectStatusCounts(Long projectId, Long roundId, boolean dispatchProgress);
 
     /** 派店工作台的执行中轮次任务。 */
-    TableDataInfo<GsTaskVo> selectDispatchPage(Long roundId, boolean onlyUnassigned, PageQuery pageQuery);
+    TableDataInfo<GsTaskVo> selectDispatchPage(Long roundId, boolean onlyUnassigned, String city, String keyword, PageQuery pageQuery);
 
     /** 任务详情（含调价记录与审计日志） */
     GsTaskDetailVo selectById(Long taskId);
