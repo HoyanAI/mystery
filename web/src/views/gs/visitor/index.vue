@@ -51,6 +51,13 @@
             <el-tag :type="statusMeta(AUTH_STATUS, scope.row.authStatus).type">{{ statusMeta(AUTH_STATUS, scope.row.authStatus).label }}</el-tag>
           </template>
         </el-table-column>
+        <el-table-column label="通识考试" align="center" width="170">
+          <template #default="scope">
+            <span v-if="scope.row.examPassedTime">{{ proxy?.parseTime(scope.row.examPassedTime) }}</span>
+            <el-tag v-else-if="scope.row.authStatus === 'verified'" type="info">免考</el-tag>
+            <el-tag v-else type="warning">未通过</el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="账号状态" align="center" width="100">
           <template #default="scope">
             <el-tag :type="statusMeta(ACCOUNT_STATUS, scope.row.status).type">{{ statusMeta(ACCOUNT_STATUS, scope.row.status).label }}</el-tag>

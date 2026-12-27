@@ -15,6 +15,11 @@ export interface RoundVO extends BaseEntity {
   startDate: string;
   endDate: string;
   admissionRequired: boolean;
+  /** 本轮锁定的考试试卷版本，空表示没有配置考试 */
+  examVersionId?: number | string | null;
+  examPaperId?: number | string;
+  examPaperName?: string;
+  examVersionNo?: number;
   status: RoundStatus | string;
   storeCount: number;
   taskCount: number;
@@ -29,6 +34,7 @@ export interface RoundForm {
   startDate: string;
   endDate: string;
   admissionRequired: boolean;
+  examVersionId?: number | string | null;
 }
 
 export interface RoundQuery extends PageQuery {
@@ -83,4 +89,12 @@ export interface OptionQuery extends Partial<PageQuery> {
 export interface OptionPage<T> {
   rows: T[];
   total: number;
+}
+
+/** 轮次可选的试卷版本 */
+export interface RoundExamOptionVO {
+  versionId: number | string;
+  paperId: number | string;
+  paperName: string;
+  versionNo: number;
 }

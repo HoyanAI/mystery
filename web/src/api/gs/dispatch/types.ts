@@ -54,6 +54,9 @@ export interface InvitationVO {
   expireTime?: string;
   respondTime?: string;
   blockedReason?: string;
+  /** 空表示本轮没有考试 */
+  examStatus?: string | null;
+  examAttempts?: number;
 }
 
 export interface AdmissionVO {
@@ -63,6 +66,10 @@ export interface AdmissionVO {
   passed: boolean;
   passedTime?: string;
   taskCount: number;
+  /** manual 前台标记，exam 考试通过 */
+  source?: string;
+  examStatus?: string | null;
+  examAttempts?: number;
 }
 
 export interface AdmissionForm {

@@ -58,8 +58,11 @@
           <el-table-column label="起止日期" align="center" width="200">
             <template #default="scope">{{ scope.row.startDate }} ~ {{ scope.row.endDate }}</template>
           </el-table-column>
-          <el-table-column label="要求准入" align="center" width="90">
-            <template #default="scope">{{ scope.row.admissionRequired ? '是' : '否' }}</template>
+          <el-table-column label="要求准入" align="center" min-width="110" show-overflow-tooltip>
+            <template #default="scope">
+              <template v-if="!scope.row.admissionRequired">否</template>
+              <template v-else>是<div v-if="scope.row.examPaperName" class="exam-name">{{ scope.row.examPaperName }} v{{ scope.row.examVersionNo }}</div></template>
+            </template>
           </el-table-column>
           <el-table-column label="状态" align="center" width="90">
             <template #default="scope">
@@ -71,7 +74,7 @@
           <el-table-column label="发布时间" align="center" width="170">
             <template #default="scope">{{ proxy?.parseTime(scope.row.publishedTime) }}</template>
           </el-table-column>
-          <el-table-column label="操作" :width="project ? 300 : 360" align="center" class-name="small-padding fixed-width" fixed="right">
+          <el-table-column label="操作" :width="project ? 360 : 420" align="center" class-name="small-padding fixed-width" fixed="right">
             <template #default="scope">
               <el-button v-hasPermi="['gs:round:query']" link type="primary" @click="handleStores(scope.row)">名单</el-button>
               <slot name="actions" :round="scope.row" />
@@ -80,6 +83,7 @@
                 <el-button v-if="!project || project.status === '0'" v-hasPermi="['gs:round:publish']" link type="success" @click="handlePublish(scope.row)">发布</el-button>
                 <el-button v-hasPermi="['gs:round:remove']" link type="danger" icon="Delete" @click="handleDelete(scope.row)">删除</el-button>
               </template>
+              <el-button v-if="canChangeExam(scope.row)" v-hasPermi="['gs:round:edit']" link type="primary" @click="openChangeExam(scope.row)">换考试</el-button>
               <el-button v-if="scope.row.status === 'running'" v-hasPermi="['gs:round:status']" link type="warning" @click="handleClosing(scope.row)">收尾</el-button>
               <el-button v-if="scope.row.status === 'closing'" v-hasPermi="['gs:round:status']" link type="warning" @click="handleFinish(scope.row)">完结</el-button>
             </template>
@@ -152,7 +156,13 @@
           />
         </el-form-item>
         <el-form-item label="要求准入" prop="admissionRequired">
-          <el-switch v-model="form.admissionRequired" />
+          <el-switch v-model="form.admissionRequired" @change="handleAdmissionChange" />
+        </el-form-item>
+        <el-form-item v-if="form.admissionRequired" label="考试试卷" prop="examVersionId">
+          <el-select v-model="form.examVersionId" placeholder="不选则由前台手工标记准入" clearable filterable :disabled="!form.projectId" style="width: 100%">
+            <el-option v-for="o in examOptions" :key="String(o.versionId)" :label="o.paperName + ' v' + o.versionNo" :value="o.versionId" />
+          </el-select>
+          <div class="form-tip">不选则由前台手工标记准入。选了试卷，访问员考试通过后自动准入。</div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -160,6 +170,18 @@
           <el-button type="primary" @click="submitForm">确 定</el-button>
           <el-button @click="cancel">取 消</el-button>
         </div>
+      </template>
+    </el-dialog>
+
+    <!-- 换考试 -->
+    <el-dialog v-model="changeExam.visible" :title="'换考试：' + changeExam.roundName" width="520px" append-to-body destroy-on-close>
+      <el-select v-model="changeExam.versionId" placeholder="选择试卷版本，或不使用考试" clearable filterable :loading="changeExam.loading" style="width: 100%">
+        <el-option v-for="o in changeExam.options" :key="String(o.versionId)" :label="o.paperName + ' v' + o.versionNo" :value="o.versionId" />
+      </el-select>
+      <div class="form-tip">已通过的不受影响，考到一半的按开考时的版本判分。清空选择表示不使用考试，之后由前台手工标记准入。</div>
+      <template #footer>
+        <el-button type="primary" :loading="changeExam.submitting" @click="submitChangeExam">确 定</el-button>
+        <el-button @click="changeExam.visible = false">取 消</el-button>
       </template>
     </el-dialog>
 
@@ -189,8 +211,8 @@ import type { ProjectVO } from '@/api/gs/project/types';
 import { checkPermi } from '@/utils/permission';
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
-import { listRound, listRoundProjectOptions, listRoundFormProjectOptions, addRound, updateRound, delRound, publishRound, closingRound, finishRound } from '@/api/gs/round';
-import { RoundForm, RoundQuery, RoundVO } from '@/api/gs/round/types';
+import { listRound, listRoundProjectOptions, listRoundFormProjectOptions, addRound, updateRound, delRound, publishRound, closingRound, finishRound, listRoundExamOptions, changeRoundExam } from '@/api/gs/round';
+import { RoundExamOptionVO, RoundForm, RoundQuery, RoundVO } from '@/api/gs/round/types';
 import { useRemoteOptions } from '../common/remoteOptions';
 import { listQuestionnaire, listQuestionnaireVersions } from '@/api/gs/questionnaire';
 import { QuestionnaireVO, VersionVO } from '@/api/gs/questionnaire/types';
@@ -225,7 +247,8 @@ const initFormData: RoundForm = {
   versionId: undefined,
   startDate: '',
   endDate: '',
-  admissionRequired: false
+  admissionRequired: false,
+  examVersionId: undefined
 };
 
 const data = reactive<PageData<RoundForm, RoundQuery>>({
@@ -305,7 +328,30 @@ const resetSelection = () => {
 
 const handleProjectChange = () => {
   resetSelection();
-  if (form.value.projectId) return loadQuestionnaires(form.value.projectId);
+  form.value.examVersionId = undefined;
+  examOptions.value = [];
+  if (form.value.projectId) {
+    void loadExamOptions(form.value.projectId);
+    return loadQuestionnaires(form.value.projectId);
+  }
+};
+
+// ---- 考试试卷：只在要求准入时选，可以不选
+const examOptions = ref<RoundExamOptionVO[]>([]);
+let examSeq = 0;
+const loadExamOptions = async (projectId: number | string, current?: RoundVO) => {
+  const seq = ++examSeq;
+  const list = (await listRoundExamOptions(projectId))?.data ?? [];
+  if (seq !== examSeq) return;
+  // 已选的试卷版本可能已停用，不在可选列表里，仍要回显
+  if (current?.examVersionId && !list.some((o) => String(o.versionId) === String(current.examVersionId))) {
+    list.unshift({ versionId: current.examVersionId, paperId: current.examPaperId ?? '', paperName: current.examPaperName ?? '当前试卷', versionNo: current.examVersionNo ?? 0 });
+  }
+  examOptions.value = list;
+};
+
+const handleAdmissionChange = (on: unknown) => {
+  if (!on) form.value.examVersionId = undefined;
 };
 
 const handleQuestionnaireChange = () => {
@@ -337,6 +383,8 @@ const getList = async () => {
 
 const reset = () => {
   form.value = { ...initFormData };
+  examSeq++;
+  examOptions.value = [];
   resetSelection();
   roundFormRef.value?.clearValidate();
 };
@@ -360,7 +408,10 @@ const handleAdd = (paperId?: number | string) => {
   reset();
   dialog.visible = true;
   dialog.title = '新增轮次';
-  if (props.project) return loadQuestionnaires(props.project.projectId, paperId);
+  if (props.project) {
+    void loadExamOptions(props.project.projectId);
+    return loadQuestionnaires(props.project.projectId, paperId);
+  }
   else searchProjects('');
 };
 
@@ -372,10 +423,12 @@ const handleUpdate = async (row: RoundVO) => {
     roundName: row.roundName,
     startDate: row.startDate,
     endDate: row.endDate,
-    admissionRequired: row.admissionRequired
+    admissionRequired: row.admissionRequired,
+    examVersionId: row.admissionRequired ? row.examVersionId ?? undefined : undefined
   });
   dialog.visible = true;
   dialog.title = '修改轮次';
+  void loadExamOptions(row.projectId, row);
   if (props.project) return loadQuestionnaires(props.project.projectId, row.questionnaireId, row.versionId);
   if (!projects.value.some((p) => String(p.projectId) === String(row.projectId))) {
     projects.value = [{ projectId: row.projectId, projectName: row.projectName }, ...projects.value];
@@ -390,8 +443,10 @@ const submitForm = () => {
       proxy?.$modal.msgError('开始日期不能晚于结束日期');
       return;
     }
-    if (form.value.roundId) await updateRound(form.value);
-    else await addRound(form.value);
+    // 没开要求准入就不带考试；开了但没选，传 null 表示手工标记
+    const payload: RoundForm = { ...form.value, examVersionId: form.value.admissionRequired ? form.value.examVersionId ?? null : null };
+    if (form.value.roundId) await updateRound(payload);
+    else await addRound(payload);
     proxy?.$modal.msgSuccess('操作成功');
     dialog.visible = false;
     if (props.project && !form.value.roundId) {
@@ -440,6 +495,41 @@ const handleFinish = async (row: RoundVO) => {
 
 const finishFail = reactive({ visible: false, roundName: '', lines: [] as string[] });
 
+// ---- 换考试：执行中、收尾中且要求准入的轮次
+const canChangeExam = (row: RoundVO) => row.admissionRequired && (row.status === 'running' || row.status === 'closing');
+const changeExam = reactive({
+  visible: false,
+  loading: false,
+  submitting: false,
+  roundId: '' as number | string,
+  roundName: '',
+  versionId: undefined as number | string | undefined,
+  options: [] as RoundExamOptionVO[]
+});
+const openChangeExam = async (row: RoundVO) => {
+  Object.assign(changeExam, { visible: true, loading: true, roundId: row.roundId, roundName: row.roundName, versionId: row.examVersionId ?? undefined, options: [] });
+  try {
+    const list = (await listRoundExamOptions(row.projectId))?.data ?? [];
+    if (row.examVersionId && !list.some((o) => String(o.versionId) === String(row.examVersionId))) {
+      list.unshift({ versionId: row.examVersionId, paperId: row.examPaperId ?? '', paperName: row.examPaperName ?? '当前试卷', versionNo: row.examVersionNo ?? 0 });
+    }
+    changeExam.options = list;
+  } finally {
+    changeExam.loading = false;
+  }
+};
+const submitChangeExam = async () => {
+  changeExam.submitting = true;
+  try {
+    await changeRoundExam(changeExam.roundId, changeExam.versionId ?? null);
+    changeExam.visible = false;
+    proxy?.$modal.msgSuccess('已更换');
+    await refreshAfterChange();
+  } finally {
+    changeExam.submitting = false;
+  }
+};
+
 const rosterRound = ref<RoundVO>();
 
 const belongsToProject = (row: RoundVO) => !props.project || String(row.projectId) === String(props.project.projectId);
@@ -477,5 +567,7 @@ onMounted(() => {
 .table-card :deep(.el-table) { border-radius: var(--radius-lg, 16px) var(--radius-lg, 16px) 0 0; }
 .table-actions { padding: 16px 16px 0; }
 .table-pagination { padding: 0 16px 16px; display: flex; justify-content: flex-end; }
+.exam-name { color: var(--text-muted); font-size: 12px; }
+.form-tip { color: var(--text-muted); font-size: 12px; line-height: 1.5; margin-top: 4px; }
 .finish-reasons { margin: 0; padding-left: 20px; line-height: 1.8; }
 </style>

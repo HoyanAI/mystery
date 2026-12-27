@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import * as Vue from 'vue';
 import ElementPlus, { ElSelect } from 'element-plus';
-import { addRound, finishRound, listRound, listRoundFormProjectOptions, listRoundProjectOptions, updateRound } from '@/api/gs/round';
+import { addRound, finishRound, listRound, listRoundExamOptions, listRoundFormProjectOptions, listRoundProjectOptions, updateRound } from '@/api/gs/round';
 import { listQuestionnaire, listQuestionnaireVersions } from '@/api/gs/questionnaire';
 import { listProject } from '@/api/gs/project';
 import { checkPermi } from '@/utils/permission';
@@ -10,7 +10,7 @@ import Round from '../index.vue';
 
 vi.mock('@/utils/permission', () => ({ checkPermi: vi.fn() }));
 vi.mock('@/api/gs/round', () => ({
-  listRound: vi.fn(), listRoundProjectOptions: vi.fn(), listRoundFormProjectOptions: vi.fn(), addRound: vi.fn(), updateRound: vi.fn(), finishRound: vi.fn()
+  listRound: vi.fn(), listRoundProjectOptions: vi.fn(), listRoundFormProjectOptions: vi.fn(), addRound: vi.fn(), updateRound: vi.fn(), finishRound: vi.fn(), listRoundExamOptions: vi.fn(), changeRoundExam: vi.fn()
 }));
 vi.mock('@/api/gs/project', () => ({ listProject: vi.fn() }));
 vi.mock('@/api/gs/questionnaire', () => ({ listQuestionnaire: vi.fn(), listQuestionnaireVersions: vi.fn() }));
@@ -27,6 +27,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(listRoundProjectOptions).mockResolvedValue({ rows: [{ projectId: 'A', projectName: '甲' }], total: 1 });
   vi.mocked(listRoundFormProjectOptions).mockResolvedValue({ rows: [{ projectId: 'A', projectName: '甲' }, { projectId: 'B', projectName: '乙' }], total: 2 });
+  vi.mocked(listRoundExamOptions).mockResolvedValue({ data: [] } as any);
   for (const name of ['getCurrentInstance', 'ref', 'reactive', 'toRefs', 'onMounted', 'computed'] as const) vi.stubGlobal(name, Vue[name]);
 });
 afterEach(() => {

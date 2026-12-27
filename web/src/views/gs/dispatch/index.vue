@@ -103,6 +103,18 @@
                   <el-tag :type="admissionMeta(scope.row.passed).type">{{ admissionMeta(scope.row.passed).label }}</el-tag>
                 </template>
               </el-table-column>
+              <el-table-column label="来源" align="center" width="100">
+                <template #default="scope">
+                  <el-tag v-if="scope.row.passed && scope.row.source" :type="scope.row.source === 'exam' ? 'success' : 'info'" effect="plain">{{ admissionSourceLabel(scope.row.source) }}</el-tag>
+                  <span v-else>-</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="考试" align="center" min-width="150">
+                <template #default="scope">
+                  <el-tag v-if="examMeta(scope.row.examStatus, scope.row.examAttempts)" :type="examMeta(scope.row.examStatus, scope.row.examAttempts)!.type">{{ examMeta(scope.row.examStatus, scope.row.examAttempts)!.label }}</el-tag>
+                  <span v-else>—</span>
+                </template>
+              </el-table-column>
               <el-table-column label="通过时间" align="center" width="170">
                 <template #default="scope">{{ scope.row.passedTime ? proxy?.parseTime(scope.row.passedTime) : '-' }}</template>
               </el-table-column>
@@ -208,6 +220,12 @@
             <el-tag :type="statusMeta(INVITATION_STATUS, scope.row.status).type">{{ statusMeta(INVITATION_STATUS, scope.row.status).label }}</el-tag>
           </template>
         </el-table-column>
+        <el-table-column label="考试" align="center" min-width="150">
+          <template #default="scope">
+            <el-tag v-if="examMeta(scope.row.examStatus, scope.row.examAttempts)" :type="examMeta(scope.row.examStatus, scope.row.examAttempts)!.type">{{ examMeta(scope.row.examStatus, scope.row.examAttempts)!.label }}</el-tag>
+            <span v-else>—</span>
+          </template>
+        </el-table-column>
         <el-table-column label="发出时间" align="center" width="160">
           <template #default="scope">{{ scope.row.sentTime ? proxy?.parseTime(scope.row.sentTime) : '-' }}</template>
         </el-table-column>
@@ -241,7 +259,7 @@ import { ask } from '../common/confirm';
 import { BRAND_TENANT_TIP_ROUND, isDefaultTenant } from '../common/tenant';
 import { useRemoteOptions } from '../common/remoteOptions';
 import { TASK_STATUS } from '../task/status';
-import { AUTH_STATUS, INVITATION_STATUS, admissionMeta, authStatusOptions, canInvite, canRevokeInvitation, canSelectInvitation, statusMeta } from './status';
+import { AUTH_STATUS, INVITATION_STATUS, admissionMeta, admissionSourceLabel, authStatusOptions, canInvite, canRevokeInvitation, canSelectInvitation, examMeta, statusMeta } from './status';
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const defaultTenant = computed(() => isDefaultTenant());

@@ -17,6 +17,7 @@
         <div class="project-actions">
           <el-button icon="ArrowLeft" @click="$emit('back')">返回项目列表</el-button>
           <el-button v-if="project && canQuestionnaires" icon="Document" @click="setPanel('questionnaires')">管理问卷</el-button>
+          <el-button v-if="project && canExams" icon="EditPen" @click="setPanel('exams')">管理考试</el-button>
           <el-button v-if="project && canCreateRound" type="primary" icon="Plus" @click="roundActions?.openCreate(expandedId || undefined)">创建审查轮次</el-button>
         </div>
       </template>
@@ -164,8 +165,9 @@
         embedded-actions-only
         @changed="loadOverview"
       />
-      <el-drawer v-model="panelVisible" size="94%" append-to-body destroy-on-close :title="panelTitle" @closed="loadOverview">
+      <el-drawer v-model="panelVisible" size="94%" append-to-body destroy-on-close :title="panelTitle" :before-close="beforeClosePanel" @closed="loadOverview">
         <Questionnaires v-if="panel === 'questionnaires'" :project="project" />
+        <ProjectPapers v-else-if="panel === 'exams'" ref="papersRef" :project="project" />
         <Rounds v-else-if="panel === 'rounds'" :project="project" @changed="loadOverview">
           <template #actions="{ round }">
             <el-button v-if="round.status !== 'draft' && canTasks" link type="primary" @click="openRoundPanel('tasks', round)">调价</el-button>
@@ -217,6 +219,7 @@ import { ask } from '../common/confirm';
 import { allPages, countStatus, groupCount, groupQuestionnaires, TASK_GROUPS, taskProgressHint, taskStage, totalTasks } from './workspace';
 import type { TaskCounts } from './workspace';
 
+const ProjectPapers = defineAsyncComponent(() => import('../exam/ProjectPapers.vue'));
 const Questionnaires = defineAsyncComponent(() => import('../questionnaire/index.vue'));
 const Tasks = defineAsyncComponent(() => import('../task/index.vue'));
 const Dispatch = defineAsyncComponent(() => import('../dispatch/index.vue'));
@@ -229,6 +232,7 @@ const workspacePath = route.path;
 const project = ref<ProjectVO>();
 const loadingProject = ref(true);
 const canQuestionnaires = computed(() => checkPermi(['gs:questionnaire:list']));
+const canExams = computed(() => checkPermi(['gs:exam:list']));
 const canRounds = computed(() => checkPermi(['gs:round:list']));
 const canQueryRound = computed(() => checkPermi(['gs:round:query']));
 const canCreateRound = computed(() =>
@@ -286,9 +290,10 @@ const emptyDetail = computed(() => {
 const isDraft = computed(() => selectedRound.value?.status === 'draft');
 const isRunning = computed(() => selectedRound.value?.status === 'running');
 
-type Panel = 'questionnaires' | 'rounds' | 'tasks' | 'dispatch';
+type Panel = 'questionnaires' | 'exams' | 'rounds' | 'tasks' | 'dispatch';
 const panelTitles: Record<Panel, string> = {
   questionnaires: '管理问卷',
+  exams: '管理考试',
   rounds: '管理轮次',
   tasks: '任务管理',
   dispatch: '派店'
@@ -297,6 +302,7 @@ const panel = computed<Panel | undefined>(() => {
   if (route.path !== workspacePath || String(route.query.projectId) !== props.projectId) return;
   const name = route.query.tab;
   if (name === 'questionnaires' && canQuestionnaires.value) return name;
+  if (name === 'exams' && canExams.value) return name;
   if (name === 'rounds' && canRounds.value) return name;
   if (name === 'tasks' && selectedRound.value && !isDraft.value && canTasks.value) return name;
   if (name === 'dispatch' && isRunning.value && canDispatch.value) return name;
@@ -306,6 +312,12 @@ const panelVisible = computed({
   get: () => !!panel.value,
   set: (visible) => { if (!visible) setPanel(undefined, true); }
 });
+
+// 试卷有未保存的修改时，关抽屉前先确认
+const papersRef = ref<{ confirmLeave: () => Promise<boolean> }>();
+async function beforeClosePanel(done: () => void) {
+  if (panel.value !== 'exams' || !papersRef.value || (await papersRef.value.confirmLeave())) done();
+}
 
 function setPanel(name?: Panel, replace = false) {
   const location = { path: workspacePath, query: { ...route.query, projectId: props.projectId, tab: name } };

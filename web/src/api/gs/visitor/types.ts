@@ -23,6 +23,8 @@ export interface VisitorVO extends BaseEntity {
   abandonedCount: number;
   lastExecutedDate: string;
   loginDate: string;
+  /** 通识考试通过时间 */
+  examPassedTime?: string;
 }
 
 export interface VisitorQuery extends PageQuery {
