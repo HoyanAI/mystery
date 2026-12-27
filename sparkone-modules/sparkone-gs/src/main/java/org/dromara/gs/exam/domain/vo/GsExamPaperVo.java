@@ -20,6 +20,7 @@ public class GsExamPaperVo {
     private String paperName;
     private Integer passRate;
     private Integer maxAttempts;
+    private Boolean shuffle;
     private Boolean reusePassed;
     /** 最近发布的版本号，0 表示从未发布 */
     private Integer latestVersionNo;

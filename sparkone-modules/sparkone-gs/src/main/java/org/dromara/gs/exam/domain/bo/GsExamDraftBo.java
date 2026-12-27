@@ -42,6 +42,9 @@ public class GsExamDraftBo {
     @Max(value = 99, message = "考试次数不能大于{value}")
     private Integer maxAttempts;
 
+    /** 是否打乱题目顺序，随版本发布生效 */
+    private Boolean shuffle;
+
     /** 同版本通过后，本项目后续轮次是否免考。只用于项目考试，保存后立即生效 */
     private Boolean reusePassed;
 }

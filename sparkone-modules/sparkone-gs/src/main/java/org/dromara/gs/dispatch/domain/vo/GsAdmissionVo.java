@@ -34,4 +34,13 @@ public class GsAdmissionVo implements Serializable {
 
     /** 本轮承接的任务数 */
     private Integer taskCount;
+
+    /** 本轮考试情况：todo、doing、failed、exhausted、passed；本轮没有配置考试时为空 */
+    private String examStatus;
+
+    /** 本轮已交卷次数 */
+    private Integer examAttempts;
+
+    /** 准入来源：manual 手工标记，exam 考试通过或免考 */
+    private String source;
 }

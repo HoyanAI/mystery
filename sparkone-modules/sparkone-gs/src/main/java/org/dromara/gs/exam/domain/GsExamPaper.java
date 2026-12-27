@@ -42,6 +42,9 @@ public class GsExamPaper extends TenantEntity {
     /** 最多可考次数，0 不限 */
     private Integer maxAttempts;
 
+    /** 是否打乱题目顺序 */
+    private Boolean shuffle;
+
     /** 同版本通过后，本项目后续轮次是否免考 */
     private Boolean reusePassed;
 

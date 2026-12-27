@@ -2,6 +2,7 @@ package org.dromara.gs.round.service;
 
 import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.common.mybatis.core.page.TableDataInfo;
+import org.dromara.gs.exam.domain.vo.GsExamOptionVo;
 import org.dromara.gs.round.domain.bo.GsRoundBo;
 import org.dromara.gs.round.domain.bo.GsRoundStoresBo;
 import org.dromara.gs.round.domain.vo.GsRoundImportVo;
@@ -67,4 +68,14 @@ public interface IGsRoundService {
 
     /** 收尾中 到 已完结 */
     void finish(Long roundId);
+
+    /**
+     * 更换已发布轮次的考试试卷版本。已通过的人不受影响，考到一半的按开考时的版本判分
+     *
+     * @param examVersionId 新版本，空表示取消考试，改由前台手工标记
+     */
+    void changeExam(Long roundId, Long examVersionId);
+
+    /** 项目下可选的试卷版本 */
+    List<GsExamOptionVo> examOptions(Long projectId);
 }

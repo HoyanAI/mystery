@@ -18,5 +18,6 @@ public class GsExamVersionVo {
     private Integer materialCount;
     private Integer passRate;
     private Integer maxAttempts;
+    private Boolean shuffle;
     private Date publishedTime;
 }

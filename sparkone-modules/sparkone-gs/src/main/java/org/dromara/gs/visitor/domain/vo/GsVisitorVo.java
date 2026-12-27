@@ -81,6 +81,9 @@ public class GsVisitorVo implements Serializable {
     /** 驳回原因 */
     private String authRejectReason;
 
+    /** 通识考试通过时间，空表示未通过 */
+    private Date examPassedTime;
+
     /** 已完成任务数 */
     @ExcelProperty(value = "已完成")
     private Integer completedCount;

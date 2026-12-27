@@ -53,7 +53,7 @@ public class GsDispatchJobController extends BaseController {
                                 @RequestParam(required = false) Integer retentionDays) {
         GsJobResultVo vo = new GsJobResultVo();
         vo.setExpired(expireService.expireDue());
-        vo.setReminded(reminderService.remindDue());
+        vo.setReminded(reminderService.remindDue() + reminderService.remindExamDue());
         // uploadHours 仅开发环境用于测试清理：超过多少小时仍在上传的附件算超时，默认 72
         vo.setUploadsCleared(uploadCleanupService.clearStale(uploadHours == null
             ? GsUploadCleanupService.STALE_AFTER : java.time.Duration.ofHours(Math.max(0, uploadHours))));

@@ -12,7 +12,9 @@ import org.dromara.common.log.enums.BusinessType;
 import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.common.mybatis.core.page.TableDataInfo;
 import org.dromara.common.web.core.BaseController;
+import org.dromara.gs.exam.domain.vo.GsExamOptionVo;
 import org.dromara.gs.round.domain.bo.GsRoundBo;
+import org.dromara.gs.round.domain.bo.GsRoundExamBo;
 import org.dromara.gs.round.domain.bo.GsRoundStoresBo;
 import org.dromara.gs.round.domain.vo.GsRoundImportVo;
 import org.dromara.gs.round.domain.vo.GsRoundProjectOptionVo;
@@ -242,6 +244,28 @@ public class GsRoundController extends BaseController {
     @PutMapping("/{roundId}/finish")
     public R<Void> finish(@PathVariable Long roundId) {
         roundService.finish(roundId);
+        return R.ok();
+    }
+
+    /**
+     * 项目下可选的考试试卷版本
+     */
+    @SaCheckPermission(value = {"gs:round:add", "gs:round:edit"}, mode = SaMode.OR)
+    @GetMapping("/exam-options")
+    public R<List<GsExamOptionVo>> examOptions(@RequestParam Long projectId) {
+        return R.ok(roundService.examOptions(projectId));
+    }
+
+    /**
+     * 更换执行中或收尾中轮次的考试试卷版本
+     *
+     * @param roundId 轮次编号
+     */
+    @SaCheckPermission("gs:round:edit")
+    @Log(title = "轮次考试", businessType = BusinessType.UPDATE)
+    @PutMapping("/{roundId}/exam")
+    public R<Void> changeExam(@PathVariable Long roundId, @RequestBody GsRoundExamBo bo) {
+        roundService.changeExam(roundId, bo.getExamVersionId());
         return R.ok();
     }
 }

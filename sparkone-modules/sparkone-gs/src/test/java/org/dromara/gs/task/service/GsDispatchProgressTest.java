@@ -1,5 +1,6 @@
 package org.dromara.gs.task.service;
 
+import org.dromara.gs.exam.engine.ExamStates;
 import org.dromara.gs.invitation.GsInvitationStatus;
 import org.dromara.gs.invitation.domain.GsInvitation;
 import org.dromara.gs.round.GsRoundStatus;
@@ -72,5 +73,15 @@ class GsDispatchProgressTest {
         round.setStatus(GsRoundStatus.FINISHED);
         GsDispatchProgress.describeGate(row, round, visitor, false);
         assertFalse(row.getCanAdmit());
+    }
+
+    @Test
+    void gateReasonShowsExamProgress() {
+        GsTaskVo row = new GsTaskVo();
+        row.setGateReason("待培训准入、待实名认证");
+        GsDispatchProgress.describeExam(row, null);
+        assertEquals("待培训准入、待实名认证", row.getGateReason());
+        GsDispatchProgress.describeExam(row, new ExamStates.Progress(ExamStates.FAILED, 1, 2));
+        assertEquals("待考试（已考 2 次未通过）、待实名认证", row.getGateReason());
     }
 }

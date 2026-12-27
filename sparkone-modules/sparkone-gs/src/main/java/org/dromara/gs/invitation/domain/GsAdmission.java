@@ -25,7 +25,7 @@ public class GsAdmission extends TenantEntity {
     private Long visitorId;
     private Boolean passed;
     private Date passedTime;
-    /** 来源：manual 手工标记 */
+    /** 来源：manual 手工标记，exam 考试通过或免考 */
     private String source;
     private Long operator;
 }

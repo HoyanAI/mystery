@@ -51,4 +51,7 @@ public class GsVisitorProfileVo implements Serializable {
 
     /** 是否已签署承诺书 */
     private Boolean commitmentSigned;
+
+    /** 是否还要先通过通识考试，才能提交实名认证 */
+    private Boolean examRequired;
 }

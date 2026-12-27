@@ -22,6 +22,8 @@ import org.dromara.gs.audit.service.GsAuditLogService;
 import org.dromara.gs.common.GsTenantGuard;
 import org.dromara.gs.config.domain.vo.GsConfigVo;
 import org.dromara.gs.config.service.IGsConfigService;
+import org.dromara.gs.exam.domain.vo.GsExamOptionVo;
+import org.dromara.gs.exam.service.GsRoundExamService;
 import org.dromara.gs.questionnaire.domain.GsProject;
 import org.dromara.gs.questionnaire.domain.GsQuestionnaire;
 import org.dromara.gs.questionnaire.domain.GsQuestionnaireVersion;
@@ -69,6 +71,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -95,6 +98,7 @@ public class GsRoundServiceImpl implements IGsRoundService {
     private final IGsConfigService configService;
     private final GsAuditLogService auditLogService;
     private final GsAppealMapper appealMapper;
+    private final GsRoundExamService roundExamService;
 
     @Override
     public TableDataInfo<GsRoundVo> selectPage(GsRoundBo bo, PageQuery pageQuery) {
@@ -122,6 +126,7 @@ public class GsRoundServiceImpl implements IGsRoundService {
         GsTenantGuard.requireBrandTenant();
         checkDates(bo);
         checkVersion(bo.getProjectId(), bo.getVersionId());
+        roundExamService.requireUsable(bo.getProjectId(), examVersionOf(bo));
         GsRound round = new GsRound();
         fill(round, bo);
         round.setRoundId(null);
@@ -140,6 +145,7 @@ public class GsRoundServiceImpl implements IGsRoundService {
         requireStatus(round, GsRoundStatus.DRAFT, "只有草稿轮次可以修改");
         checkDates(bo);
         checkVersion(bo.getProjectId(), bo.getVersionId());
+        roundExamService.requireUsable(bo.getProjectId(), examVersionOf(bo));
         int rows = baseMapper.update(null, new LambdaUpdateWrapper<GsRound>()
             .eq(GsRound::getRoundId, round.getRoundId())
             .eq(GsRound::getStatus, GsRoundStatus.DRAFT)
@@ -148,7 +154,8 @@ public class GsRoundServiceImpl implements IGsRoundService {
             .set(GsRound::getVersionId, bo.getVersionId())
             .set(GsRound::getStartDate, bo.getStartDate())
             .set(GsRound::getEndDate, bo.getEndDate())
-            .set(GsRound::getAdmissionRequired, Boolean.TRUE.equals(bo.getAdmissionRequired())));
+            .set(GsRound::getAdmissionRequired, Boolean.TRUE.equals(bo.getAdmissionRequired()))
+            .set(GsRound::getExamVersionId, examVersionOf(bo)));
         if (rows == 0) {
             throw new ServiceException(STALE);
         }
@@ -409,6 +416,7 @@ public class GsRoundServiceImpl implements IGsRoundService {
         GsRound round = requireRound(roundId);
         GsRoundStateMachine.transit(round.getStatus(), GsRoundStatus.RUNNING);
         checkVersion(round.getProjectId(), round.getVersionId());
+        roundExamService.requireUsable(round.getProjectId(), round.getExamVersionId());
         GsConfigVo config = configService.get();
         // 先条件更新 draft 到 running：拿到轮次行锁，之后名单的增删导入都要等本事务结束，
         // 并发发布也只有一个成功。名单与任务在同一事务内读取和生成
@@ -489,6 +497,41 @@ public class GsRoundServiceImpl implements IGsRoundService {
         }
         baseMapper.update(null, new LambdaUpdateWrapper<GsRound>()
             .eq(GsRound::getRoundId, roundId).set(GsRound::getFinishedTime, new Date()));
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void changeExam(Long roundId, Long examVersionId) {
+        GsTenantGuard.requireBrandTenant();
+        GsRound round = requireRound(roundId);
+        if (!GsRoundStatus.RUNNING.equals(round.getStatus()) && !GsRoundStatus.CLOSING.equals(round.getStatus())) {
+            throw new ServiceException("只有执行中或收尾中的轮次可以更换考试，草稿轮次请直接修改");
+        }
+        if (!Boolean.TRUE.equals(round.getAdmissionRequired())) {
+            throw new ServiceException("本轮不要求准入，不需要考试");
+        }
+        if (Objects.equals(round.getExamVersionId(), examVersionId)) {
+            throw new ServiceException("本轮已在使用该版本");
+        }
+        roundExamService.requireUsable(round.getProjectId(), examVersionId);
+        int rows = baseMapper.update(null, new LambdaUpdateWrapper<GsRound>()
+            .eq(GsRound::getRoundId, roundId)
+            .eq(GsRound::getStatus, round.getStatus())
+            .set(GsRound::getExamVersionId, examVersionId));
+        if (rows == 0) {
+            throw new ServiceException(STALE);
+        }
+        Map<String, Object> before = new HashMap<>();
+        before.put("examVersionId", round.getExamVersionId());
+        Map<String, Object> after = new HashMap<>();
+        after.put("examVersionId", examVersionId);
+        auditLogService.record(GsAuditLogService.BIZ_ROUND, roundId, "change_exam", before, after, null);
+    }
+
+    @Override
+    public List<GsExamOptionVo> examOptions(Long projectId) {
+        GsTenantGuard.requireBrandTenant();
+        return roundExamService.options(projectId);
     }
 
     /**
@@ -612,6 +655,12 @@ public class GsRoundServiceImpl implements IGsRoundService {
         round.setStartDate(bo.getStartDate());
         round.setEndDate(bo.getEndDate());
         round.setAdmissionRequired(Boolean.TRUE.equals(bo.getAdmissionRequired()));
+        round.setExamVersionId(examVersionOf(bo));
+    }
+
+    /** 不要求准入的轮次不需要考试 */
+    private static Long examVersionOf(GsRoundBo bo) {
+        return Boolean.TRUE.equals(bo.getAdmissionRequired()) ? bo.getExamVersionId() : null;
     }
 
     private static Long currentUserId() {
@@ -640,6 +689,7 @@ public class GsRoundServiceImpl implements IGsRoundService {
             .select("round_id", "count(*) as cnt").in("round_id", roundIds).groupBy("round_id")));
         Map<Long, Long> taskCounts = countBy(taskMapper.selectMaps(new QueryWrapper<GsTask>()
             .select("round_id", "count(*) as cnt").in("round_id", roundIds).groupBy("round_id")));
+        Map<Long, GsExamOptionVo> exams = roundExamService.labels(rounds.stream().map(GsRound::getExamVersionId).toList());
         List<GsRoundVo> list = new ArrayList<>(rounds.size());
         for (GsRound r : rounds) {
             GsRoundVo vo = new GsRoundVo();
@@ -661,6 +711,13 @@ public class GsRoundServiceImpl implements IGsRoundService {
             vo.setStartDate(r.getStartDate());
             vo.setEndDate(r.getEndDate());
             vo.setAdmissionRequired(r.getAdmissionRequired());
+            vo.setExamVersionId(r.getExamVersionId());
+            GsExamOptionVo exam = r.getExamVersionId() == null ? null : exams.get(r.getExamVersionId());
+            if (exam != null) {
+                vo.setExamPaperId(exam.paperId());
+                vo.setExamPaperName(exam.paperName());
+                vo.setExamVersionNo(exam.versionNo());
+            }
             vo.setStatus(r.getStatus());
             vo.setStoreCount(storeCounts.getOrDefault(r.getRoundId(), 0L));
             vo.setTaskCount(taskCounts.getOrDefault(r.getRoundId(), 0L));

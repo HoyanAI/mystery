@@ -29,6 +29,8 @@ import org.dromara.gs.dispatch.domain.vo.GsInviteResultVo;
 import org.dromara.gs.dispatch.service.GsAdmissionService;
 import org.dromara.gs.dispatch.service.GsRepeatRule;
 import org.dromara.gs.dispatch.service.IGsDispatchService;
+import org.dromara.gs.exam.engine.ExamStates;
+import org.dromara.gs.exam.service.GsRoundExamService;
 import org.dromara.gs.invitation.GsInvitationStatus;
 import org.dromara.gs.invitation.domain.GsAdmission;
 import org.dromara.gs.invitation.domain.GsInvitation;
@@ -97,6 +99,7 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
     private final GsInvitationService invitationService;
     private final GsTaskOpenService openService;
     private final GsAdmissionService admissionService;
+    private final GsRoundExamService roundExamService;
     private final GsAuditLogService auditLogService;
     private final GsNotifyService notifyService;
     private final TransactionTemplate tx;
@@ -105,7 +108,7 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
                                  GsInvitationMapper invitationMapper, GsAdmissionMapper admissionMapper,
                                  GsRepeatRule repeatRule, GsAnswerSheetMapper answerSheetMapper, GsInvitationService invitationService,
                                  GsTaskOpenService openService, GsAdmissionService admissionService,
-                                 GsAuditLogService auditLogService,
+                                 GsRoundExamService roundExamService, GsAuditLogService auditLogService,
                                  GsNotifyService notifyService, PlatformTransactionManager transactionManager) {
         this.taskMapper = taskMapper;
         this.roundMapper = roundMapper;
@@ -117,6 +120,7 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
         this.invitationService = invitationService;
         this.openService = openService;
         this.admissionService = admissionService;
+        this.roundExamService = roundExamService;
         this.auditLogService = auditLogService;
         this.notifyService = notifyService;
         this.tx = new TransactionTemplate(transactionManager);
@@ -339,8 +343,11 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
         Set<Long> openVisitors = list.stream()
             .filter(i -> GsInvitationStatus.OPEN.contains(i.getStatus()) && !expired(i, now))
             .map(GsInvitation::getVisitorId).collect(Collectors.toSet());
-        Map<Long, String> blocked = openVisitors.isEmpty() ? Map.of()
-            : repeatRule.blockedReasons(requireRound(task.getRoundId()), openVisitors, now);
+        GsRound round = list.isEmpty() ? null : requireRound(task.getRoundId());
+        Map<Long, String> blocked = openVisitors.isEmpty() ? Map.of() : repeatRule.blockedReasons(round, openVisitors, now);
+        Map<Long, ExamStates.Progress> exams = round == null ? Map.of()
+            : roundExamService.progress(round, visitors.keySet());
+        Map<Long, GsAdmission> admissions = exams.isEmpty() ? Map.of() : loadAdmissions(round.getRoundId(), exams.keySet());
         List<GsInvitationVo> rows = new ArrayList<>(list.size());
         for (GsInvitation inv : list) {
             GsInvitationVo vo = new GsInvitationVo();
@@ -352,6 +359,11 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
             vo.setStatus(expired(inv, now) ? GsInvitationStatus.EXPIRED : inv.getStatus());
             if (GsInvitationStatus.OPEN.contains(vo.getStatus())) {
                 vo.setBlockedReason(blocked.get(inv.getVisitorId()));
+            }
+            ExamStates.Progress exam = exams.get(inv.getVisitorId());
+            if (exam != null) {
+                vo.setExamStatus(passed(admissions.get(inv.getVisitorId())) ? ExamStates.PASSED : exam.state());
+                vo.setExamAttempts(exam.total());
             }
             vo.setSentTime(inv.getSentTime());
             vo.setExpireTime(inv.getExpireTime());
@@ -434,7 +446,10 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
         // 开放规则
         task.setStatus(GsTaskStatus.GATED);
         task.setVisitorId(inv.getVisitorId());
-        openService.tryOpen(task);
+        // 免考会写入准入并推进任务，不符合时按普通规则判断
+        if (!roundExamService.applyReuse(round, inv.getVisitorId())) {
+            openService.tryOpen(task);
+        }
     }
 
     // ---------------------------------------------------------------- 撤销
@@ -457,17 +472,15 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
     @Override
     public List<GsAdmissionVo> admissions(Long roundId) {
         GsTenantGuard.requireBrandTenant();
-        requireRound(roundId);
+        GsRound round = requireRound(roundId);
         List<Map<String, Object>> groups = taskMapper.selectMaps(new QueryWrapper<GsTask>()
             .select("visitor_id", "count(*) as task_count")
             .eq("round_id", roundId).isNotNull("visitor_id").ne("status", GsTaskStatus.CANCELLED)
             .groupBy("visitor_id").orderByAsc("visitor_id"));
         List<Long> ids = groups.stream().map(m -> ((Number) m.get("visitor_id")).longValue()).toList();
         Map<Long, GsVisitor> visitors = loadVisitors(ids);
-        Map<Long, GsAdmission> admissions = ids.isEmpty() ? Map.of()
-            : admissionMapper.selectList(new LambdaQueryWrapper<GsAdmission>()
-                    .eq(GsAdmission::getRoundId, roundId).in(GsAdmission::getVisitorId, ids))
-                .stream().collect(Collectors.toMap(GsAdmission::getVisitorId, Function.identity()));
+        Map<Long, GsAdmission> admissions = loadAdmissions(roundId, ids);
+        Map<Long, ExamStates.Progress> exams = roundExamService.progress(round, ids);
         List<GsAdmissionVo> rows = new ArrayList<>(groups.size());
         for (Map<String, Object> g : groups) {
             Long vid = ((Number) g.get("visitor_id")).longValue();
@@ -477,7 +490,13 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
             vo.setVisitorId(vid);
             vo.setVisitorName(displayName(v));
             vo.setAuthStatus(v == null ? null : v.getAuthStatus());
-            vo.setPassed(a != null && Boolean.TRUE.equals(a.getPassed()));
+            vo.setPassed(passed(a));
+            vo.setSource(a == null ? null : a.getSource());
+            ExamStates.Progress exam = exams.get(vid);
+            if (exam != null) {
+                vo.setExamStatus(passed(a) ? ExamStates.PASSED : exam.state());
+                vo.setExamAttempts(exam.total());
+            }
             vo.setPassedTime(a == null ? null : a.getPassedTime());
             vo.setTaskCount(((Number) g.get("task_count")).intValue());
             rows.add(vo);
@@ -496,6 +515,16 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
     }
 
     // ---------------------------------------------------------------- 辅助
+
+    private Map<Long, GsAdmission> loadAdmissions(Long roundId, Collection<Long> visitorIds) {
+        return visitorIds.isEmpty() ? Map.of() : admissionMapper.selectList(new LambdaQueryWrapper<GsAdmission>()
+                .eq(GsAdmission::getRoundId, roundId).in(GsAdmission::getVisitorId, visitorIds))
+            .stream().collect(Collectors.toMap(GsAdmission::getVisitorId, Function.identity()));
+    }
+
+    private static boolean passed(GsAdmission a) {
+        return a != null && Boolean.TRUE.equals(a.getPassed());
+    }
 
     /** 回复截止时间只影响尚未响应的邀请。 */
     private static boolean expired(GsInvitation inv, Date now) {

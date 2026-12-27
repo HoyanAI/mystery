@@ -153,6 +153,14 @@ public class GsExamMaterialService {
         });
     }
 
+    /** 查看地址，本地存储返回 null。调用方负责检查访问权限 */
+    String presign(GsExamMaterial m) {
+        if (!store.mode().equals(m.getStore())) {
+            throw new ServiceException("培训材料暂不可用");
+        }
+        return store.presignDownload(m.getObjectKey(), VIEW_URL_TTL);
+    }
+
     /** 供本地存储的内容接口使用：检查与 {@link #url} 一致 */
     public GsExamMaterial requireViewable(GsExamSpace space, Long materialId) {
         return space.run(GsExamSpace.LIST, () -> requireSavedOne(space, materialId));
@@ -178,6 +186,29 @@ public class GsExamMaterialService {
                 .in(GsExamMaterial::getMaterialId, ids))
             .stream().collect(Collectors.toMap(GsExamMaterial::getMaterialId, Function.identity()));
         return ids.stream().map(found::get).filter(m -> m != null).toList();
+    }
+
+    /** 复制到另一份试卷：只新增记录，与原材料共用同一个存储文件。已保存的材料文件从不删除，所以可以共用 */
+    List<Long> copy(Long fromPaperId, Long toPaperId, List<Long> ids) {
+        List<Long> result = new ArrayList<>();
+        for (GsExamMaterial s : listSaved(fromPaperId, ids)) {
+            GsExamMaterial m = new GsExamMaterial();
+            m.setMaterialId(IdWorker.getId());
+            m.setPaperId(toPaperId);
+            m.setTitle(s.getTitle());
+            m.setKind(s.getKind());
+            m.setFileName(s.getFileName());
+            m.setContentType(s.getContentType());
+            m.setFileSize(s.getFileSize());
+            m.setPartSize(s.getPartSize());
+            m.setPartCount(s.getPartCount());
+            m.setObjectKey(s.getObjectKey());
+            m.setStore(s.getStore());
+            m.setStatus(s.getStatus());
+            materialMapper.insert(m);
+            result.add(m.getMaterialId());
+        }
+        return result;
     }
 
     /** 要求这些材料都属于该试卷且已上传完成。必须在试卷所属租户里调用 */

@@ -34,6 +34,11 @@ public class GsRoundVo implements Serializable {
     @JsonFormat(pattern = "yyyy-MM-dd")
     private LocalDate endDate;
     private Boolean admissionRequired;
+    /** 本轮考试的试卷版本，空表示没有配置考试 */
+    private Long examVersionId;
+    private Long examPaperId;
+    private String examPaperName;
+    private Integer examVersionNo;
     /** draft、running、closing、finished */
     private String status;
     /** 名单门店数 */

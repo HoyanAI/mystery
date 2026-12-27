@@ -164,4 +164,28 @@ class GsReminderServiceTest {
         }
         verify(notifyService, never()).reminder(any(), any(), any(), anyString(), anyInt());
     }
+
+    @Test
+    void examReminderUsesAssignedTimeAndDedupes() {
+        GsTask t = task("T1", 1, GsTaskStatus.GATED, null);
+        t.setAssignedTime(new Date(System.currentTimeMillis() - 80 * 3600_000L));
+        when(taskMapper.selectList(any(Wrapper.class))).thenReturn(List.of(t));
+        GsRound round = new GsRound();
+        round.setRoundId(5L);
+        round.setConfigSnapshot("{\"reminderHours\":72,\"reminderDaysEnabled\":false}");
+        when(roundMapper.selectById(5L)).thenReturn(round);
+        GsVisitor v = new GsVisitor();
+        v.setStatus("0");
+        when(visitorMapper.selectById(9L)).thenReturn(v);
+        org.mockito.ArgumentCaptor<GsTaskReminder> saved = org.mockito.ArgumentCaptor.forClass(GsTaskReminder.class);
+        when(reminderMapper.insert(any(GsTaskReminder.class))).thenReturn(1).thenThrow(new DuplicateKeyException("dup"));
+        try (MockedStatic<TenantHelper> ignored = tenantHelper(new ArrayList<>())) {
+            assertEquals(1, service().remindExamDue());
+            assertEquals(0, service().remindExamDue());
+        }
+        verify(reminderMapper, times(2)).insert(saved.capture());
+        assertEquals("exam_hours", saved.getValue().getKind());
+        assertEquals(t.getAssignedTime(), saved.getValue().getReadyTime());
+        verify(notifyService, times(1)).examReminder(v, t, round, "hours", 72);
+    }
 }

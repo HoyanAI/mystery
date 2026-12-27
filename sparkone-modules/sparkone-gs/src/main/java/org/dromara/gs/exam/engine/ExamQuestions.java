@@ -5,8 +5,13 @@ import org.dromara.gs.questionnaire.engine.QuestionnaireJson;
 import tools.jackson.core.type.TypeReference;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -103,6 +108,39 @@ public final class ExamQuestions {
             throw new ServiceException(name + "不能超过 " + max + " 个字");
         }
         return t;
+    }
+
+    /** 某次考试的题目顺序。以考试记录编号为种子，同一次考试刷新后顺序不变，不需要另外保存 */
+    public static List<ExamQuestion> ordered(List<ExamQuestion> questions, boolean shuffle, long attemptId) {
+        if (!shuffle) {
+            return questions;
+        }
+        List<ExamQuestion> result = new ArrayList<>(questions);
+        Collections.shuffle(result, new Random(attemptId));
+        return List.copyOf(result);
+    }
+
+    /** 检查交卷内容：题目和选项必须属于本卷 */
+    public static Map<String, List<String>> checkAnswers(List<ExamQuestion> questions, Map<String, List<String>> source) {
+        Map<String, ExamQuestion> byKey = new HashMap<>();
+        questions.forEach(q -> byKey.put(q.key(), q));
+        Map<String, List<String>> result = new LinkedHashMap<>();
+        source.forEach((key, chosen) -> {
+            ExamQuestion q = byKey.get(key);
+            if (q == null) {
+                throw new ServiceException("作答内容与试卷不符，请返回后重新进入考试");
+            }
+            List<String> values = chosen == null ? List.of() : chosen.stream().distinct().toList();
+            Set<String> valid = new HashSet<>();
+            q.options().forEach(o -> valid.add(o.value()));
+            if (!valid.containsAll(values) || (!MULTI.equals(q.kind()) && values.size() > 1)) {
+                throw new ServiceException("作答内容与试卷不符，请返回后重新进入考试");
+            }
+            if (!values.isEmpty()) {
+                result.put(key, values);
+            }
+        });
+        return result;
     }
 
     /** 发布前的完整检查，返回全部问题；空列表表示可以发布 */

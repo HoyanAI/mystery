@@ -73,6 +73,12 @@ public class GsVisitor extends BaseEntity {
     /** 驳回原因 */
     private String authRejectReason;
 
+    /** 通识考试通过时间，空表示未通过 */
+    private Date examPassedTime;
+
+    /** 通识考试通过时的试卷版本 */
+    private Long examVersionId;
+
     /** 已完成任务数 */
     private Integer completedCount;
 

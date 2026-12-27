@@ -83,6 +83,14 @@ public class GsNotifyService {
             BIZ_REMINDER, task.getTaskId());
     }
 
+    /** 待考试提醒 */
+    public void examReminder(GsVisitor visitor, GsTask task, GsRound round, String kind, int amount) {
+        GsMailTemplates.Info info = info(task, round);
+        String url = visitorOrigin == null ? null : visitorOrigin.resolve("/#/exams/" + round.getRoundId()).toASCIIString();
+        deliver(visitor, GsMailTemplates.examReminderSubject(info), GsMailTemplates.examReminderBody(info, kind, amount, url),
+            BIZ_REMINDER, task.getTaskId());
+    }
+
     /**
      * 申诉裁定结果通知发起人（驳回或改分）。收件地址由调用方从账号取，为空时只记一条失败记录
      */

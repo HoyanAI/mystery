@@ -44,7 +44,8 @@ public class GsReminderJob {
         }
         try {
             int n = reminderService.remindDue();
-            log.info("[gsReminderJob] reminded={}", n);
+            int exams = reminderService.remindExamDue();
+            log.info("[gsReminderJob] reminded={}, exams={}", n, exams);
         } catch (Exception e) {
             log.error("[gsReminderJob] 执行失败", e);
         }

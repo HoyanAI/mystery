@@ -7,6 +7,7 @@ import org.dromara.common.core.constant.SystemConstants;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.core.utils.DateUtils;
 import org.dromara.common.core.utils.StringUtils;
+import org.dromara.gs.exam.service.GsGlobalExamGate;
 import org.dromara.gs.visitor.GsVisitorConstants;
 import org.dromara.gs.visitor.domain.GsVisitor;
 import org.dromara.gs.visitor.domain.GsBlacklist;
@@ -40,6 +41,7 @@ public class GsVisitorAuthServiceImpl implements IGsVisitorAuthService {
     private final GsVisitorMapper baseMapper;
     private final GsBlacklistMapper blacklistMapper;
     private final GsVisitorSmsService smsService;
+    private final GsGlobalExamGate examGate;
 
     /** 身份证号哈希密钥 */
     @Value("${gs.visitor.id-hash-key}")
@@ -92,6 +94,7 @@ public class GsVisitorAuthServiceImpl implements IGsVisitorAuthService {
         // 身份证号对本人也打码，不依赖 @Sensitive 的权限判断
         vo.setIdCard(StringUtils.isBlank(visitor.getIdCard()) ? null : DesensitizedUtil.idCardNum(visitor.getIdCard(), 3, 4));
         vo.setCommitmentSigned(visitor.getCommitmentSignedTime() != null);
+        vo.setExamRequired(examGate.pending(visitor));
         return vo;
     }
 
@@ -107,6 +110,7 @@ public class GsVisitorAuthServiceImpl implements IGsVisitorAuthService {
         if (!GsVisitorConstants.STATUS_NORMAL.equals(visitor.getStatus())) {
             throw new ServiceException("账号状态异常，不能提交认证");
         }
+        examGate.requirePassed(visitor);
         if (!Boolean.TRUE.equals(bo.getCommitmentAccepted())) {
             throw new ServiceException("请阅读并同意承诺书");
         }

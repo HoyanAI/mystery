@@ -45,6 +45,9 @@ public class GsRoundBo {
     /** 是否要求准入 */
     private Boolean admissionRequired;
 
+    /** 本轮考试的试卷版本，可空。不要求准入时忽略 */
+    private Long examVersionId;
+
     /** 状态（仅查询用） */
     private String status;
 }

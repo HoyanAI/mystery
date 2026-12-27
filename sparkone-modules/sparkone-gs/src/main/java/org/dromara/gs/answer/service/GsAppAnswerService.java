@@ -172,6 +172,7 @@ public class GsAppAnswerService {
             vo.setStoreCode(t.getStoreCode());
             vo.setCity(t.getCity());
             vo.setAddress(t.getAddress());
+            vo.setRoundId(t.getRoundId());
             vo.setRoundName(round == null ? null : round.getRoundName());
             GsAnswerSheet sheet = sheets.get(t.getTaskId());
             vo.setSubmitCount(sheet == null || sheet.getSubmitCount() == null ? 0 : sheet.getSubmitCount());

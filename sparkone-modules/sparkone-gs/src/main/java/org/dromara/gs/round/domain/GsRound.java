@@ -42,6 +42,9 @@ public class GsRound extends TenantEntity {
     /** 是否要求准入 */
     private Boolean admissionRequired;
 
+    /** 本轮考试的试卷版本，空表示没有配置考试 */
+    private Long examVersionId;
+
     /** 状态，见 GsRoundStatus */
     private String status;
 

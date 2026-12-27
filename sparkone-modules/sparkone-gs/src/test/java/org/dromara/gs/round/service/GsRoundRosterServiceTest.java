@@ -51,7 +51,7 @@ class GsRoundRosterServiceTest {
     private final GsStoreMapper stores = mock(GsStoreMapper.class);
     private final GsTaskMapper tasks = mock(GsTaskMapper.class);
     private final GsAuditLogService audit = mock(GsAuditLogService.class);
-    private final GsRoundServiceImpl service = new GsRoundServiceImpl(rounds, roster, tasks, stores, null, null, null, null, audit, null);
+    private final GsRoundServiceImpl service = new GsRoundServiceImpl(rounds, roster, tasks, stores, null, null, null, null, audit, null, null);
 
     @BeforeAll
     static void initTableInfo() {

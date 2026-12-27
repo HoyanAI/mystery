@@ -20,6 +20,8 @@ public record GsReminderPolicy(boolean hoursEnabled, int hours, boolean daysEnab
 
     public static final String KIND_HOURS = "hours";
     public static final String KIND_DAYS = "days";
+    /** 待考试提醒的类型前缀，与上面两类组合使用 */
+    public static final String EXAM_PREFIX = "exam_";
 
     private static final long HOUR_MS = 3600_000L;
     private static final long DAY_MS = 24 * HOUR_MS;

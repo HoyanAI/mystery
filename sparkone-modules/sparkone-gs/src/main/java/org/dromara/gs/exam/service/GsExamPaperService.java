@@ -42,7 +42,8 @@ public class GsExamPaperService {
     private static final String NOT_FOUND = "试卷不存在";
 
     /** 参与哈希的草稿内容；免考开关不进版本，改它不算未发布的修改 */
-    private record DraftContent(List<ExamQuestion> questions, List<Long> materials, Integer passRate, Integer maxAttempts) {
+    private record DraftContent(List<ExamQuestion> questions, List<Long> materials, Integer passRate, Integer maxAttempts,
+                                boolean shuffle) {
     }
 
     private final GsExamPaperMapper paperMapper;
@@ -99,14 +100,39 @@ public class GsExamPaperService {
             p.setPaperName(bo.getPaperName().strip());
             p.setPassRate(100);
             p.setMaxAttempts(0);
+            p.setShuffle(false);
             p.setReusePassed(false);
             p.setDraftQuestions("[]");
             p.setDraftMaterials("[]");
-            p.setDraftHash(hash(new DraftContent(List.of(), List.of(), 100, 0)));
+            p.setDraftHash(hash(new DraftContent(List.of(), List.of(), 100, 0, false)));
             p.setLatestVersionNo(0);
             p.setStatus("0");
             paperMapper.insert(p);
             return p.getPaperId();
+        });
+    }
+
+    /**
+     * 把试卷当前草稿复制成目标项目下的新试卷，返回新试卷编号。新试卷未发布，与原试卷互不影响
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Long copy(GsExamSpace space, Long paperId, GsExamPaperBo bo) {
+        Long id = create(space, bo);
+        return space.run(GsExamSpace.EDIT, () -> {
+            GsExamPaper source = require(space, paperId);
+            List<ExamQuestion> questions = ExamQuestions.read(source.getDraftQuestions());
+            List<Long> materials = materialService.copy(paperId, id, GsExamMaterialService.readIds(source.getDraftMaterials()));
+            paperMapper.update(null, new LambdaUpdateWrapper<GsExamPaper>()
+                .eq(GsExamPaper::getPaperId, id)
+                .set(GsExamPaper::getDraftQuestions, QuestionnaireJson.write(questions))
+                .set(GsExamPaper::getDraftMaterials, QuestionnaireJson.write(materials))
+                .set(GsExamPaper::getPassRate, source.getPassRate())
+                .set(GsExamPaper::getMaxAttempts, source.getMaxAttempts())
+                .set(GsExamPaper::getShuffle, source.getShuffle())
+                .set(GsExamPaper::getReusePassed, source.getReusePassed())
+                .set(GsExamPaper::getDraftHash, hash(new DraftContent(questions, materials, source.getPassRate(),
+                    source.getMaxAttempts(), Boolean.TRUE.equals(source.getShuffle())))));
+            return id;
         });
     }
 
@@ -117,6 +143,7 @@ public class GsExamPaperService {
             List<ExamQuestion> questions = ExamQuestions.normalizeDraft(bo.getQuestions());
             List<Long> materials = bo.getMaterialIds() == null ? List.of() : List.copyOf(bo.getMaterialIds());
             materialService.requireSaved(paperId, materials);
+            boolean shuffle = Boolean.TRUE.equals(bo.getShuffle());
             boolean reuse = space == GsExamSpace.PROJECT && Boolean.TRUE.equals(bo.getReusePassed());
             paperMapper.update(null, new LambdaUpdateWrapper<GsExamPaper>()
                 .eq(GsExamPaper::getPaperId, paperId)
@@ -125,8 +152,10 @@ public class GsExamPaperService {
                 .set(GsExamPaper::getDraftMaterials, QuestionnaireJson.write(materials))
                 .set(GsExamPaper::getPassRate, bo.getPassRate())
                 .set(GsExamPaper::getMaxAttempts, bo.getMaxAttempts())
+                .set(GsExamPaper::getShuffle, shuffle)
                 .set(GsExamPaper::getReusePassed, reuse)
-                .set(GsExamPaper::getDraftHash, hash(new DraftContent(questions, materials, bo.getPassRate(), bo.getMaxAttempts()))));
+                .set(GsExamPaper::getDraftHash, hash(new DraftContent(questions, materials, bo.getPassRate(),
+                    bo.getMaxAttempts(), shuffle))));
             return null;
         });
     }
@@ -170,6 +199,7 @@ public class GsExamPaperService {
             v.setMaterials(p.getDraftMaterials());
             v.setPassRate(p.getPassRate());
             v.setMaxAttempts(p.getMaxAttempts());
+            v.setShuffle(p.getShuffle());
             v.setContentHash(p.getDraftHash());
             v.setPublishedBy(LoginHelper.getUserId());
             v.setPublishedTime(new Date());
@@ -226,13 +256,14 @@ public class GsExamPaperService {
                     vo.setMaterialCount(GsExamMaterialService.readIds(v.getMaterials()).size());
                     vo.setPassRate(v.getPassRate());
                     vo.setMaxAttempts(v.getMaxAttempts());
+                    vo.setShuffle(v.getShuffle());
                     vo.setPublishedTime(v.getPublishedTime());
                     return vo;
                 }).toList();
         });
     }
 
-    private GsExamPaper require(GsExamSpace space, Long paperId) {
+    GsExamPaper require(GsExamSpace space, Long paperId) {
         GsExamPaper p = paperMapper.selectById(paperId);
         // 归属不符按不存在处理，避免用项目接口操作通识试卷
         if (p == null || !space.code().equals(p.getScope())) {
@@ -269,6 +300,7 @@ public class GsExamPaperService {
         vo.setPaperName(p.getPaperName());
         vo.setPassRate(p.getPassRate());
         vo.setMaxAttempts(p.getMaxAttempts());
+        vo.setShuffle(p.getShuffle());
         vo.setReusePassed(p.getReusePassed());
         vo.setLatestVersionNo(p.getLatestVersionNo());
         vo.setChanged(publishedHash != null && !publishedHash.equals(p.getDraftHash()));

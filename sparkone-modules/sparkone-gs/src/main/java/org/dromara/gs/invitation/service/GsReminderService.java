@@ -11,6 +11,7 @@ import org.dromara.gs.round.mapper.GsRoundMapper;
 import org.dromara.gs.task.GsTaskStatus;
 import org.dromara.gs.task.domain.GsTask;
 import org.dromara.gs.task.mapper.GsTaskMapper;
+import org.dromara.gs.visitor.GsVisitorConstants;
 import org.dromara.gs.visitor.domain.GsVisitor;
 import org.dromara.gs.visitor.mapper.GsVisitorMapper;
 import org.springframework.dao.DuplicateKeyException;
@@ -122,7 +123,72 @@ public class GsReminderService {
             GsRound round = rounds.get(task.getRoundId());
             GsReminderPolicy policy = GsReminderPolicy.parse(round == null ? null : round.getConfigSnapshot());
             for (String kind : policy.dueKinds(task.getStatus(), task.getReadyTime(), now)) {
-                if (remindOnce(task, round, visitors.get(task.getVisitorId()), kind, policy.amount(kind), now)) {
+                GsVisitor visitor = visitors.get(task.getVisitorId());
+                if (remindOnce(task, kind, task.getReadyTime(), now,
+                    () -> notifyService.reminder(visitor, task, round, kind, policy.amount(kind)))) {
+                    sent++;
+                }
+            }
+        }
+        return sent;
+    }
+
+    /**
+     * 提醒已确认承接、但还没通过本轮考试的人。时长沿用同一套提醒设置，从确认承接的时间起算
+     *
+     * @return 发出的提醒数
+     */
+    public int remindExamDue() {
+        Date now = new Date();
+        Date cutoff = new Date(now.getTime() - GsReminderPolicy.minimumWindowMillis());
+        Supplier<List<GsTask>> query = () -> taskMapper.selectList(waitingExam(cutoff)
+            .select(GsTask::getTenantId, GsTask::getTaskId)
+            .notExists("select 1 from gs_task_reminder r where r.task_id = gs_task.task_id"
+                + " and r.kind = 'exam_days' and r.ready_time = gs_task.assigned_time"
+                + " and exists (select 1 from gs_task_reminder h where h.task_id = gs_task.task_id"
+                + " and h.kind = 'exam_hours' and h.ready_time = gs_task.assigned_time)")
+            .orderByAsc(GsTask::getAssignedTime)
+            .last("limit " + BATCH_LIMIT));
+        Map<String, List<Long>> byTenant = new LinkedHashMap<>();
+        for (GsTask t : TenantHelper.ignore(query)) {
+            byTenant.computeIfAbsent(t.getTenantId(), k -> new ArrayList<>()).add(t.getTaskId());
+        }
+        int total = 0;
+        for (Map.Entry<String, List<Long>> e : byTenant.entrySet()) {
+            try {
+                Integer n = TenantHelper.dynamic(e.getKey(), () -> remindExamInTenant(e.getValue(), cutoff, now));
+                total += n == null ? 0 : n;
+            } catch (Exception ex) {
+                log.error("租户 {} 考试提醒处理失败", e.getKey(), ex);
+            }
+        }
+        return total;
+    }
+
+    /** 待准入、本轮配置了考试、还没有准入通过的任务 */
+    private static LambdaQueryWrapper<GsTask> waitingExam(Date cutoff) {
+        return new LambdaQueryWrapper<GsTask>()
+            .eq(GsTask::getStatus, GsTaskStatus.GATED)
+            .isNotNull(GsTask::getVisitorId)
+            .le(GsTask::getAssignedTime, cutoff)
+            .exists("select 1 from gs_round r where r.round_id = gs_task.round_id"
+                + " and r.admission_required and r.exam_version_id is not null and r.status in ('running', 'closing')")
+            .notExists("select 1 from gs_admission a where a.round_id = gs_task.round_id"
+                + " and a.visitor_id = gs_task.visitor_id and a.passed");
+    }
+
+    private int remindExamInTenant(List<Long> taskIds, Date cutoff, Date now) {
+        int sent = 0;
+        for (GsTask task : taskMapper.selectList(waitingExam(cutoff).in(GsTask::getTaskId, taskIds))) {
+            GsRound round = roundMapper.selectById(task.getRoundId());
+            GsVisitor visitor = visitorMapper.selectById(task.getVisitorId());
+            if (round == null || visitor == null || !GsVisitorConstants.STATUS_NORMAL.equals(visitor.getStatus())) {
+                continue;
+            }
+            GsReminderPolicy policy = GsReminderPolicy.parse(round.getConfigSnapshot());
+            for (String kind : policy.dueKinds(GsTaskStatus.READY, task.getAssignedTime(), now)) {
+                if (remindOnce(task, GsReminderPolicy.EXAM_PREFIX + kind, task.getAssignedTime(), now,
+                    () -> notifyService.examReminder(visitor, task, round, kind, policy.amount(kind)))) {
                     sent++;
                 }
             }
@@ -133,16 +199,16 @@ public class GsReminderService {
     /**
      * 插入去重记录并在提交后发邮件。同一周期已提醒过（唯一索引冲突）返回 false
      */
-    private boolean remindOnce(GsTask task, GsRound round, GsVisitor visitor, String kind, int amount, Date now) {
+    private boolean remindOnce(GsTask task, String kind, Date startTime, Date now, Runnable notify) {
         try {
             tx.executeWithoutResult(s -> {
                 GsTaskReminder r = new GsTaskReminder();
                 r.setTaskId(task.getTaskId());
                 r.setKind(kind);
-                r.setReadyTime(task.getReadyTime());
+                r.setReadyTime(startTime);
                 r.setSentTime(now);
                 reminderMapper.insert(r);
-                notifyService.reminder(visitor, task, round, kind, amount);
+                notify.run();
             });
             return true;
         } catch (DuplicateKeyException e) {

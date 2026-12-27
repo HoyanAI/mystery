@@ -16,6 +16,8 @@ import java.time.LocalDate;
 public class GsAppTaskVo {
     private Long taskId;
     private String tenantName;
+    /** 用于找到本轮考试，已放行的任务不返回 */
+    private Long roundId;
     private String roundName;
     private String storeName;
     private String storeCode;

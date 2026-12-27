@@ -60,7 +60,10 @@ public class GsExamLocalMaterialController {
     @SaCheckPermission(value = {"gs:exam:list", "gs:examGlobal:list"}, mode = SaMode.OR)
     @GetMapping("/content")
     public ResponseEntity<Resource> content(@PathVariable String scope, @PathVariable Long materialId) {
-        GsExamMaterial m = materialService.requireViewable(GsExamSpace.of(scope), materialId);
+        return serve(localStore, materialService.requireViewable(GsExamSpace.of(scope), materialId));
+    }
+
+    static ResponseEntity<Resource> serve(GsLocalObjectStore localStore, GsExamMaterial m) {
         Path file = localStore.existingObject(m.getObjectKey());
         if (file == null) {
             throw new ServiceException("培训材料文件不存在");

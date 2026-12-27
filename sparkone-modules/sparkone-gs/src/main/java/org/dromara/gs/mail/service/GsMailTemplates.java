@@ -97,6 +97,17 @@ public final class GsMailTemplates {
         return "您好，您承接的任务“" + s(i.storeName()) + "”已开放超过 " + when + "，请尽快完成。\n\n" + taskLines(i);
     }
 
+    public static String examReminderSubject(Info i) {
+        return "【" + s(i.brand()) + "】请完成考试：" + s(i.storeName());
+    }
+
+    public static String examReminderBody(Info i, String kind, int amount, String examUrl) {
+        String when = "hours".equals(kind) ? amount + " 小时" : amount + " 天";
+        return "您好，任务“" + s(i.storeName()) + "”已确定由您承接超过 " + when + "，您还没有通过本轮考试。通过后才能填写问卷，请尽快完成。\n"
+            + (examUrl == null ? "请登录访问员端，在首页进入考试。" : "请打开以下链接，登录访问员端后参加考试。\n" + examUrl)
+            + "\n\n" + taskLines(i);
+    }
+
     private static String taskLines(Info i) {
         StringBuilder sb = new StringBuilder();
         sb.append("品牌：").append(s(i.brand())).append('\n');

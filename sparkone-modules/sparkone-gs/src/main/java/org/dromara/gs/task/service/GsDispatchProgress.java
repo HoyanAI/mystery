@@ -5,6 +5,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import lombok.RequiredArgsConstructor;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.gs.dispatch.service.GsRepeatRule;
+import org.dromara.gs.exam.engine.ExamStates;
+import org.dromara.gs.exam.service.GsRoundExamService;
 import org.dromara.gs.invitation.GsInvitationStatus;
 import org.dromara.gs.invitation.domain.GsAdmission;
 import org.dromara.gs.invitation.domain.GsInvitation;
@@ -34,6 +36,7 @@ public class GsDispatchProgress {
     private final GsRoundMapper roundMapper;
     private final GsInvitationMapper invitationMapper;
     private final GsAdmissionMapper admissionMapper;
+    private final GsRoundExamService roundExamService;
     private final GsRepeatRule repeatRule;
 
     /** 一店可同时有人接受和等待回复，选人优先。 */
@@ -118,6 +121,8 @@ public class GsDispatchProgress {
                 .select(GsAdmission::getVisitorId).eq(GsAdmission::getRoundId, round.getRoundId())
                 .in(GsAdmission::getVisitorId, gated).eq(GsAdmission::getPassed, true))
                 .stream().map(GsAdmission::getVisitorId).collect(Collectors.toSet());
+        Map<Long, ExamStates.Progress> exams = roundExamService.progress(round,
+            gated.stream().filter(id -> !passed.contains(id)).toList());
         for (GsTaskVo row : rows) {
             row.setDispatchStage(row.getStatus());
             if (GsTaskStatus.UNASSIGNED.equals(row.getStatus())) {
@@ -127,8 +132,23 @@ public class GsDispatchProgress {
                 row.setAcceptedInviteCount(replies.accepted());
             } else if (GsTaskStatus.GATED.equals(row.getStatus())) {
                 describeGate(row, round, visitors.get(row.getVisitorId()), passed.contains(row.getVisitorId()));
+                describeExam(row, exams.get(row.getVisitorId()));
             }
         }
+    }
+
+    /** 本轮配置了考试时，把笼统的“待培训准入”换成具体的考试情况。 */
+    static void describeExam(GsTaskVo row, ExamStates.Progress exam) {
+        if (exam == null || row.getGateReason() == null) {
+            return;
+        }
+        String detail = switch (exam.state()) {
+            case ExamStates.DOING -> "待考试（考试中）";
+            case ExamStates.FAILED -> "待考试（已考 " + exam.total() + " 次未通过）";
+            case ExamStates.EXHAUSTED -> "待考试（次数已用完）";
+            default -> "待考试（未考）";
+        };
+        row.setGateReason(row.getGateReason().replace("待培训准入", detail));
     }
 
     /** 手工准入只处理培训条件，不能替代实名认证。 */

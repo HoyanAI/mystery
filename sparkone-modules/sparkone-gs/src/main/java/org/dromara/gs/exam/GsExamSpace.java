@@ -27,6 +27,7 @@ public enum GsExamSpace {
     public static final String LIST = "list";
     public static final String EDIT = "edit";
     public static final String PUBLISH = "publish";
+    public static final String RESET = "reset";
 
     private final String code;
     private final String permPrefix;
