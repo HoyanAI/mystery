@@ -20,6 +20,7 @@ import org.dromara.gs.dispatch.domain.bo.GsBatchInviteBo;
 import org.dromara.gs.dispatch.domain.bo.GsCandidateBo;
 import org.dromara.gs.dispatch.domain.bo.GsInviteBo;
 import org.dromara.gs.dispatch.domain.vo.GsBatchInviteResultVo;
+import org.dromara.gs.dispatch.service.GsAdmissionService;
 import org.dromara.gs.dispatch.service.GsRepeatRule;
 import org.dromara.gs.invitation.GsInvitationStatus;
 import org.dromara.gs.invitation.domain.GsInvitation;
@@ -91,7 +92,7 @@ class GsDispatchServiceImplTest {
         GsVisitorMapper visitors = mock(GsVisitorMapper.class);
         var service = new GsDispatchServiceImpl(tasks, rounds, visitors, mock(GsInvitationMapper.class),
             mock(GsAdmissionMapper.class), mock(GsRepeatRule.class), mock(GsAnswerSheetMapper.class),
-            mock(GsInvitationService.class), mock(GsTaskOpenService.class), mock(GsAuditLogService.class),
+            mock(GsInvitationService.class), mock(GsTaskOpenService.class), mock(GsAdmissionService.class), mock(GsAuditLogService.class),
             mock(GsNotifyService.class), mock(PlatformTransactionManager.class));
         GsCandidateBo query = new GsCandidateBo();
         query.setTaskId(10L);
@@ -147,7 +148,7 @@ class GsDispatchServiceImplTest {
         GsInvitationMapper invitations = mock(GsInvitationMapper.class);
         GsDispatchServiceImpl service = new GsDispatchServiceImpl(tasks, rounds, mock(GsVisitorMapper.class),
             invitations, mock(GsAdmissionMapper.class), new GsRepeatRule(tasks), mock(GsAnswerSheetMapper.class),
-            mock(GsInvitationService.class), mock(GsTaskOpenService.class), mock(GsAuditLogService.class),
+            mock(GsInvitationService.class), mock(GsTaskOpenService.class), mock(GsAdmissionService.class), mock(GsAuditLogService.class),
             mock(GsNotifyService.class), mock(PlatformTransactionManager.class));
         GsTask task = new GsTask();
         task.setRoundId(30L);
@@ -195,7 +196,7 @@ class GsDispatchServiceImplTest {
         GsRoundMapper rounds = mock(GsRoundMapper.class);
         GsDispatchServiceImpl service = new GsDispatchServiceImpl(tasks, rounds, mock(GsVisitorMapper.class),
             mock(GsInvitationMapper.class), mock(GsAdmissionMapper.class), new GsRepeatRule(tasks),
-            mock(GsAnswerSheetMapper.class), mock(GsInvitationService.class), mock(GsTaskOpenService.class),
+            mock(GsAnswerSheetMapper.class), mock(GsInvitationService.class), mock(GsTaskOpenService.class), mock(GsAdmissionService.class),
             mock(GsAuditLogService.class), mock(GsNotifyService.class), mock(PlatformTransactionManager.class));
         try (var tenant = mockStatic(TenantHelper.class)) {
             tenant.when(TenantHelper::getTenantId).thenReturn("000000");
@@ -240,7 +241,7 @@ class GsDispatchServiceImplTest {
         PlatformTransactionManager tx = mock(PlatformTransactionManager.class);
         GsDispatchServiceImpl service = new GsDispatchServiceImpl(tasks, rounds, visitors, invitations,
             mock(GsAdmissionMapper.class), new GsRepeatRule(tasks), mock(GsAnswerSheetMapper.class),
-            mock(GsInvitationService.class), open, mock(GsAuditLogService.class), notify, tx);
+            mock(GsInvitationService.class), open, mock(GsAdmissionService.class), mock(GsAuditLogService.class), notify, tx);
         GsRound round = new GsRound();
         round.setRoundId(30L);
         round.setProjectId(20L);
@@ -319,7 +320,7 @@ class GsDispatchServiceImplTest {
         GsInvitationService invitationService = mock(GsInvitationService.class);
         GsDispatchServiceImpl service = new GsDispatchServiceImpl(tasks, rounds, visitors,
             invitations, mock(GsAdmissionMapper.class), new GsRepeatRule(tasks), mock(GsAnswerSheetMapper.class),
-            invitationService, mock(GsTaskOpenService.class), mock(GsAuditLogService.class),
+            invitationService, mock(GsTaskOpenService.class), mock(GsAdmissionService.class), mock(GsAuditLogService.class),
             mock(GsNotifyService.class), tx);
         GsTask task = new GsTask();
         task.setTaskId(10L);
@@ -389,7 +390,7 @@ class GsDispatchServiceImplTest {
         GsNotifyService notify = mock(GsNotifyService.class);
         GsAnswerSheetMapper sheets = mock(GsAnswerSheetMapper.class);
         GsDispatchServiceImpl service = new GsDispatchServiceImpl(tasks, rounds, visitors, invitations,
-            admissions, new GsRepeatRule(tasks), sheets, invitationService, openService, audit, notify,
+            admissions, new GsRepeatRule(tasks), sheets, invitationService, openService, mock(GsAdmissionService.class), audit, notify,
             mock(PlatformTransactionManager.class));
         GsInvitation accepted = new GsInvitation();
         accepted.setTaskId(10L);

@@ -35,6 +35,7 @@ public class GsAuditLogService {
     public static final String BIZ_REPORT_FILE = "report_file";
     public static final String BIZ_APPEAL = "appeal";
     public static final String BIZ_SETTLEMENT = "settlement";
+    public static final String BIZ_EXAM = "exam";
 
     private final GsAuditLogMapper auditLogMapper;
 

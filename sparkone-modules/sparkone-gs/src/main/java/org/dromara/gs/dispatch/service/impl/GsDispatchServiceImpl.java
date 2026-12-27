@@ -26,6 +26,7 @@ import org.dromara.gs.dispatch.domain.vo.GsBatchInviteResultVo;
 import org.dromara.gs.dispatch.domain.vo.GsCandidateVo;
 import org.dromara.gs.dispatch.domain.vo.GsInvitationVo;
 import org.dromara.gs.dispatch.domain.vo.GsInviteResultVo;
+import org.dromara.gs.dispatch.service.GsAdmissionService;
 import org.dromara.gs.dispatch.service.GsRepeatRule;
 import org.dromara.gs.dispatch.service.IGsDispatchService;
 import org.dromara.gs.invitation.GsInvitationStatus;
@@ -95,6 +96,7 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
     private final GsAnswerSheetMapper answerSheetMapper;
     private final GsInvitationService invitationService;
     private final GsTaskOpenService openService;
+    private final GsAdmissionService admissionService;
     private final GsAuditLogService auditLogService;
     private final GsNotifyService notifyService;
     private final TransactionTemplate tx;
@@ -102,7 +104,8 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
     public GsDispatchServiceImpl(GsTaskMapper taskMapper, GsRoundMapper roundMapper, GsVisitorMapper visitorMapper,
                                  GsInvitationMapper invitationMapper, GsAdmissionMapper admissionMapper,
                                  GsRepeatRule repeatRule, GsAnswerSheetMapper answerSheetMapper, GsInvitationService invitationService,
-                                 GsTaskOpenService openService, GsAuditLogService auditLogService,
+                                 GsTaskOpenService openService, GsAdmissionService admissionService,
+                                 GsAuditLogService auditLogService,
                                  GsNotifyService notifyService, PlatformTransactionManager transactionManager) {
         this.taskMapper = taskMapper;
         this.roundMapper = roundMapper;
@@ -113,6 +116,7 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
         this.answerSheetMapper = answerSheetMapper;
         this.invitationService = invitationService;
         this.openService = openService;
+        this.admissionService = admissionService;
         this.auditLogService = auditLogService;
         this.notifyService = notifyService;
         this.tx = new TransactionTemplate(transactionManager);
@@ -485,48 +489,10 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
     @Transactional(rollbackFor = Exception.class)
     public void markAdmission(GsAdmissionBo bo) {
         GsTenantGuard.requireBrandTenant();
-        GsRound round = requireRound(bo.getRoundId());
-        if (GsRoundStatus.FINISHED.equals(round.getStatus())) {
-            throw new ServiceException("轮次已完结，不能标记准入");
-        }
         if (!visitorMapper.exists(new LambdaQueryWrapper<GsVisitor>().eq(GsVisitor::getVisitorId, bo.getVisitorId()))) {
             throw new ServiceException("访问员不存在");
         }
-        // 同一人同一轮串行化，避免并发插入撞唯一索引
-        admissionMapper.lockKey(bo.getRoundId() + ":" + bo.getVisitorId());
-        Date now = new Date();
-        Long operator = LoginHelper.getUserId();
-        GsAdmission exist = admissionMapper.selectOne(new LambdaQueryWrapper<GsAdmission>()
-            .eq(GsAdmission::getRoundId, bo.getRoundId()).eq(GsAdmission::getVisitorId, bo.getVisitorId()), false);
-        if (exist == null) {
-            GsAdmission a = new GsAdmission();
-            a.setRoundId(bo.getRoundId());
-            a.setVisitorId(bo.getVisitorId());
-            a.setPassed(true);
-            a.setPassedTime(now);
-            a.setSource("manual");
-            a.setOperator(operator);
-            admissionMapper.insert(a);
-            auditLogService.record(GsAuditLogService.BIZ_ADMISSION, a.getAdmissionId(), "pass", null,
-                Map.of("roundId", bo.getRoundId(), "visitorId", bo.getVisitorId()), null);
-        } else if (!Boolean.TRUE.equals(exist.getPassed())) {
-            admissionMapper.update(null, new LambdaUpdateWrapper<GsAdmission>()
-                .eq(GsAdmission::getAdmissionId, exist.getAdmissionId())
-                .set(GsAdmission::getPassed, true)
-                .set(GsAdmission::getPassedTime, now)
-                .set(GsAdmission::getSource, "manual")
-                .set(GsAdmission::getOperator, operator));
-            auditLogService.record(GsAuditLogService.BIZ_ADMISSION, exist.getAdmissionId(), "pass",
-                Map.of("passed", false), Map.of("passed", true), null);
-        }
-        // 推进该访问员本轮的待准入任务
-        List<GsTask> gated = taskMapper.selectList(new LambdaQueryWrapper<GsTask>()
-            .eq(GsTask::getRoundId, bo.getRoundId())
-            .eq(GsTask::getVisitorId, bo.getVisitorId())
-            .eq(GsTask::getStatus, GsTaskStatus.GATED));
-        for (GsTask t : gated) {
-            openService.tryOpen(t);
-        }
+        admissionService.pass(bo.getRoundId(), bo.getVisitorId(), GsAdmissionService.SOURCE_MANUAL, LoginHelper.getUserId());
     }
 
     // ---------------------------------------------------------------- 辅助
