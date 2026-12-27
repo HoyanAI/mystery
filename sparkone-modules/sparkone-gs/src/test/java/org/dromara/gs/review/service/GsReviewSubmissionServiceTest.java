@@ -1,5 +1,8 @@
 package org.dromara.gs.review.service;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.dromara.gs.answer.GsSheetStatus;
 import org.dromara.gs.answer.domain.GsAnswerSheet;
 import org.dromara.gs.answer.domain.GsAnswerSubmission;
@@ -9,6 +12,7 @@ import org.dromara.gs.attachment.domain.GsAttachment;
 import org.dromara.gs.attachment.store.GsObjectStore;
 import org.dromara.gs.audit.domain.GsAuditLog;
 import org.dromara.gs.questionnaire.engine.QuestionnaireSchemaParser;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -29,6 +33,11 @@ import static org.mockito.Mockito.when;
 @Tag("dev")
 @Tag("prod")
 class GsReviewSubmissionServiceTest {
+    @BeforeAll
+    static void initTableInfo() {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), GsAnswerSubmission.class);
+    }
+
     @Test
     void comparesOnlyConsecutiveSubmissionsIncludingChangedAttachmentsAndNewlyVisibleAnswers() {
         var mapper = mock(GsAnswerSubmissionMapper.class);
