@@ -13,6 +13,11 @@
         <div class="return-title">任务被退回，请补正后重新提交</div>
         <div class="return-text">{{ item.returnReason || '未填写原因' }}</div>
       </div>
+      <div v-else-if="gatedExam" class="exam-box">
+        <div class="return-title">先通过考试才能开始这个任务</div>
+        <div class="return-text">本轮考试状态：{{ examStateText[gatedExam.state] }}</div>
+        <van-button round block type="primary" class="exam-btn" @click="router.push(`/exams/${gatedExam.target}`)">去考试</van-button>
+      </div>
       <div v-else-if="isReleased(item)" class="done-box">任务已放行，仅可查看任务摘要</div>
       <div v-else-if="item.visitorStatus === 'submitted'" class="done-box">问卷已提交，等待审核。需要补正时会在这里提示。</div>
 
@@ -38,7 +43,7 @@
         <p v-if="!isReleased(item)" class="hint">点击门店地址可复制</p>
       </SurfaceCard>
 
-      <div v-if="fillButtonText(item.visitorStatus)" class="actions">
+      <div v-if="fillButtonText(item.visitorStatus) && !gatedExam" class="actions">
         <van-button round block type="primary" @click="goFill">{{ fillButtonText(item.visitorStatus) }}</van-button>
       </div>
     </template>
@@ -46,7 +51,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { getTask, type TaskVo } from '@/api/task'
@@ -55,6 +60,8 @@ import SectionHeader from '@/components/common/SectionHeader.vue'
 import { fillButtonText, isReleased, taskStatusText, visitorStatusTag } from '@/utils/task'
 import { useTaskRefresh } from '@/composables/useTaskRefresh'
 import { savePending } from '@/utils/answerQueue'
+import { listExams, type ExamVo } from '@/api/exam'
+import { examStateText, findRoundExam } from '@/utils/exam'
 
 const route = useRoute()
 const router = useRouter()
@@ -62,6 +69,13 @@ const taskId = String(route.params.id)
 const item = ref<TaskVo | null>(null)
 const loading = ref(false)
 const loadError = ref('')
+const exams = ref<ExamVo[]>([])
+/** 任务被考试拦住（gated）且本轮考试还没通过时，提示去考试 */
+const gatedExam = computed(() => {
+  if (item.value?.status !== 'gated') return undefined
+  const e = findRoundExam(exams.value, item.value.roundId)
+  return e && e.state !== 'passed' ? e : undefined
+})
 
 async function refresh() {
   if (loading.value) return
@@ -71,6 +85,10 @@ async function refresh() {
     const res = await getTask(taskId)
     item.value = (res.data as TaskVo) || null
     if (item.value?.visitorStatus === 'submitted') savePending(taskId, { items: [], currentModule: null })
+    // 考试列表取不到不影响任务详情
+    if (item.value?.status === 'gated') {
+      listExams(true).then((r: any) => { exams.value = r.data || [] }).catch(() => {})
+    }
   } catch (error: any) {
     item.value = null
     loadError.value = error?.message || '任务加载失败，请稍后重试'
@@ -128,6 +146,13 @@ async function copyAddress() {
 }
 .return-title { font-weight: 700; font-size: var(--fs-body); }
 .return-text { margin-top: var(--space-2); font-size: var(--fs-small); white-space: pre-wrap; word-break: break-all; }
+.exam-box {
+  background: var(--color-warning-soft);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  color: var(--color-warning);
+}
+.exam-btn { margin-top: var(--space-3); }
 .done-box {
   background: var(--color-success-soft);
   color: var(--color-success);

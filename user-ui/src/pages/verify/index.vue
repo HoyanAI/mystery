@@ -15,6 +15,11 @@
       <p class="hint">认证通过后资料不能再修改</p>
     </SurfaceCard>
 
+    <SurfaceCard v-else-if="examRequired" tier="lowest" class="state-card">
+      <van-empty image="search" description="先通过通识考试，才能提交实名认证" />
+      <van-button round block type="primary" @click="router.push('/exams/global')">去考试</van-button>
+    </SurfaceCard>
+
     <template v-else>
       <van-notice-bar
         v-if="status === 'rejected'"
@@ -79,7 +84,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import SurfaceCard from '@/components/common/SurfaceCard.vue'
@@ -101,6 +106,12 @@ const loading = ref(false)
 
 const profile = computed(() => authStore.userInfo)
 const status = computed(() => profile.value?.authStatus)
+const examRequired = computed(() => !!profile.value?.examRequired)
+
+// 缓存的旧资料可能还写着“要先考试”，进页面先刷新
+onMounted(() => {
+  authStore.fetchUserInfo().catch(() => {})
+})
 
 const form = reactive({
   realName: profile.value?.realName || '',

@@ -32,6 +32,15 @@
         <p class="hint">点击门店地址可复制</p>
       </SurfaceCard>
 
+      <SurfaceCard v-if="exam && examVisible" tier="lowest" clickable @click="router.push(`/exams/${exam.target}`)">
+        <SectionHeader title="访问员考试" :subtitle="exam.paperName">
+          <template #actions>
+            <van-tag :type="examStateTag(exam.state)" plain round>{{ examStateText[exam.state] }}</van-tag>
+          </template>
+        </SectionHeader>
+        <van-button round block :type="exam.state === 'passed' ? 'default' : 'primary'">{{ examButton }}</van-button>
+      </SurfaceCard>
+
       <div v-if="actionable" class="actions">
         <van-button round block type="primary" :loading="acting" :disabled="acting" @click="onAccept">接受</van-button>
         <van-button round block plain :disabled="acting" @click="onReject">拒绝</van-button>
@@ -45,6 +54,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showConfirmDialog, showDialog, showToast } from 'vant'
 import { acceptInvitation, rejectInvitation } from '@/api/invitation'
+import { listExams, type ExamVo } from '@/api/exam'
+import { findRoundExam, examStateTag, examStateText } from '@/utils/exam'
 import { useInvitationStore } from '@/stores/invitation'
 import SurfaceCard from '@/components/common/SurfaceCard.vue'
 import SectionHeader from '@/components/common/SectionHeader.vue'
@@ -65,6 +76,11 @@ const now = ref(Date.now())
 let timer: ReturnType<typeof setInterval> | undefined
 
 const item = computed(() => store.list.find(i => String(i.invitationId) === String(route.params.id)))
+const exams = ref<ExamVo[]>([])
+const exam = computed(() => findRoundExam(exams.value, item.value?.roundId))
+// 已接受或已选中才显示考试入口
+const examVisible = computed(() => item.value?.status === 'accepted' || item.value?.status === 'selected')
+const examButton = computed(() => (exam.value && ['todo', 'doing', 'failed', 'reusable'].includes(exam.value.state) ? '去考试' : '查看考试'))
 const actionable = computed(() => !!item.value && canRespond(item.value, now.value))
 
 async function load() {
@@ -73,6 +89,15 @@ async function load() {
     await store.refresh()
   } finally {
     loading.value = false
+  }
+}
+
+/** 考试列表取不到不影响邀请详情 */
+async function loadExams() {
+  try {
+    exams.value = ((await listExams(true)).data as ExamVo[]) || []
+  } catch {
+    // 忽略
   }
 }
 
@@ -102,7 +127,22 @@ async function onAccept() {
   acting.value = true
   try {
     await acceptInvitation(item.value.invitationId)
-    await showDialog({ title: '已接受', message: '已接受，等待前台确认承接人' })
+    await loadExams()
+    if (exam.value && exam.value.state !== 'passed') {
+      const examId = exam.value.target
+      const go = await showConfirmDialog({
+        title: '已接受',
+        message: '已接受，等待前台确认承接人。本轮有考试，现在就可以考，不必等前台确认。',
+        confirmButtonText: '去考试',
+        cancelButtonText: '稍后再说'
+      }).then(() => true, () => false)
+      if (go) {
+        router.push(`/exams/${examId}`)
+        return
+      }
+    } else {
+      await showDialog({ title: '已接受', message: '已接受，等待前台确认承接人' })
+    }
   } catch {
     // 错误提示由请求封装统一弹出
   } finally {
@@ -133,6 +173,7 @@ async function onReject() {
 onMounted(() => {
   timer = setInterval(() => { now.value = Date.now() }, 30000)
   load()
+  loadExams()
 })
 onBeforeUnmount(() => clearInterval(timer))
 </script>

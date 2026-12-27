@@ -33,6 +33,8 @@ export interface VisitorProfile {
   city?: string
   authRejectReason?: string
   commitmentSigned?: boolean
+  /** true 时必须先通过通识考试才能提交实名 */
+  examRequired?: boolean
 }
 
 const loginHeaders = { isToken: false, isEncrypt: true, repeatSubmit: false }

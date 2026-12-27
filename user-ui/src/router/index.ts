@@ -63,6 +63,24 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '填写', hideTabBar: true }
   },
   {
+    path: '/exams/attempts/:attemptId/result',
+    name: 'ExamResult',
+    component: () => import('@/pages/exams/result.vue'),
+    meta: { title: '考试结果', hideTabBar: true }
+  },
+  {
+    path: '/exams/attempts/:attemptId',
+    name: 'ExamPaper',
+    component: () => import('@/pages/exams/paper.vue'),
+    meta: { title: '考试', hideTabBar: true }
+  },
+  {
+    path: '/exams/:target',
+    name: 'ExamDetail',
+    component: () => import('@/pages/exams/detail.vue'),
+    meta: { title: '考试', hideTabBar: true }
+  },
+  {
     path: '/income',
     name: 'Income',
     component: () => import('@/pages/income/index.vue'),

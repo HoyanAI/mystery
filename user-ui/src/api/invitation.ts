@@ -18,6 +18,7 @@ export interface InvitationVo {
   city: string
   /** 单价，字符串数值 */
   finalPrice: string
+  roundId?: number | string
   roundName: string
   startDate: string
   endDate: string

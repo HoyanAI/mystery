@@ -40,6 +40,14 @@ export default defineConfig(({ mode, command }) => {
       // 首次预构建一起处理，避免路由懒加载时分批生成不同的 Vue 运行时。
       include: ['vue', 'vue-router', 'pinia', 'vant', 'vant/es', 'vant/es/locale/lang/zh-CN']
     },
+    build: {
+      rollupOptions: {
+        output: {
+          // pdfjs 的 worker 是 .mjs，部分服务器不认识这个扩展名会导致 PDF 打不开，统一输出成 .js
+          assetFileNames: (info) => info.names?.[0]?.endsWith('.mjs') ? 'assets/[name]-[hash].js' : 'assets/[name]-[hash][extname]'
+        }
+      }
+    },
     server: {
       https,
       host: '0.0.0.0',

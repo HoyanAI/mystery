@@ -4,6 +4,8 @@ export type VisitorStatus = 'ready' | 'doing' | 'returned' | 'submitted'
 
 export interface TaskVo {
   taskId: number | string
+  /** 已放行的任务没有 */
+  roundId?: number | string
   tenantName?: string
   roundName?: string
   storeName: string

@@ -25,7 +25,10 @@
         <p v-if="profile?.authStatus === 'rejected'" class="reject-reason">
           驳回原因：{{ profile.authRejectReason || '—' }}
         </p>
-        <van-button round block type="primary" @click="router.push('/verify')">去认证</van-button>
+        <p v-if="profile?.examRequired" class="exam-tip">先通过通识考试，才能提交实名认证</p>
+        <van-button round block type="primary" @click="router.push(profile?.examRequired ? '/exams/global' : '/verify')">
+          {{ profile?.examRequired ? '去考试' : '去认证' }}
+        </van-button>
       </div>
     </SurfaceCard>
 
@@ -129,6 +132,11 @@ onMounted(() => {
   font-size: var(--fs-small);
   color: var(--color-danger);
   overflow-wrap: anywhere;
+}
+.exam-tip {
+  margin: 0 0 var(--space-3);
+  font-size: var(--fs-small);
+  color: var(--text-secondary);
 }
 .logout-btn {
   height: var(--touch-min);
