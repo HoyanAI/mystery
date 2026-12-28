@@ -22,7 +22,7 @@
         </div>
         <div class="gs-cfg__item">
           <label>评分来源</label>
-          <el-select size="small" :model-value="gs.scoreSource" @update:model-value="(v: string) => patch({ scoreSource: v as ScoreSource })">
+          <el-select popper-class="gs-designer-theme" size="small" :model-value="gs.scoreSource" @update:model-value="(v: string) => patch({ scoreSource: v as ScoreSource })">
             <el-option
               v-for="s in SCORE_SOURCES"
               :key="s"
@@ -48,7 +48,7 @@
 
     <div v-if="isAttachment" class="gs-cfg__item">
       <label>附件类型</label>
-      <el-select size="small" :model-value="gs.kind" @update:model-value="setKind">
+      <el-select popper-class="gs-designer-theme" size="small" :model-value="gs.kind" @update:model-value="setKind">
         <el-option v-for="k in ATTACHMENT_KINDS" :key="k" :label="KIND_LABELS[k]" :value="k" />
       </el-select>
       <el-checkbox v-if="gs.kind === 'audio' || gs.kind === 'video'" :model-value="gs.transcribe" @update:model-value="(v: any) => patch({ transcribe: !!v })">
@@ -64,6 +64,7 @@
     <div v-if="isAttachment" class="gs-cfg__item">
       <label>附件格式（扩展名，可自行输入）</label>
       <el-select
+        popper-class="gs-designer-theme"
         size="small"
         multiple
         filterable
@@ -106,6 +107,7 @@
           <div v-for="o in optionRows" :key="o.value" class="gs-cfg__jump">
             <label class="gs-cfg__jump-label">{{ o.label || '(空选项)' }}</label>
             <el-select
+              popper-class="gs-designer-theme"
               size="small"
               clearable
               placeholder="不跳转"

@@ -38,7 +38,7 @@
         <div class="designer-stats" :class="{ 'is-expanded': statsExpanded }" aria-live="polite">
           <div class="stats-secondary score-mode" v-if="detail">
             <label for="questionnaire-score-mode">计分方式</label>
-            <el-select id="questionnaire-score-mode" :model-value="metadata.mode" :disabled="!canEdit" class="mode-select" @change="changeMode">
+            <el-select id="questionnaire-score-mode" :model-value="metadata.mode" :disabled="!canEdit" class="mode-select" popper-class="gs-designer-theme" @change="changeMode">
               <el-option v-for="option in SCORE_MODES" :key="option.value" :label="scoreModeLabel(option.value)" :value="option.value">
                 {{ option.label }}
               </el-option>
@@ -293,6 +293,8 @@ const toggleCompactPane = (pane: 'left' | 'right') => {
 // 复用 StructTree 的展开状态和拖动初始化。切换到组件时原树会卸载。
 const outlineSearch = shallowRef<HTMLElement | null>(null);
 type OutlineTree = {
+  expandBootstrapped: boolean;
+  debouncedKeyword: string;
   expandedKeys: Set<string>;
   viewTree: unknown[];
   applyCollapseAll(): void;
@@ -301,6 +303,15 @@ type OutlineTree = {
 };
 const outlineTree = shallowRef<OutlineTree>();
 const outlineExpanded = computed(() => !!outlineTree.value?.expandedKeys?.size);
+// StructTree 默认展开全部。只在进入大纲、首次装入数据或清空搜索时收起，保留手动展开和搜索定位。
+watch(
+  [outlineTree, () => outlineTree.value?.expandBootstrapped, () => outlineTree.value?.debouncedKeyword, () => compactPane.value === 'left'],
+  ([tree, ready, keyword]) => {
+    if (!tree || !ready || keyword || !tree.expandedKeys.size) return;
+    tree.applyCollapseAll();
+    tree.queueInitSortable();
+  }
+);
 const toggleOutline = () => {
   const tree = outlineTree.value;
   if (!tree) return;
