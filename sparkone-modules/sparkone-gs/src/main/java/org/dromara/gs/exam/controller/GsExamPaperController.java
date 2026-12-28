@@ -203,14 +203,17 @@ public class GsExamPaperController extends BaseController {
     @SaCheckPermission(value = {"gs:exam:edit", "gs:examGlobal:edit"}, mode = SaMode.OR)
     @Log(title = "考试导题", businessType = BusinessType.IMPORT, isSaveRequestData = false, isSaveResponseData = false)
     @PostMapping(value = "/import-questions", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public R<List<ExamQuestion>> importQuestions(@PathVariable String scope, @RequestPart("file") MultipartFile file) throws IOException {
-        GsExamSpace.of(scope);
-        if (file.isEmpty()) {
-            throw new ServiceException("导入文件不能为空");
-        }
-        try (InputStream input = file.getInputStream()) {
-            return R.ok(ExamQuestionImporter.read(input));
-        }
+    public R<List<ExamQuestion>> importQuestions(@PathVariable String scope, @RequestPart("file") MultipartFile file) {
+        return GsExamSpace.of(scope).run(GsExamSpace.EDIT, () -> {
+            if (file.isEmpty()) {
+                throw new ServiceException("导入文件不能为空");
+            }
+            try (InputStream input = file.getInputStream()) {
+                return R.ok(ExamQuestionImporter.read(input));
+            } catch (IOException e) {
+                throw new ServiceException("读取导入文件失败");
+            }
+        });
     }
 
     /**
@@ -219,7 +222,10 @@ public class GsExamPaperController extends BaseController {
     @SaCheckPermission(value = {"gs:exam:edit", "gs:examGlobal:edit"}, mode = SaMode.OR)
     @PostMapping("/import-template")
     public void importTemplate(@PathVariable String scope, HttpServletResponse response) {
-        ExcelUtil.exportExcel(new ArrayList<>(), "考试导题模板", GsExamQuestionImportVo.class, response);
+        GsExamSpace.of(scope).run(GsExamSpace.EDIT, () -> {
+            ExcelUtil.exportExcel(new ArrayList<>(), "考试导题模板", GsExamQuestionImportVo.class, response);
+            return null;
+        });
     }
 
     /**

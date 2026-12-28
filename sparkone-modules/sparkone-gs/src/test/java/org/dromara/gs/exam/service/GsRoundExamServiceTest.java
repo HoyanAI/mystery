@@ -11,6 +11,7 @@ import org.dromara.gs.exam.domain.GsExamPaper;
 import org.dromara.gs.exam.domain.GsExamPaperVersion;
 import org.dromara.gs.exam.domain.vo.GsExamStatsVo;
 import org.dromara.gs.exam.engine.ExamQuestions;
+import org.dromara.gs.exam.engine.ExamStates;
 import org.dromara.gs.exam.mapper.GsExamAttemptMapper;
 import org.dromara.gs.exam.mapper.GsExamPaperMapper;
 import org.dromara.gs.exam.mapper.GsExamPaperVersionMapper;
@@ -73,7 +74,9 @@ class GsRoundExamServiceTest {
         GsExamPaperVersion v = new GsExamPaperVersion();
         v.setVersionId(70L);
         v.setPaperId(7L);
+        v.setMaxAttempts(2);
         when(versions.selectById(70L)).thenReturn(v);
+        when(versions.selectOne(any(), anyBoolean())).thenReturn(v);
         round.setRoundId(30L);
         round.setAdmissionRequired(true);
         round.setExamVersionId(70L);
@@ -95,7 +98,9 @@ class GsRoundExamServiceTest {
     @Test
     void reuseNeedsSwitchAndPassedAttempt() {
         assertFalse(service.applyReuse(round, 9L));
-        when(attempts.exists(any())).thenReturn(true);
+        GsExamAttempt prior = new GsExamAttempt();
+        prior.setVisitorId(9L);
+        when(attempts.selectList(any())).thenReturn(List.of(prior));
         paper.setReusePassed(false);
         assertFalse(service.applyReuse(round, 9L));
         paper.setReusePassed(true);
@@ -105,6 +110,25 @@ class GsRoundExamServiceTest {
         round.setAdmissionRequired(true);
         assertTrue(service.applyReuse(round, 9L));
         verify(admission).pass(30L, 9L, GsAdmissionService.SOURCE_EXAM, null);
+        when(attempts.exists(any())).thenReturn(true);
+        assertFalse(service.applyReuse(round, 9L));
+    }
+
+    @Test
+    void roundProgressUsesOldOngoingPaperAndShowsReusableInBatch() {
+        GsExamAttempt ongoing = new GsExamAttempt();
+        ongoing.setAttemptId(100L);
+        ongoing.setVisitorId(9L);
+        ongoing.setPaperId(6L);
+        ongoing.setVersionId(60L);
+        ongoing.setStatus(GsExamAttempt.DOING);
+        GsExamAttempt reusable = new GsExamAttempt();
+        reusable.setVisitorId(10L);
+        when(attempts.selectList(any())).thenReturn(List.of(ongoing), List.of(reusable));
+        var progress = service.progress(round, List.of(9L, 10L, 11L));
+        assertEquals(ExamStates.DOING, progress.get(9L).state());
+        assertEquals(ExamStates.REUSABLE, progress.get(10L).state());
+        assertEquals(ExamStates.TODO, progress.get(11L).state());
     }
 
     @Test

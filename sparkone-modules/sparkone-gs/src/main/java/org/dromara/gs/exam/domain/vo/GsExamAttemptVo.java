@@ -27,6 +27,8 @@ public class GsExamAttemptVo {
     private Boolean passed;
     /** 已被重置，不再计入次数 */
     private Boolean voided;
+    /** 该记录是否符合重置的业务条件 */
+    private Boolean canReset;
     private Date startTime;
     private Date submitTime;
 }

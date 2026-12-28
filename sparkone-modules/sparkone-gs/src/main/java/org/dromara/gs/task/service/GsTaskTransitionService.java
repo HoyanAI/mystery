@@ -9,6 +9,7 @@ import org.dromara.gs.attachment.service.GsUploadCleanupService;
 import org.dromara.gs.audit.service.GsAuditLogService;
 import org.dromara.gs.invitation.GsInvitationStatus;
 import org.dromara.gs.invitation.domain.GsInvitation;
+import org.dromara.gs.invitation.mapper.GsAdmissionMapper;
 import org.dromara.gs.invitation.service.GsInvitationService;
 import org.dromara.gs.mail.service.GsNotifyService;
 import org.dromara.gs.task.GsTaskStatus;
@@ -45,6 +46,7 @@ public class GsTaskTransitionService {
     private final GsNotifyService notifyService;
     private final GsVisitorMapper visitorMapper;
     private final GsUploadCleanupService uploadCleanupService;
+    private final GsAdmissionMapper admissionMapper;
 
     /**
      * 撤回：gated、ready、doing 回到待分配，承接人清空（原访问员的草稿留存）。
@@ -67,6 +69,7 @@ public class GsTaskTransitionService {
     }
 
     private void withdrawTask(GsTask task, String reason, boolean deactivation) {
+        lockAdmission(task);
         LambdaUpdateWrapper<GsTask> change = new LambdaUpdateWrapper<GsTask>()
             .eq(GsTask::getTaskId, task.getTaskId())
             .eq(GsTask::getStatus, task.getStatus())
@@ -178,6 +181,7 @@ public class GsTaskTransitionService {
     @Transactional(rollbackFor = Exception.class)
     public void cancel(GsTask task, String reason) {
         GsTaskStateMachine.transit(task.getStatus(), GsTaskStatus.CANCELLED);
+        lockAdmission(task);
         int rows = taskMapper.update(null, new LambdaUpdateWrapper<GsTask>()
             .eq(GsTask::getTaskId, task.getTaskId())
             .eq(GsTask::getStatus, task.getStatus())
@@ -222,6 +226,13 @@ public class GsTaskTransitionService {
         }
         if (task.getVisitorId() != null) {
             notifyService.taskCancelled(visitorMapper.selectById(task.getVisitorId()), task, reason);
+        }
+    }
+
+    /** 与考试交卷、确认承接保持相同的加锁顺序：先准入，再修改任务和邀请。 */
+    private void lockAdmission(GsTask task) {
+        if (task.getVisitorId() != null) {
+            admissionMapper.lockKey(task.getRoundId() + ":" + task.getVisitorId());
         }
     }
 

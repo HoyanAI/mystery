@@ -42,7 +42,7 @@
           <el-table-column label="交卷时间" width="170" align="center"><template #default="{ row }">{{ row.submitTime ? parseTime(row.submitTime) : '-' }}</template></el-table-column>
           <el-table-column v-if="canReset" label="操作" width="110" align="center" fixed="right">
             <template #default="{ row }">
-              <el-button v-if="canResetAttempt(row) && !row.voided" link type="danger" @click="handleReset(row)">重置次数</el-button>
+              <el-button v-if="canResetAttempt(row)" link type="danger" @click="handleReset(row)">重置次数</el-button>
             </template>
           </el-table-column>
         </el-table>

@@ -1,5 +1,6 @@
 import { createRouter, createWebHashHistory, RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { isExamNetworkError } from '@/utils/exam'
 
 const routes: RouteRecordRaw[] = [
   {
@@ -109,10 +110,15 @@ router.beforeEach(async (to, _from, next) => {
     return
   }
   if (!authStore.userInfo) {
+    const version = authStore.sessionVersion
     try {
       await authStore.fetchUserInfo()
-    } catch {
-      authStore.logout()
+    } catch (e) {
+      if (to.name === 'ExamPaper' && version === authStore.sessionVersion && authStore.token && authStore.verifiedVisitorId && isExamNetworkError(e)) {
+        next()
+        return
+      }
+      if (version === authStore.sessionVersion) authStore.logout()
       next({ name: 'Login', query: { redirect: to.fullPath } })
       return
     }

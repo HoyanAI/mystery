@@ -147,10 +147,10 @@ describe('答错率与统计', () => {
 });
 
 describe('其他', () => {
-  it('重置次数只对未通过且已交卷的记录开放', () => {
-    expect(canResetAttempt({ passed: false, status: 'submitted' })).toBe(true);
-    expect(canResetAttempt({ passed: true, status: 'submitted' })).toBe(false);
-    expect(canResetAttempt({ passed: false, status: 'doing' })).toBe(false);
+  it('重置次数以服务端业务资格为准', () => {
+    expect(canResetAttempt({ canReset: true })).toBe(true);
+    expect(canResetAttempt({ canReset: false })).toBe(false);
+    expect(canResetAttempt({})).toBe(false);
   });
   it('多行原因拆成逐行并去掉空行', () => {
     expect(splitLines('a\r\n\n b \nc')).toEqual(['a', 'b', 'c']);

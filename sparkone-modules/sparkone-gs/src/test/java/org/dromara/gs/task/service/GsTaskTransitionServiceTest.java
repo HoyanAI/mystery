@@ -3,6 +3,7 @@ package org.dromara.gs.task.service;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.gs.audit.service.GsAuditLogService;
+import org.dromara.gs.invitation.mapper.GsAdmissionMapper;
 import org.dromara.gs.invitation.service.GsInvitationService;
 import org.dromara.gs.mail.service.GsNotifyService;
 import org.dromara.gs.task.GsTaskStatus;
@@ -56,13 +57,16 @@ class GsTaskTransitionServiceTest {
     private final org.dromara.gs.attachment.service.GsUploadCleanupService uploadCleanup =
         mock(org.dromara.gs.attachment.service.GsUploadCleanupService.class);
 
+    private final GsAdmissionMapper admissionMapper = mock(GsAdmissionMapper.class);
+
     private GsTaskTransitionService service() {
-        return new GsTaskTransitionService(taskMapper, priceAdjustMapper, audit, invitationService, notifyService, visitorMapper, uploadCleanup);
+        return new GsTaskTransitionService(taskMapper, priceAdjustMapper, audit, invitationService, notifyService, visitorMapper, uploadCleanup, admissionMapper);
     }
 
     private static GsTask task(String status) {
         GsTask t = new GsTask();
         t.setTaskId(1L);
+        t.setRoundId(2L);
         t.setVisitorId(7L);
         t.setStatus(status);
         return t;
@@ -75,6 +79,9 @@ class GsTaskTransitionServiceTest {
         when(visitorMapper.selectById(7L)).thenReturn(v);
         GsTask t = task(GsTaskStatus.READY);
         service().withdraw(t, "原因");
+        var order = org.mockito.Mockito.inOrder(admissionMapper, taskMapper);
+        order.verify(admissionMapper).lockKey("2:7");
+        order.verify(taskMapper).update(any(), any(Wrapper.class));
         verify(invitationService).revokeActiveOfTask(eq(1L), eq(7L), anyString());
         verify(uploadCleanup).clearUploadingOf(1L, 7L);
         verify(visitorMapper).update(isNull(), any(Wrapper.class));
@@ -115,6 +122,9 @@ class GsTaskTransitionServiceTest {
         when(visitorMapper.selectById(7L)).thenReturn(v);
         GsTask t = task(GsTaskStatus.GATED);
         service().cancel(t, "不做了");
+        var order = org.mockito.Mockito.inOrder(admissionMapper, taskMapper);
+        order.verify(admissionMapper).lockKey("2:7");
+        order.verify(taskMapper).update(any(), any(Wrapper.class));
         verify(invitationService).revokeActiveOfTask(eq(1L), isNull(), anyString());
         verify(notifyService).taskCancelled(v, t, "不做了");
     }
@@ -148,6 +158,7 @@ class GsTaskTransitionServiceTest {
         GsTask t = task(GsTaskStatus.UNASSIGNED);
         t.setVisitorId(null);
         service().cancel(t, "停办");
+        verify(admissionMapper, never()).lockKey(anyString());
         verify(invitationService).revokeActiveOfTask(eq(1L), isNull(), anyString());
         verify(notifyService, never()).taskCancelled(any(), any(), anyString());
     }

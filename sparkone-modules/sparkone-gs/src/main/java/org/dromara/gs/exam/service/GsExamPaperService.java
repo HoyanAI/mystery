@@ -92,7 +92,7 @@ public class GsExamPaperService {
             if (space == GsExamSpace.GLOBAL) {
                 throw new ServiceException("通识考试只有一份试卷，不能新建");
             }
-            requireActiveProject(bo.getProjectId());
+            requireActiveProject(projectMapper, bo.getProjectId());
             GsExamPaper p = new GsExamPaper();
             p.setPaperId(IdWorker.getId());
             p.setScope(space.code());
@@ -139,7 +139,7 @@ public class GsExamPaperService {
     /** 保存草稿，整份覆盖。允许题目没写完，不影响已发布的版本 */
     public void saveDraft(GsExamSpace space, Long paperId, GsExamDraftBo bo) {
         space.run(GsExamSpace.EDIT, () -> {
-            require(space, paperId);
+            requireWritable(space, paperId);
             List<ExamQuestion> questions = ExamQuestions.normalizeDraft(bo.getQuestions());
             List<Long> materials = bo.getMaterialIds() == null ? List.of() : List.copyOf(bo.getMaterialIds());
             materialService.requireSaved(paperId, materials);
@@ -164,12 +164,9 @@ public class GsExamPaperService {
     @Transactional(rollbackFor = Exception.class)
     public Integer publish(GsExamSpace space, Long paperId) {
         return space.run(GsExamSpace.PUBLISH, () -> {
-            GsExamPaper p = require(space, paperId);
+            GsExamPaper p = requireWritable(space, paperId);
             if ("1".equals(p.getStatus())) {
                 throw new ServiceException("试卷已停用，不能发布");
-            }
-            if (space == GsExamSpace.PROJECT) {
-                requireActiveProject(p.getProjectId());
             }
             List<String> problems = ExamQuestions.checkPublish(ExamQuestions.read(p.getDraftQuestions()));
             if (!problems.isEmpty()) {
@@ -217,7 +214,7 @@ public class GsExamPaperService {
             if (!"0".equals(status) && !"1".equals(status)) {
                 throw new ServiceException("状态取值不正确");
             }
-            GsExamPaper p = require(space, paperId);
+            GsExamPaper p = requireWritable(space, paperId);
             paperMapper.update(null, new LambdaUpdateWrapper<GsExamPaper>()
                 .eq(GsExamPaper::getPaperId, paperId).set(GsExamPaper::getStatus, status));
             auditLogService.record(GsAuditLogService.BIZ_EXAM, paperId, "status",
@@ -229,7 +226,7 @@ public class GsExamPaperService {
     /** 删除从未发布过的项目试卷。发布过的只能停用，历史考试要能追溯 */
     public void remove(GsExamSpace space, Long paperId) {
         space.run(GsExamSpace.EDIT, () -> {
-            require(space, paperId);
+            requireWritable(space, paperId);
             if (space == GsExamSpace.GLOBAL) {
                 throw new ServiceException("通识考试试卷不能删除");
             }
@@ -272,19 +269,28 @@ public class GsExamPaperService {
         return p;
     }
 
+    /** 后台写操作要求试卷所属项目尚未归档，通识考试没有项目限制。 */
+    GsExamPaper requireWritable(GsExamSpace space, Long paperId) {
+        GsExamPaper p = require(space, paperId);
+        if (space == GsExamSpace.PROJECT) {
+            requireActiveProject(projectMapper, p.getProjectId());
+        }
+        return p;
+    }
+
     private GsExamPaperVersion latest(GsExamPaper p) {
         return p.getLatestVersionNo() == 0 ? null : versionMapper.selectOne(new LambdaQueryWrapper<GsExamPaperVersion>()
             .eq(GsExamPaperVersion::getPaperId, p.getPaperId())
             .eq(GsExamPaperVersion::getVersionNo, p.getLatestVersionNo()), false);
     }
 
-    private void requireActiveProject(Long projectId) {
+    static void requireActiveProject(GsProjectMapper projectMapper, Long projectId) {
         GsProject project = projectMapper.selectById(projectId);
         if (project == null) {
             throw new ServiceException("项目不存在");
         }
         if ("1".equals(project.getStatus())) {
-            throw new ServiceException("项目已归档，不能新建或发布试卷");
+            throw new ServiceException("项目已归档，考试试卷只能查看");
         }
     }
 

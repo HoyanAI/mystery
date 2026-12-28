@@ -65,20 +65,20 @@
         <van-button size="small" round plain @click="closeViewer">关闭</van-button>
       </div>
       <div class="viewer-body">
-        <GsExamMaterial v-if="current" :key="String(current.materialId)" :target="target" :material="current" @opened="markViewed(current.materialId)" />
+        <GsExamMaterial v-if="current && viewerShow" :key="String(current.materialId)" :target="target" :material="current" :on-viewed="markViewed" />
       </div>
     </van-popup>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import SurfaceCard from '@/components/common/SurfaceCard.vue'
 import SectionHeader from '@/components/common/SectionHeader.vue'
 import GsExamMaterial from '@/components/gs/GsExamMaterial.vue'
-import { claimExam, getExam, startExam, type ExamMaterialVo, type ExamVo } from '@/api/exam'
+import { claimExam, confirmMaterialViewed, getExam, startExam, type ExamMaterialVo, type ExamVo } from '@/api/exam'
 import { useAuthStore } from '@/stores/auth'
 import {
   attemptsText, examActions, examStateTag, examStateText, fileSizeText, needVerifyAfterExam,
@@ -96,6 +96,12 @@ const loadError = ref('')
 const acting = ref(false)
 const viewerShow = ref(false)
 const current = ref<ExamMaterialVo | null>(null)
+const sessionVersion = authStore.sessionVersion
+let active = true
+
+function isCurrent() {
+  return active && authStore.sessionVersion === sessionVersion
+}
 
 const materials = computed(() => exam.value?.materials || [])
 const progress = computed(() => viewedCount({ materials: materials.value }))
@@ -103,14 +109,17 @@ const subtitle = computed(() => (target === 'global' ? '通识考试' : exam.val
 const actions = computed(() => examActions(exam.value!, needVerifyAfterExam(authStore.userInfo?.authStatus)))
 
 async function load() {
-  if (loading.value) return
+  if (!isCurrent() || loading.value) return
   loading.value = true
   loadError.value = ''
   try {
-    exam.value = ((await getExam(target, true)).data as ExamVo) || null
+    const res = await getExam(target, true)
+    if (!isCurrent()) return
+    exam.value = (res.data as ExamVo) || null
     // 通识考试通过后实名要求会变，刷新一次个人信息
     if (target === 'global' && exam.value?.state === 'passed') await authStore.fetchUserInfo().catch(() => {})
   } catch (e: any) {
+    if (!isCurrent()) return
     exam.value = null
     loadError.value = e?.message || '考试加载失败，请稍后重试'
   } finally {
@@ -127,7 +136,10 @@ function openViewer(m: ExamMaterialVo) {
   viewerShow.value = true
 }
 
-function markViewed(id: string | number) {
+async function markViewed(id: string | number) {
+  if (!isCurrent()) return
+  await confirmMaterialViewed(target, id)
+  if (!isCurrent()) return
   const m = materials.value.find(x => String(x.materialId) === String(id))
   if (m) m.viewed = true
 }
@@ -138,11 +150,11 @@ function closeViewer() {
 
 async function begin() {
   const res = await startExam(target)
-  router.push(`/exams/attempts/${res.data.attemptId}`)
+  if (isCurrent()) router.push(`/exams/attempts/${res.data.attemptId}`)
 }
 
 async function run(a: ExamAction) {
-  if (!exam.value || acting.value || a.disabled) return
+  if (!isCurrent() || !exam.value || acting.value || a.disabled) return
   acting.value = true
   try {
     switch (a.kind) {
@@ -159,15 +171,18 @@ async function run(a: ExamAction) {
         break
       case 'claim':
         await claimExam(target)
+        if (!isCurrent()) return
         showToast('已领取免考资格')
         await load()
         break
       case 'verify':
         await authStore.fetchUserInfo().catch(() => {})
+        if (!isCurrent()) return
         router.push('/verify')
         break
     }
   } catch (e: any) {
+    if (!isCurrent()) return
     showToast(e?.message || '操作失败，请重试')
     // 状态可能已变化（例如别处已交卷），重新读取
     if (a.kind !== 'result' && a.kind !== 'verify') await load()
@@ -177,6 +192,12 @@ async function run(a: ExamAction) {
 }
 
 onMounted(load)
+watch(() => authStore.sessionVersion, () => {
+  exam.value = null
+  viewerShow.value = false
+  current.value = null
+}, { flush: 'sync' })
+onBeforeUnmount(() => { active = false })
 </script>
 
 <style scoped>

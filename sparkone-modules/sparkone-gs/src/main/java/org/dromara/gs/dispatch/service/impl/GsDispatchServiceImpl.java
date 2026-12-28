@@ -459,6 +459,7 @@ public class GsDispatchServiceImpl implements IGsDispatchService {
     public void revoke(Long invitationId) {
         GsTenantGuard.requireBrandTenant();
         GsInvitation inv = invitationService.require(invitationId);
+        admissionMapper.lockKey(inv.getRoundId() + ":" + inv.getVisitorId());
         if (!GsInvitationStateMachine.canManualRevoke(inv.getStatus())) {
             throw new ServiceException("只有已发出或已接受的邀请可以撤销");
         }

@@ -27,7 +27,7 @@ import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/lega
 // 页面进入可视区才渲染，离开较远就释放画布，避免长文件占满内存。
 
 const props = defineProps<{ src: string }>()
-const emit = defineEmits<{ (e: 'error', message: string): void }>()
+const emit = defineEmits<{ (e: 'error', message: string): void; (e: 'ready'): void }>()
 
 /** 单张画布最多约 500 万像素 */
 const MAX_PIXELS = 5_000_000
@@ -39,6 +39,8 @@ const pages = reactive<{ no: number; height: number }[]>([])
 
 let doc: PDFDocumentProxy | null = null
 let observer: IntersectionObserver | null = null
+let firstPageObserver: IntersectionObserver | null = null
+let firstPageReady = false
 let destroyed = false
 let loadId = 0
 const holders = new Map<number, HTMLElement>()
@@ -71,6 +73,7 @@ async function load() {
   const id = ++loadId
   loading.value = true
   failed.value = false
+  firstPageReady = false
   await teardown()
   try {
     const pdfjs = await loadLib()
@@ -83,12 +86,14 @@ async function load() {
     doc = d
     // 页面大小不一定相同，先按第一页估高度，渲染到某页时再校正
     const first = await d.getPage(1)
+    if (destroyed || id !== loadId) return
     const vp = first.getViewport({ scale: 1 })
     const h = Math.round((width() * vp.height) / vp.width)
     first.cleanup()
     pages.splice(0, pages.length, ...Array.from({ length: d.numPages }, (_, i) => ({ no: i + 1, height: h })))
     loading.value = false
     await nextTick()
+    if (destroyed || id !== loadId) return
     observer = new IntersectionObserver(onIntersect, { rootMargin: '800px 0px' })
     holders.forEach(el => observer!.observe(el))
   } catch (e: any) {
@@ -154,17 +159,40 @@ async function draw(no: number) {
     if (!ctx) throw new Error('画布不可用')
     item.task = page.render({ canvas, canvasContext: ctx, viewport: vp })
     await item.task.promise
-    if (!rendered.has(no)) return
+    if (rendered.get(no) !== item || d !== doc || destroyed) return
     const p = pages[no - 1]
     if (p) p.height = Math.round((width() * base.height) / base.width)
     holder.appendChild(canvas)
-  } catch {
+    if (no === 1 && !firstPageReady) {
+      // 预渲染使用较大的 rootMargin。另行观察首张已渲染画布实际进入可视区。
+      firstPageObserver?.disconnect()
+      firstPageObserver = new IntersectionObserver(entries => {
+        if (destroyed || firstPageReady || rendered.get(1) !== item) return
+        if (entries.some(entry => entry.isIntersecting && entry.intersectionRatio > 0)) {
+          firstPageReady = true
+          firstPageObserver?.disconnect()
+          firstPageObserver = null
+          emit('ready')
+        }
+      })
+      firstPageObserver.observe(canvas)
+    }
+  } catch (e: any) {
     // 单页画失败或被取消：释放这一页，滚出再滚回来会重画
-    release(no)
+    if (d === doc && !destroyed) {
+      release(no)
+      if (no === 1 && !firstPageReady && wanted.has(no) && e?.name !== 'RenderingCancelledException') {
+        emit('error', 'PDF 首屏加载失败，请重试')
+      }
+    }
   }
 }
 
 function release(no: number) {
+  if (no === 1) {
+    firstPageObserver?.disconnect()
+    firstPageObserver = null
+  }
   const item = rendered.get(no)
   if (!item) return
   rendered.delete(no)

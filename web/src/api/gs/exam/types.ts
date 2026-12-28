@@ -102,6 +102,8 @@ export interface ExamAttemptVO {
   passed?: boolean;
   /** 已被重置，不再计入次数 */
   voided?: boolean;
+  /** 后端判断的重置业务资格 */
+  canReset: boolean;
   startTime?: string;
   submitTime?: string;
 }

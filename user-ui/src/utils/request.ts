@@ -14,6 +14,15 @@ const request = axios.create({
   timeout: 30000
 })
 
+function logoutIfCurrentRequest(config?: AxiosRequestConfig) {
+  const authStore = useAuthStore()
+  // 旧账号的请求可能在切换账号之后才返回 401，不能退出新账号。
+  if (authStore.token && config?.headers?.Authorization === `Bearer ${authStore.token}`) {
+    authStore.logout()
+    router.push('/login')
+  }
+}
+
 request.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   const authStore = useAuthStore()
   const isToken = (config.headers as any)?.isToken === false
@@ -57,9 +66,7 @@ request.interceptors.response.use(
     }
     if (res.code !== undefined && res.code !== 200) {
       if (res.code === 401) {
-        const authStore = useAuthStore()
-        authStore.logout()
-        router.push('/login')
+        logoutIfCurrentRequest(response.config)
       } else {
         if (!(response.config as any).silent) showToast(res.msg || '请求失败')
       }
@@ -73,9 +80,7 @@ request.interceptors.response.use(
   },
   error => {
     if (error.response?.status === 401) {
-      const authStore = useAuthStore()
-      authStore.logout()
-      router.push('/login')
+      logoutIfCurrentRequest(error.config)
     }
     if (!(error.config as any)?.silent) showToast(error.message || '网络异常')
     return Promise.reject(error)

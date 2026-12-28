@@ -31,7 +31,8 @@ describe('examMeta', () => {
     expect(examMeta(null)).toBeUndefined();
     expect(examMeta('')).toBeUndefined();
   });
-  it('五种状态', () => {
+  it('六种状态', () => {
+    expect(examMeta('reusable')?.label).toBe('可免考');
     expect(examMeta('todo')?.label).toBe('未考');
     expect(examMeta('doing')?.label).toBe('考试中');
     expect(examMeta('exhausted')?.label).toBe('次数已用完');

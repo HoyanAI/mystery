@@ -2,6 +2,7 @@ package org.dromara.gs.exam.engine;
 
 import org.dromara.gs.exam.domain.GsExamAttempt;
 
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -33,6 +34,26 @@ public final class ExamStates {
     }
 
     private ExamStates() {
+    }
+
+    /** 同轮已有考试时续用原记录；若旧数据存在多条，按最早的记录确定续考入口 */
+    public static GsExamAttempt ongoing(List<GsExamAttempt> attempts) {
+        return attempts.stream()
+            .filter(a -> GsExamAttempt.DOING.equals(a.getStatus()) && !Boolean.TRUE.equals(a.getVoided()))
+            .min(Comparator.comparing(GsExamAttempt::getAttemptId)).orElse(null);
+    }
+
+    /** 次数仍按各份试卷独立累计 */
+    public static List<GsExamAttempt> inPaper(List<GsExamAttempt> attempts, Long paperId) {
+        return attempts.stream().filter(a -> paperId.equals(a.getPaperId())).toList();
+    }
+
+    /** 考试中优先继续考试，已取得资格时不再显示可免考 */
+    public static Progress withReuse(Progress progress, boolean reusable) {
+        if (reusable && !PASSED.equals(progress.state()) && !DOING.equals(progress.state())) {
+            return new Progress(REUSABLE, progress.used(), progress.total());
+        }
+        return progress;
     }
 
     /**

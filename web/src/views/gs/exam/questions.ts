@@ -145,8 +145,8 @@ export function buildWrongRows(
   });
 }
 
-/** 重置次数：只对未通过且已交卷的记录开放 */
-export const canResetAttempt = (row: { passed?: boolean; status: string }): boolean => !row.passed && row.status === 'submitted';
+/** 重置资格由后端结合考试历史和本轮准入统一判定 */
+export const canResetAttempt = (row: { canReset?: boolean }): boolean => row.canReset === true;
 
 /** 多行失败原因拆成逐行 */
 export const splitLines = (msg: string): string[] => msg.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);

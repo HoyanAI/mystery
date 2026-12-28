@@ -60,8 +60,8 @@ import SectionHeader from '@/components/common/SectionHeader.vue'
 import { fillButtonText, isReleased, taskStatusText, visitorStatusTag } from '@/utils/task'
 import { useTaskRefresh } from '@/composables/useTaskRefresh'
 import { savePending } from '@/utils/answerQueue'
-import { listExams, type ExamVo } from '@/api/exam'
-import { examStateText, findRoundExam } from '@/utils/exam'
+import { getExam, type ExamVo } from '@/api/exam'
+import { examStateText } from '@/utils/exam'
 
 const route = useRoute()
 const router = useRouter()
@@ -69,11 +69,11 @@ const taskId = String(route.params.id)
 const item = ref<TaskVo | null>(null)
 const loading = ref(false)
 const loadError = ref('')
-const exams = ref<ExamVo[]>([])
+const exam = ref<ExamVo | null>(null)
 /** 任务被考试拦住（gated）且本轮考试还没通过时，提示去考试 */
 const gatedExam = computed(() => {
   if (item.value?.status !== 'gated') return undefined
-  const e = findRoundExam(exams.value, item.value.roundId)
+  const e = exam.value
   return e && e.state !== 'passed' ? e : undefined
 })
 
@@ -85,9 +85,12 @@ async function refresh() {
     const res = await getTask(taskId)
     item.value = (res.data as TaskVo) || null
     if (item.value?.visitorStatus === 'submitted') savePending(taskId, { items: [], currentModule: null })
-    // 考试列表取不到不影响任务详情
-    if (item.value?.status === 'gated') {
-      listExams(true).then((r: any) => { exams.value = r.data || [] }).catch(() => {})
+    // 按任务所属轮次查询；考试不存在不影响任务详情
+    exam.value = null
+    if (item.value?.status === 'gated' && item.value.roundId) {
+      await getExam(item.value.roundId, true)
+        .then(r => { exam.value = r.data as ExamVo || null })
+        .catch(() => {})
     }
   } catch (error: any) {
     item.value = null

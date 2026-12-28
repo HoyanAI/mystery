@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  answeredCount, attemptsText, clearLocalAttempt, examActions, examNeedsAttention, findRoundExam,
-  loadLocalAnswers, loadLocalPaper, nextUnanswered, passRequirementText, pickOption, sanitizeAnswers,
+  answeredCount, attemptsText, clearLocalAttempt, examActions, examNeedsAttention,
+  isExamNetworkError, loadLocalAnswers, loadLocalPaper, nextUnanswered, passRequirementText, pickOption, sanitizeAnswers,
   saveLocalAnswers, saveLocalPaper, submitConfirmText
 } from '../exam.ts'
 
@@ -70,36 +70,61 @@ test('首页只提醒没通过的状态', () => {
   assert.equal(examNeedsAttention('passed'), false)
 })
 
-test('按轮次匹配考试，通识不参与，编号按字符串比较', () => {
-  const list = [{ target: 'global' }, { target: '2001234567890123456' }]
-  assert.equal(findRoundExam(list, '2001234567890123456')?.target, '2001234567890123456')
-  assert.equal(findRoundExam(list, 'global'), undefined)
-  assert.equal(findRoundExam(list, undefined), undefined)
-  assert.equal(findRoundExam(list, 5), undefined)
-})
-
 test('本地作答存取：过滤无效题和选项，交卷后清掉', () => {
   const store = memory()
-  saveLocalAnswers(10, { q1: ['A'], q2: ['A', 'C', 'X'], q9: ['A'], q3: [] }, store)
-  saveLocalPaper(10, { questions: qs }, store)
-  assert.deepEqual(loadLocalAnswers(10, qs, store), { q1: ['A'], q2: ['A', 'C'] })
-  assert.deepEqual(loadLocalPaper(10, store), { questions: qs })
-  assert.deepEqual(loadLocalAnswers(11, qs, store), {})
-  clearLocalAttempt(10, store)
-  assert.equal(store.size(), 0)
-  assert.deepEqual(loadLocalAnswers(10, qs, store), {})
-  assert.equal(loadLocalPaper(10, store), null)
+  const a = '2001234567890123456'
+  const b = '2001234567890123457'
+  saveLocalAnswers(a, 10, { q1: ['A'], q2: ['A', 'C', 'X'], q9: ['A'], q3: [] }, store)
+  saveLocalPaper(a, 10, { questions: qs }, store)
+  assert.deepEqual(loadLocalAnswers(a, 10, qs, store), { q1: ['A'], q2: ['A', 'C'] })
+  assert.deepEqual(loadLocalPaper(a, 10, store), { questions: qs })
+  assert.deepEqual(loadLocalAnswers(a, 11, qs, store), {})
+  assert.deepEqual(loadLocalAnswers(b, 10, qs, store), {})
+  assert.equal(loadLocalPaper(b, 10, store), null)
+  saveLocalAnswers(b, 10, { q1: ['B'] }, store)
+  saveLocalPaper(b, 10, { questions: qs }, store)
+  clearLocalAttempt(a, 10, store)
+  assert.equal(store.size(), 2)
+  assert.deepEqual(loadLocalAnswers(a, 10, qs, store), {})
+  assert.equal(loadLocalPaper(a, 10, store), null)
+  assert.deepEqual(loadLocalAnswers(b, 10, qs, store), { q1: ['B'] })
+  assert.deepEqual(loadLocalPaper(b, 10, store), { questions: qs })
 })
 
 test('本地数据损坏或存储不可用时不报错', () => {
   const store = memory()
-  store.setItem('exam-answers:1', '{坏')
-  assert.deepEqual(loadLocalAnswers(1, qs, store), {})
-  assert.deepEqual(loadLocalAnswers(1, qs, null), {})
-  saveLocalAnswers(1, {}, null)
+  store.setItem('exam-answers:visitor:11:1', '{坏')
+  assert.deepEqual(loadLocalAnswers(11, 1, qs, store), {})
+  assert.deepEqual(loadLocalAnswers(11, 1, qs, null), {})
+  saveLocalAnswers(11, 1, {}, null)
   const full = { ...memory(), setItem() { throw new Error('满') } }
-  saveLocalAnswers(1, { q1: ['A'] }, full)
+  saveLocalAnswers(11, 1, { q1: ['A'] }, full)
   assert.deepEqual(sanitizeAnswers(qs, { q1: ['A', 'B'] }), { q1: ['A'] })
+})
+
+test('未核验身份忽略本地缓存，旧格式也不会归到当前访员', () => {
+  const store = memory()
+  store.setItem('exam-answers:1', JSON.stringify({ q1: ['A'] }))
+  store.setItem('exam-paper:1', JSON.stringify({ questions: qs }))
+  assert.deepEqual(loadLocalAnswers(11, 1, qs, store), {})
+  assert.equal(loadLocalPaper(11, 1, store), null)
+  saveLocalAnswers(11, 1, { q1: ['A'] }, store)
+  saveLocalPaper(11, 1, { questions: qs }, store)
+  saveLocalAnswers(null, 1, { q1: ['B'] }, store)
+  saveLocalPaper(undefined, 1, { questions: qs }, store)
+  clearLocalAttempt('', 1, store)
+  assert.equal(store.size(), 4)
+  assert.deepEqual(loadLocalAnswers(null, 1, qs, store), {})
+  assert.equal(loadLocalPaper(undefined, 1, store), null)
+})
+
+test('只有网络错误允许读取缓存，业务拒绝和 HTTP 错误不会回退', () => {
+  assert.equal(isExamNetworkError({ code: 'ERR_NETWORK' }), true)
+  assert.equal(isExamNetworkError({ code: 'ECONNABORTED' }), true)
+  assert.equal(isExamNetworkError({ code: 500 }), false)
+  assert.equal(isExamNetworkError({ response: { status: 403 } }), false)
+  assert.equal(isExamNetworkError({ code: 'ERR_CANCELED' }), false)
+  assert.equal(isExamNetworkError(new Error('其他错误')), false)
 })
 
 test('选项选择：单选替换，多选按选项顺序勾选和取消', () => {

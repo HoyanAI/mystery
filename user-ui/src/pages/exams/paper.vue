@@ -94,19 +94,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showConfirmDialog, showToast } from 'vant'
 import SurfaceCard from '@/components/common/SurfaceCard.vue'
 import { getAttempt, getAttemptResult, submitAttempt, type ExamAttemptVo, type ExamQuestion } from '@/api/exam'
+import { useAuthStore } from '@/stores/auth'
 import {
-  answeredCount, clearLocalAttempt, isAnswered, loadLocalAnswers, loadLocalPaper, nextUnanswered,
+  answeredCount, clearLocalAttempt, isAnswered, isExamNetworkError, loadLocalAnswers, loadLocalPaper, nextUnanswered,
   questionKindText, saveLocalAnswers, saveLocalPaper, submitConfirmText, type ExamAnswers
 } from '@/utils/exam'
 
 const route = useRoute()
 const router = useRouter()
-const attemptId = String(route.params.attemptId)
+const authStore = useAuthStore()
+const attemptId = computed(() => String(route.params.attemptId))
 
 const paper = ref<ExamAttemptVo | null>(null)
 const answers = ref<ExamAnswers>({})
@@ -115,52 +117,88 @@ const loading = ref(false)
 const loadError = ref('')
 const submitting = ref(false)
 const sheetShow = ref(false)
+let generation = 0
+
+function examContext() {
+  if (!authStore.token || !authStore.verifiedVisitorId) return null
+  return {
+    visitorId: authStore.verifiedVisitorId,
+    attemptId: attemptId.value,
+    version: authStore.sessionVersion,
+    generation
+  }
+}
+
+type ExamContext = NonNullable<ReturnType<typeof examContext>>
+
+function isCurrent(context: ExamContext) {
+  return generation === context.generation && authStore.sessionVersion === context.version &&
+    authStore.verifiedVisitorId === context.visitorId && attemptId.value === context.attemptId
+}
+
+function resetView() {
+  generation++
+  paper.value = null
+  answers.value = {}
+  index.value = 0
+  loading.value = false
+  submitting.value = false
+  sheetShow.value = false
+  loadError.value = ''
+}
 
 const total = computed(() => paper.value?.questions.length || 0)
 const question = computed(() => paper.value?.questions[index.value])
 const done = computed(() => (paper.value ? answeredCount(paper.value.questions, answers.value) : 0))
 const percent = computed(() => (total.value ? Math.round((done.value / total.value) * 100) : 0))
 
-function setPaper(p: ExamAttemptVo) {
+function setPaper(p: ExamAttemptVo, context: ExamContext) {
   paper.value = p
   // 恢复本机上次的作答，并停在第一道没答的题
-  answers.value = loadLocalAnswers(attemptId, p.questions)
+  answers.value = loadLocalAnswers(context.visitorId, context.attemptId, p.questions)
   index.value = Math.max(0, nextUnanswered(p.questions, answers.value, 0))
 }
 
 async function load() {
   if (loading.value) return
+  const context = examContext()
+  if (!context) {
+    loadError.value = '请登录并联网确认访问员身份后重试'
+    return
+  }
   loading.value = true
   loadError.value = ''
   try {
-    const p = (await getAttempt(attemptId)).data as ExamAttemptVo
-    saveLocalPaper(attemptId, p)
-    setPaper(p)
+    const p = (await getAttempt(context.attemptId)).data as ExamAttemptVo
+    if (!isCurrent(context)) return
+    saveLocalPaper(context.visitorId, context.attemptId, p)
+    setPaper(p, context)
   } catch (e: any) {
+    if (!isCurrent(context)) return
     // 没有响应说明是断网：用本机保存的题目继续答
-    const cached = isNetworkError(e) ? loadLocalPaper<ExamAttemptVo>(attemptId) : null
+    const cached = isExamNetworkError(e) ? loadLocalPaper<ExamAttemptVo>(context.visitorId, context.attemptId) : null
     if (cached?.questions?.length) {
-      setPaper(cached)
+      setPaper(cached, context)
       showToast('网络不通，已用本机保存的题目继续')
-    } else if (await alreadySubmitted()) {
-      router.replace(`/exams/attempts/${attemptId}/result`)
     } else {
-      loadError.value = e?.message || '试卷加载失败，请检查网络后重试'
+      const submitted = await alreadySubmitted(context.attemptId)
+      if (!isCurrent(context)) return
+      if (submitted) {
+        clearLocalAttempt(context.visitorId, context.attemptId)
+        router.replace(`/exams/attempts/${context.attemptId}/result`)
+      } else {
+        loadError.value = e?.message || '试卷加载失败，请检查网络后重试'
+      }
     }
   } finally {
-    loading.value = false
+    if (isCurrent(context)) loading.value = false
   }
 }
 
-/** 请求没拿到任何响应（断网、超时），不是服务端业务错误 */
-function isNetworkError(e: any) {
-  return typeof e?.code !== 'number' && !e?.response
-}
-
 /** 已交卷的卷子取不到题目，但能取到结果 */
-async function alreadySubmitted() {
+async function alreadySubmitted(id: string) {
   try {
-    await getAttemptResult(attemptId)
+    await getAttemptResult(id)
     return true
   } catch {
     return false
@@ -168,13 +206,15 @@ async function alreadySubmitted() {
 }
 
 function setAnswer(key: string, q: ExamQuestion, value: string[]) {
+  const context = examContext()
+  if (!context || !paper.value || submitting.value) return
   const next = { ...answers.value }
   const picked = q.kind === 'multi' ? value : value.slice(0, 1)
   if (picked.length) next[key] = picked
   else delete next[key]
   answers.value = next
   // 每次选择都存到本机，刷新或断网重进能恢复
-  saveLocalAnswers(attemptId, next)
+  saveLocalAnswers(context.visitorId, context.attemptId, next)
 }
 
 function go(i: number) {
@@ -193,7 +233,8 @@ function jumpUnanswered() {
 }
 
 async function onSubmit() {
-  if (!paper.value || submitting.value) return
+  const context = examContext()
+  if (!context || !paper.value || submitting.value) return
   const text = submitConfirmText(total.value - done.value)
   if (text) {
     try {
@@ -202,21 +243,29 @@ async function onSubmit() {
       return
     }
   }
+  if (!isCurrent(context) || !paper.value || submitting.value) return
   submitting.value = true
   try {
-    await submitAttempt(attemptId, answers.value)
-    clearLocalAttempt(attemptId)
+    await submitAttempt(context.attemptId, answers.value)
+    if (!isCurrent(context)) return
+    clearLocalAttempt(context.visitorId, context.attemptId)
     sheetShow.value = false
-    router.replace(`/exams/attempts/${attemptId}/result`)
+    router.replace(`/exams/attempts/${context.attemptId}/result`)
   } catch (e: any) {
     // 作答仍保留在本机，可以直接再点交卷（重复交卷返回第一次的结果）
-    showToast(typeof e?.code === 'number' && e?.message ? e.message : '交卷没成功，作答已保留，请检查网络后重试')
+    if (isCurrent(context)) showToast(typeof e?.code === 'number' && e?.message ? e.message : '交卷没成功，作答已保留，请检查网络后重试')
   } finally {
-    submitting.value = false
+    if (isCurrent(context)) submitting.value = false
   }
 }
 
+watch([() => authStore.sessionVersion, () => authStore.verifiedVisitorId], resetView, { flush: 'sync' })
+watch(attemptId, () => {
+  resetView()
+  if (route.name === 'ExamPaper') load()
+})
 onMounted(load)
+onBeforeUnmount(resetView)
 </script>
 
 <style scoped>

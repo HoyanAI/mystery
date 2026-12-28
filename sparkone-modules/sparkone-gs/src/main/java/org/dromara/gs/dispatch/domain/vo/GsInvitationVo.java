@@ -47,7 +47,7 @@ public class GsInvitationVo implements Serializable {
     /** 响应时间 */
     private Date respondTime;
 
-    /** 本轮考试情况：todo、doing、failed、exhausted、passed；本轮没有配置考试时为空 */
+    /** 本轮考试情况：todo、doing、reusable、failed、exhausted、passed；本轮没有配置考试时为空 */
     private String examStatus;
 
     /** 本轮已交卷次数 */

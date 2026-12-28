@@ -97,7 +97,7 @@ public class GsRoundExamService {
 
     /**
      * 这些访问员在本轮的考试情况。本轮没有配置考试时返回空。
-     * 只看考试记录：前台手工标记通过的，由调用方用准入记录覆盖
+     * 考试中优先继续原试卷，当前版本符合免考时显示可免考；已通过的，由调用方用准入记录覆盖
      */
     public Map<Long, ExamStates.Progress> progress(GsRound round, Collection<Long> visitorIds) {
         if (!required(round) || visitorIds.isEmpty()) {
@@ -110,15 +110,22 @@ public class GsRoundExamService {
             return Map.of();
         }
         Map<Long, List<GsExamAttempt>> attempts = attemptMapper.selectList(new LambdaQueryWrapper<GsExamAttempt>()
-                .select(GsExamAttempt::getVisitorId, GsExamAttempt::getVersionId, GsExamAttempt::getStatus,
+                .select(GsExamAttempt::getAttemptId, GsExamAttempt::getPaperId, GsExamAttempt::getVisitorId,
+                    GsExamAttempt::getVersionId, GsExamAttempt::getStatus,
                     GsExamAttempt::getPassed, GsExamAttempt::getVoided)
                 .eq(GsExamAttempt::getRoundId, round.getRoundId())
-                .eq(GsExamAttempt::getPaperId, v.getPaperId())
                 .in(GsExamAttempt::getVisitorId, visitorIds))
             .stream().collect(Collectors.groupingBy(GsExamAttempt::getVisitorId));
+        Set<Long> reusable = reusableVisitors(v, visitorIds);
         Map<Long, ExamStates.Progress> result = new HashMap<>();
         for (Long id : visitorIds) {
-            result.put(id, ExamStates.of(attempts.getOrDefault(id, List.of()), v.getVersionId(), v.getMaxAttempts()));
+            List<GsExamAttempt> history = attempts.getOrDefault(id, List.of());
+            GsExamAttempt ongoing = ExamStates.ongoing(history);
+            Long paperId = ongoing == null ? v.getPaperId() : ongoing.getPaperId();
+            Long versionId = ongoing == null ? v.getVersionId() : ongoing.getVersionId();
+            // 正在进行中的旧版本只需展示考试中，次数仍按旧试卷及该版本统计。
+            ExamStates.Progress progress = ExamStates.of(ExamStates.inPaper(history, paperId), versionId, v.getMaxAttempts());
+            result.put(id, ExamStates.withReuse(progress, reusable.contains(id)));
         }
         return result;
     }
@@ -128,13 +135,21 @@ public class GsRoundExamService {
         if (!required(round)) {
             return false;
         }
-        GsExamPaperVersion v = versionMapper.selectById(round.getExamVersionId());
+        return reusableVisitors(versionMapper.selectById(round.getExamVersionId()), List.of(visitorId)).contains(visitorId);
+    }
+
+    /** 批量查找通过过同一版本的访问员，前台列表和访问员端复用 */
+    private Set<Long> reusableVisitors(GsExamPaperVersion v, Collection<Long> visitorIds) {
         GsExamPaper p = v == null ? null : paperMapper.selectById(v.getPaperId());
-        return p != null && Boolean.TRUE.equals(p.getReusePassed())
-            && attemptMapper.exists(new LambdaQueryWrapper<GsExamAttempt>()
+        if (p == null || !Boolean.TRUE.equals(p.getReusePassed())) {
+            return Set.of();
+        }
+        return attemptMapper.selectList(new LambdaQueryWrapper<GsExamAttempt>()
+                .select(GsExamAttempt::getVisitorId)
                 .eq(GsExamAttempt::getVersionId, v.getVersionId())
-                .eq(GsExamAttempt::getVisitorId, visitorId)
-                .eq(GsExamAttempt::getPassed, true));
+                .in(GsExamAttempt::getVisitorId, visitorIds)
+                .eq(GsExamAttempt::getPassed, true))
+            .stream().map(GsExamAttempt::getVisitorId).collect(Collectors.toSet());
     }
 
     /**
@@ -144,6 +159,13 @@ public class GsRoundExamService {
      */
     public boolean applyReuse(GsRound round, Long visitorId) {
         if (!reusable(round, visitorId)) {
+            return false;
+        }
+        if (attemptMapper.exists(new LambdaQueryWrapper<GsExamAttempt>()
+            .eq(GsExamAttempt::getRoundId, round.getRoundId())
+            .eq(GsExamAttempt::getVisitorId, visitorId)
+            .eq(GsExamAttempt::getStatus, GsExamAttempt.DOING)
+            .eq(GsExamAttempt::getVoided, false))) {
             return false;
         }
         admissionService.pass(round.getRoundId(), visitorId, GsAdmissionService.SOURCE_EXAM, null);

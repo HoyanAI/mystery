@@ -54,8 +54,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showConfirmDialog, showDialog, showToast } from 'vant'
 import { acceptInvitation, rejectInvitation } from '@/api/invitation'
-import { listExams, type ExamVo } from '@/api/exam'
-import { findRoundExam, examStateTag, examStateText } from '@/utils/exam'
+import { getExam, type ExamVo } from '@/api/exam'
+import { examStateTag, examStateText } from '@/utils/exam'
 import { useInvitationStore } from '@/stores/invitation'
 import SurfaceCard from '@/components/common/SurfaceCard.vue'
 import SectionHeader from '@/components/common/SectionHeader.vue'
@@ -76,8 +76,7 @@ const now = ref(Date.now())
 let timer: ReturnType<typeof setInterval> | undefined
 
 const item = computed(() => store.list.find(i => String(i.invitationId) === String(route.params.id)))
-const exams = ref<ExamVo[]>([])
-const exam = computed(() => findRoundExam(exams.value, item.value?.roundId))
+const exam = ref<ExamVo | null>(null)
 // 已接受或已选中才显示考试入口
 const examVisible = computed(() => item.value?.status === 'accepted' || item.value?.status === 'selected')
 const examButton = computed(() => (exam.value && ['todo', 'doing', 'failed', 'reusable'].includes(exam.value.state) ? '去考试' : '查看考试'))
@@ -87,15 +86,19 @@ async function load() {
   loading.value = true
   try {
     await store.refresh()
+    await loadExam(examVisible.value ? item.value?.roundId : undefined)
   } finally {
     loading.value = false
   }
 }
 
-/** 考试列表取不到不影响邀请详情 */
-async function loadExams() {
+/** 直接按邀请所属轮次获取考试，考试不存在不影响邀请详情 */
+async function loadExam(roundId?: string | number) {
+  exam.value = null
+  if (roundId === undefined || roundId === null || roundId === '') return
   try {
-    exams.value = ((await listExams(true)).data as ExamVo[]) || []
+    const res = await getExam(roundId, true)
+    exam.value = res.data as ExamVo || null
   } catch {
     // 忽略
   }
@@ -127,7 +130,7 @@ async function onAccept() {
   acting.value = true
   try {
     await acceptInvitation(item.value.invitationId)
-    await loadExams()
+    await loadExam(item.value?.roundId)
     if (exam.value && exam.value.state !== 'passed') {
       const examId = exam.value.target
       const go = await showConfirmDialog({
@@ -173,7 +176,6 @@ async function onReject() {
 onMounted(() => {
   timer = setInterval(() => { now.value = Date.now() }, 30000)
   load()
-  loadExams()
 })
 onBeforeUnmount(() => clearInterval(timer))
 </script>

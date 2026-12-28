@@ -88,10 +88,20 @@ export function getExam(target: ExamTarget, silent = false) {
   return request({ url: `/gs/m/exams/${target}`, method: 'get', silent } as any)
 }
 
-/** 打开材料：返回地址并记录已看。http 开头直接用，否则带令牌取 blob */
+/** 获取材料地址。http 开头直接用，否则带令牌取 blob */
 export function openMaterial(target: ExamTarget, materialId: number | string) {
   return request({
     url: `/gs/m/exams/${target}/materials/${materialId}/open`,
+    method: 'post',
+    headers: { repeatSubmit: false },
+    silent: true
+  } as any)
+}
+
+/** PDF 首屏真实显示或视频首帧可播放后确认查看 */
+export function confirmMaterialViewed(target: ExamTarget, materialId: number | string) {
+  return request({
+    url: `/gs/m/exams/${target}/materials/${materialId}/viewed`,
     method: 'post',
     headers: { repeatSubmit: false },
     silent: true

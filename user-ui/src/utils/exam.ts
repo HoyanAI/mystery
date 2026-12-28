@@ -33,12 +33,6 @@ export function attemptsText(max: number, used: number): string {
   return max > 0 ? `共 ${max} 次机会，已考 ${used} 次` : `不限次数，已考 ${used} 次`
 }
 
-/** 项目考试按轮次匹配，通识考试不参与 */
-export function findRoundExam<T extends { target: string | number }>(list: T[], roundId?: string | number | null): T | undefined {
-  if (roundId === undefined || roundId === null || roundId === '') return undefined
-  return list.find(e => String(e.target) !== 'global' && String(e.target) === String(roundId))
-}
-
 export function viewedCount(exam: Pick<ExamVo, 'materials'>): { viewed: number; total: number } {
   const list = exam.materials || []
   return { viewed: list.filter(m => m.viewed).length, total: list.length }
@@ -106,8 +100,17 @@ function defaultStore(): KV | null {
   }
 }
 
-const answersKey = (attemptId: string | number) => `exam-answers:${attemptId}`
-const paperKey = (attemptId: string | number) => `exam-paper:${attemptId}`
+type VisitorId = string | number | null | undefined
+
+function cacheKey(kind: 'answers' | 'paper', visitorId: VisitorId, attemptId: string | number) {
+  if (visitorId === null || visitorId === undefined || String(visitorId) === '') return null
+  return `exam-${kind}:visitor:${visitorId}:${attemptId}`
+}
+
+/** 请求未得到服务端响应时才允许使用离线缓存 */
+export function isExamNetworkError(e: any) {
+  return !e?.response && ['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT'].includes(e?.code)
+}
 
 /** 只保留题目里存在的题、选项里存在的值，并去重，防止旧数据或手改数据混入 */
 export function sanitizeAnswers(questions: ExamQuestion[], raw: unknown): ExamAnswers {
@@ -123,17 +126,21 @@ export function sanitizeAnswers(questions: ExamQuestion[], raw: unknown): ExamAn
   return out
 }
 
-export function saveLocalAnswers(attemptId: string | number, answers: ExamAnswers, store: KV | null = defaultStore()) {
+export function saveLocalAnswers(visitorId: VisitorId, attemptId: string | number, answers: ExamAnswers, store: KV | null = defaultStore()) {
+  const key = cacheKey('answers', visitorId, attemptId)
+  if (!key) return
   try {
-    store?.setItem(answersKey(attemptId), JSON.stringify(answers))
+    store?.setItem(key, JSON.stringify(answers))
   } catch {
     // 存储满或被禁用时，作答仍在内存里，不影响本次考试
   }
 }
 
-export function loadLocalAnswers(attemptId: string | number, questions: ExamQuestion[], store: KV | null = defaultStore()): ExamAnswers {
+export function loadLocalAnswers(visitorId: VisitorId, attemptId: string | number, questions: ExamQuestion[], store: KV | null = defaultStore()): ExamAnswers {
+  const key = cacheKey('answers', visitorId, attemptId)
+  if (!key) return {}
   try {
-    const text = store?.getItem(answersKey(attemptId))
+    const text = store?.getItem(key)
     return text ? sanitizeAnswers(questions, JSON.parse(text)) : {}
   } catch {
     return {}
@@ -141,27 +148,34 @@ export function loadLocalAnswers(attemptId: string | number, questions: ExamQues
 }
 
 /** 题目（不含答案）也存一份，断网重进时还能继续答 */
-export function saveLocalPaper(attemptId: string | number, paper: unknown, store: KV | null = defaultStore()) {
+export function saveLocalPaper(visitorId: VisitorId, attemptId: string | number, paper: unknown, store: KV | null = defaultStore()) {
+  const key = cacheKey('paper', visitorId, attemptId)
+  if (!key) return
   try {
-    store?.setItem(paperKey(attemptId), JSON.stringify(paper))
+    store?.setItem(key, JSON.stringify(paper))
   } catch {
     // 同上
   }
 }
 
-export function loadLocalPaper<T>(attemptId: string | number, store: KV | null = defaultStore()): T | null {
+export function loadLocalPaper<T>(visitorId: VisitorId, attemptId: string | number, store: KV | null = defaultStore()): T | null {
+  const key = cacheKey('paper', visitorId, attemptId)
+  if (!key) return null
   try {
-    const text = store?.getItem(paperKey(attemptId))
+    const text = store?.getItem(key)
     return text ? (JSON.parse(text) as T) : null
   } catch {
     return null
   }
 }
 
-export function clearLocalAttempt(attemptId: string | number, store: KV | null = defaultStore()) {
+export function clearLocalAttempt(visitorId: VisitorId, attemptId: string | number, store: KV | null = defaultStore()) {
+  const answers = cacheKey('answers', visitorId, attemptId)
+  const paper = cacheKey('paper', visitorId, attemptId)
+  if (!answers || !paper) return
   try {
-    store?.removeItem(answersKey(attemptId))
-    store?.removeItem(paperKey(attemptId))
+    store?.removeItem(answers)
+    store?.removeItem(paper)
   } catch {
     // 忽略
   }

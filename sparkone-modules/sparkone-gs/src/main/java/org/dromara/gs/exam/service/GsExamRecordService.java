@@ -20,6 +20,7 @@ import org.dromara.gs.exam.engine.ExamQuestion;
 import org.dromara.gs.exam.engine.ExamQuestions;
 import org.dromara.gs.exam.mapper.GsExamAttemptMapper;
 import org.dromara.gs.exam.mapper.GsExamPaperVersionMapper;
+import org.dromara.gs.invitation.domain.GsAdmission;
 import org.dromara.gs.invitation.mapper.GsAdmissionMapper;
 import org.dromara.gs.questionnaire.engine.QuestionnaireJson;
 import org.dromara.gs.round.domain.GsRound;
@@ -51,6 +52,10 @@ public class GsExamRecordService {
     private static final TypeReference<List<String>> KEYS = new TypeReference<>() {
     };
 
+    /** 通识考试的轮次为 null，项目考试按轮次确定资格。 */
+    private record Candidate(Long visitorId, Long roundId) {
+    }
+
     private final GsExamPaperService paperService;
     private final GsExamAttemptMapper attemptMapper;
     private final GsExamPaperVersionMapper versionMapper;
@@ -77,7 +82,7 @@ public class GsExamRecordService {
                     + " and v.del_flag = '0' and (v.nick_name like {0} or v.mobile = {1} or v.real_name = {1})", like, term);
             }
             Page<GsExamAttempt> page = attemptMapper.selectPage(pageQuery.build(), query);
-            TableDataInfo<GsExamAttemptVo> info = TableDataInfo.build(toVos(page.getRecords()));
+            TableDataInfo<GsExamAttemptVo> info = TableDataInfo.build(toVos(space, paperId, page.getRecords()));
             info.setTotal(page.getTotal());
             return info;
         });
@@ -107,18 +112,21 @@ public class GsExamRecordService {
         Set<Long> visitors = new HashSet<>();
         Set<Long> passed = new HashSet<>();
         Set<Long> firstPassed = new HashSet<>();
+        Map<Candidate, GsExamAttempt> first = new HashMap<>();
         for (GsExamAttempt a : attempts) {
             visitors.add(a.getVisitorId());
             if (Boolean.TRUE.equals(a.getPassed())) {
                 passed.add(a.getVisitorId());
-                if (a.getAttemptNo() == 1) {
-                    firstPassed.add(a.getVisitorId());
-                }
             }
+            // 查询已限定版本和已交卷。版本切换不重编尝试序号，重置也不改变首次交卷历史。
+            first.merge(new Candidate(a.getVisitorId(), a.getRoundId()), a,
+                (previous, next) -> previous.getAttemptNo() < next.getAttemptNo() ? previous : next);
             if (a.getWrongKeys() != null) {
                 QuestionnaireJson.MAPPER.readValue(a.getWrongKeys(), KEYS).forEach(k -> wrong.merge(k, 1, Integer::sum));
             }
         }
+        first.values().stream().filter(a -> Boolean.TRUE.equals(a.getPassed()))
+            .map(GsExamAttempt::getVisitorId).forEach(firstPassed::add);
         List<GsExamStatsVo.Question> rows = new ArrayList<>(questions.size());
         for (int i = 0; i < questions.size(); i++) {
             ExamQuestion q = questions.get(i);
@@ -131,14 +139,16 @@ public class GsExamRecordService {
     @Transactional(rollbackFor = Exception.class)
     public void reset(GsExamSpace space, Long paperId, GsExamResetBo bo) {
         space.run(GsExamSpace.RESET, () -> {
-            paperService.require(space, paperId);
+            paperService.requireWritable(space, paperId);
             if (space == GsExamSpace.PROJECT && bo.getRoundId() == null) {
                 throw new ServiceException("请选择要重置的轮次");
             }
             Long roundId = space == GsExamSpace.GLOBAL ? null : bo.getRoundId();
             // 与开考、交卷共用同一把锁，避免重置和交卷交错
             admissionMapper.lockKey(GsAppExamService.lockKey(roundId, bo.getVisitorId()));
-            if (attemptMapper.exists(scope(paperId, roundId, bo.getVisitorId()).eq(GsExamAttempt::getPassed, true))) {
+            Set<Candidate> passed = passedCandidates(space, paperId, Set.of(bo.getVisitorId()),
+                roundId == null ? Set.of() : Set.of(roundId));
+            if (passed.contains(new Candidate(bo.getVisitorId(), roundId))) {
                 throw new ServiceException("该访问员已通过考试，不需要重置");
             }
             int rows = attemptMapper.update(null, new LambdaUpdateWrapper<GsExamAttempt>()
@@ -161,23 +171,44 @@ public class GsExamRecordService {
         });
     }
 
-    private static LambdaQueryWrapper<GsExamAttempt> scope(Long paperId, Long roundId, Long visitorId) {
-        return new LambdaQueryWrapper<GsExamAttempt>()
-            .eq(GsExamAttempt::getPaperId, paperId)
-            .eq(GsExamAttempt::getVisitorId, visitorId)
-            .eq(roundId != null, GsExamAttempt::getRoundId, roundId)
-            .isNull(roundId == null, GsExamAttempt::getRoundId);
+    /**
+     * 查询已经通过考试或本轮准入的人。展示和重置都使用这套规则；查询不受记录列表过滤及分页限制。
+     */
+    private Set<Candidate> passedCandidates(GsExamSpace space, Long paperId, Set<Long> visitorIds, Set<Long> roundIds) {
+        boolean project = space == GsExamSpace.PROJECT;
+        if (project && roundIds.isEmpty()) {
+            return Set.of();
+        }
+        Set<Candidate> passed = attemptMapper.selectList(new LambdaQueryWrapper<GsExamAttempt>()
+                .select(GsExamAttempt::getVisitorId, GsExamAttempt::getRoundId)
+                .eq(GsExamAttempt::getPaperId, paperId)
+                .in(GsExamAttempt::getVisitorId, visitorIds)
+                .in(project, GsExamAttempt::getRoundId, roundIds)
+                .isNull(!project, GsExamAttempt::getRoundId)
+                .eq(GsExamAttempt::getPassed, true))
+            .stream().map(a -> new Candidate(a.getVisitorId(), a.getRoundId())).collect(Collectors.toCollection(HashSet::new));
+        if (project) {
+            admissionMapper.selectList(new LambdaQueryWrapper<GsAdmission>()
+                    .select(GsAdmission::getVisitorId, GsAdmission::getRoundId)
+                    .in(GsAdmission::getVisitorId, visitorIds)
+                    .in(GsAdmission::getRoundId, roundIds)
+                    .eq(GsAdmission::getPassed, true))
+                .forEach(a -> passed.add(new Candidate(a.getVisitorId(), a.getRoundId())));
+        }
+        return passed;
     }
 
-    private List<GsExamAttemptVo> toVos(List<GsExamAttempt> rows) {
+    private List<GsExamAttemptVo> toVos(GsExamSpace space, Long paperId, List<GsExamAttempt> rows) {
         if (rows.isEmpty()) {
             return List.of();
         }
+        Set<Long> visitorIds = rows.stream().map(GsExamAttempt::getVisitorId).collect(Collectors.toSet());
         Map<Long, GsVisitor> visitors = visitorMapper.selectList(new LambdaQueryWrapper<GsVisitor>()
                 .select(GsVisitor::getVisitorId, GsVisitor::getNickName, GsVisitor::getRealName)
-                .in(GsVisitor::getVisitorId, rows.stream().map(GsExamAttempt::getVisitorId).collect(Collectors.toSet())))
+                .in(GsVisitor::getVisitorId, visitorIds))
             .stream().collect(Collectors.toMap(GsVisitor::getVisitorId, Function.identity()));
         Set<Long> roundIds = rows.stream().map(GsExamAttempt::getRoundId).filter(id -> id != null).collect(Collectors.toSet());
+        Set<Candidate> passed = passedCandidates(space, paperId, visitorIds, roundIds);
         Map<Long, GsRound> rounds = roundIds.isEmpty() ? Map.of() : roundMapper.selectList(new LambdaQueryWrapper<GsRound>()
                 .select(GsRound::getRoundId, GsRound::getRoundName).in(GsRound::getRoundId, roundIds))
             .stream().collect(Collectors.toMap(GsRound::getRoundId, Function.identity()));
@@ -201,6 +232,9 @@ public class GsExamRecordService {
             vo.setTotalScore(a.getTotalScore());
             vo.setPassed(a.getPassed());
             vo.setVoided(a.getVoided());
+            vo.setCanReset(GsExamAttempt.SUBMITTED.equals(a.getStatus()) && !Boolean.TRUE.equals(a.getPassed())
+                && Boolean.FALSE.equals(a.getVoided()) && (space == GsExamSpace.GLOBAL || a.getRoundId() != null)
+                && !passed.contains(new Candidate(a.getVisitorId(), a.getRoundId())));
             vo.setStartTime(a.getStartTime());
             vo.setSubmitTime(a.getSubmitTime());
             return vo;

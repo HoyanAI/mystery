@@ -43,6 +43,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 import java.util.List;
 import java.util.Map;
+import java.util.ArrayList;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -135,6 +136,7 @@ class GsAppExamServiceTest {
         round.setAdmissionRequired(true);
         round.setExamVersionId(70L);
         when(rounds.selectById(ROUND)).thenReturn(round);
+        when(rounds.selectOne(any(), eq(false))).thenReturn(round);
         visitor.setVisitorId(9L);
         visitor.setStatus(GsVisitorConstants.STATUS_NORMAL);
         visitor.setAuthStatus(GsVisitorConstants.AUTH_REGISTERED);
@@ -156,6 +158,9 @@ class GsAppExamServiceTest {
     }
 
     private GsExamAttempt doing(Long roundId) {
+        if (roundId != null) {
+            invited();
+        }
         GsExamAttempt a = new GsExamAttempt();
         a.setAttemptId(100L);
         a.setTenantId(roundId == null ? "000000" : "123456");
@@ -225,6 +230,95 @@ class GsAppExamServiceTest {
         version.setMaterials("[501]");
         assertThrows(ServiceException.class, () -> service.openMaterial(TARGET, 999L));
         verify(views, never()).insert(any(GsExamMaterialView.class));
+    }
+
+    @Test
+    void openingDoesNotMarkViewedAndConfirmRequiresCurrentMaterial() {
+        invited();
+        version.setMaterials("[501]");
+        GsExamMaterial material = new GsExamMaterial();
+        material.setMaterialId(501L);
+        when(materials.listSaved(anyLong(), any())).thenReturn(List.of(material));
+        assertNotNull(service.openMaterial(TARGET, 501L));
+        verify(views, never()).insert(any(GsExamMaterialView.class));
+        assertThrows(ServiceException.class, () -> service.start(TARGET));
+        assertThrows(ServiceException.class, () -> service.confirmMaterialViewed(TARGET, 999L));
+        service.confirmMaterialViewed(TARGET, 501L);
+        GsExamMaterialView view = new GsExamMaterialView();
+        view.setMaterialId(501L);
+        when(views.selectList(any())).thenReturn(List.of(view));
+        service.confirmMaterialViewed(TARGET, 501L);
+        verify(views).insert(any(GsExamMaterialView.class));
+        assertNotNull(service.start(TARGET));
+    }
+
+    @Test
+    void switchedPaperContinuesOriginalThenStartsNewPaperAfterFailure() {
+        GsExamAttempt old = doing(ROUND);
+        GsExamPaperVersion newVersion = new GsExamPaperVersion();
+        newVersion.setVersionId(80L);
+        newVersion.setPaperId(8L);
+        newVersion.setQuestions(QUESTIONS);
+        newVersion.setMaterials("[]");
+        newVersion.setPassRate(80);
+        newVersion.setMaxAttempts(2);
+        when(versions.selectById(80L)).thenReturn(newVersion);
+        round.setExamVersionId(80L);
+        when(attempts.selectList(any())).thenReturn(List.of(old));
+        assertEquals(ExamStates.DOING, service.overview(TARGET).getState());
+        assertEquals(100, service.overview(TARGET).getPassRate());
+        assertEquals(100L, service.start(TARGET).attemptId());
+        assertEquals(100L, service.start(TARGET).attemptId());
+        verify(attempts, never()).insert(any(GsExamAttempt.class));
+        assertFalse(service.submit(100L, Map.of("q1", List.of("a"))).getPassed());
+        assertEquals(ExamStates.TODO, service.overview(TARGET).getState());
+        service.start(TARGET);
+        ArgumentCaptor<GsExamAttempt> saved = ArgumentCaptor.forClass(GsExamAttempt.class);
+        verify(attempts).insert(saved.capture());
+        assertEquals(8L, saved.getValue().getPaperId());
+        assertEquals(80L, saved.getValue().getVersionId());
+        assertEquals(1, saved.getValue().getAttemptNo());
+    }
+
+    @Test
+    void lostInvitationAndClosedRoundBlockUnsubmittedAttempt() {
+        GsExamAttempt old = doing(ROUND);
+        when(invitations.selectList(any())).thenReturn(List.of());
+        assertThrows(ServiceException.class, () -> service.resume(100L));
+        assertThrows(ServiceException.class, () -> service.submit(100L, Map.of()));
+        verify(attempts, never()).update(isNull(), any(Wrapper.class));
+        assertEquals(GsExamAttempt.DOING, old.getStatus());
+        invited();
+        round.setStatus(GsRoundStatus.FINISHED);
+        assertThrows(ServiceException.class, () -> service.resume(100L));
+        assertThrows(ServiceException.class, () -> service.submit(100L, Map.of()));
+        round.setStatus(GsRoundStatus.RUNNING);
+        assertNotNull(service.resume(100L));
+        assertTrue(service.submit(100L, Map.of("q1", List.of("a"), "q2", List.of("false"))).getPassed());
+        when(invitations.selectList(any())).thenReturn(List.of());
+        assertTrue(service.submit(100L, Map.of()).getPassed());
+        assertTrue(service.resultOf(100L).getPassed());
+    }
+
+    @Test
+    void allEligibleRoundsAreReturnedAndSameRoundIsDeduplicated() {
+        List<GsInvitation> list = new ArrayList<>();
+        for (long n = 1; n <= 51; n++) {
+            long id = ROUND + n;
+            GsRound r = new GsRound();
+            r.setRoundId(id);
+            r.setAdmissionRequired(true);
+            r.setStatus(GsRoundStatus.RUNNING);
+            r.setExamVersionId(70L);
+            when(rounds.selectById(id)).thenReturn(r);
+            GsInvitation invitation = new GsInvitation();
+            invitation.setRoundId(id);
+            invitation.setTenantId("123456");
+            list.add(invitation);
+        }
+        list.add(list.get(0));
+        when(invitations.selectList(any())).thenReturn(list);
+        assertEquals(51, service.list().size());
     }
 
     @Test

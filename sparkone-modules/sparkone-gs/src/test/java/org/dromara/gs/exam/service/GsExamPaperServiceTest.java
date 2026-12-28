@@ -7,6 +7,7 @@ import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.satoken.utils.LoginHelper;
 import org.dromara.common.tenant.helper.TenantHelper;
+import org.dromara.gs.attachment.store.GsObjectStore;
 import org.dromara.gs.attachment.store.GsObjectStore.StoredPart;
 import org.dromara.gs.audit.service.GsAuditLogService;
 import org.dromara.gs.exam.GsExamMaterialRules;
@@ -14,6 +15,9 @@ import org.dromara.gs.exam.GsExamSpace;
 import org.dromara.gs.exam.domain.GsExamMaterial;
 import org.dromara.gs.exam.domain.GsExamPaper;
 import org.dromara.gs.exam.domain.GsExamPaperVersion;
+import org.dromara.gs.exam.domain.bo.GsExamDraftBo;
+import org.dromara.gs.exam.domain.bo.GsExamMaterialInitBo;
+import org.dromara.gs.exam.mapper.GsExamMaterialMapper;
 import org.dromara.gs.exam.mapper.GsExamPaperMapper;
 import org.dromara.gs.exam.mapper.GsExamPaperVersionMapper;
 import org.dromara.gs.questionnaire.domain.GsProject;
@@ -134,6 +138,49 @@ class GsExamPaperServiceTest {
     void projectEndpointCannotTouchGlobalPaper() {
         paper("global");
         assertEquals("试卷不存在", assertThrows(ServiceException.class, () -> service.publish(GsExamSpace.PROJECT, 7L)).getMessage());
+    }
+
+    @Test
+    void archivedProjectAllowsReadingButRejectsPaperWrites() {
+        paper("project");
+        GsProject archived = new GsProject();
+        archived.setStatus("1");
+        when(projects.selectById(20L)).thenReturn(archived);
+
+        assertDoesNotThrow(() -> service.require(GsExamSpace.PROJECT, 7L));
+        assertThrows(ServiceException.class, () -> service.saveDraft(GsExamSpace.PROJECT, 7L, new GsExamDraftBo()));
+        assertThrows(ServiceException.class, () -> service.publish(GsExamSpace.PROJECT, 7L));
+        assertThrows(ServiceException.class, () -> service.updateStatus(GsExamSpace.PROJECT, 7L, "1"));
+        assertThrows(ServiceException.class, () -> service.remove(GsExamSpace.PROJECT, 7L));
+        verify(papers, never()).update(any(), any());
+        verify(papers, never()).delete(any(com.baomidou.mybatisplus.core.conditions.Wrapper.class));
+    }
+
+    @Test
+    void uploadThatStartedBeforeArchivingCannotBeContinuedOrCompleted() {
+        paper("project");
+        GsProject archived = new GsProject();
+        archived.setStatus("1");
+        when(projects.selectById(20L)).thenReturn(archived);
+        GsExamMaterialMapper materials = mock(GsExamMaterialMapper.class);
+        GsObjectStore store = mock(GsObjectStore.class);
+        GsExamMaterialService service = new GsExamMaterialService(materials, papers, projects, store);
+        GsExamMaterial m = new GsExamMaterial();
+        m.setPaperId(7L);
+        m.setMaterialId(8L);
+        m.setStore("local");
+        m.setStatus(GsExamMaterialRules.UPLOADING);
+        when(store.mode()).thenReturn("local");
+        when(materials.selectById(8L)).thenReturn(m);
+
+        assertThrows(ServiceException.class, () -> service.init(GsExamSpace.PROJECT, 7L, new GsExamMaterialInitBo()));
+        assertThrows(ServiceException.class, () -> service.partUrls(GsExamSpace.PROJECT, 8L, List.of(1)));
+        assertThrows(ServiceException.class, () -> service.requireWritablePart(GsExamSpace.PROJECT, 8L, 1));
+        assertThrows(ServiceException.class, () -> service.complete(GsExamSpace.PROJECT, 8L));
+        verify(materials, never()).insert(any(GsExamMaterial.class));
+        verify(materials, never()).update(any(), any());
+        m.setStatus(GsExamMaterialRules.SAVED);
+        assertEquals(m, service.requireViewable(GsExamSpace.PROJECT, 8L));
     }
 
     @Test

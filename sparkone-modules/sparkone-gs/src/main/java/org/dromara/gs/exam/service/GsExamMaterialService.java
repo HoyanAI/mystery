@@ -19,6 +19,7 @@ import org.dromara.gs.exam.domain.vo.GsExamMaterialVo;
 import org.dromara.gs.exam.mapper.GsExamMaterialMapper;
 import org.dromara.gs.exam.mapper.GsExamPaperMapper;
 import org.dromara.gs.questionnaire.engine.QuestionnaireJson;
+import org.dromara.gs.questionnaire.mapper.GsProjectMapper;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.type.TypeReference;
 
@@ -48,6 +49,7 @@ public class GsExamMaterialService {
 
     private final GsExamMaterialMapper materialMapper;
     private final GsExamPaperMapper paperMapper;
+    private final GsProjectMapper projectMapper;
     private final GsObjectStore store;
 
     static List<Long> readIds(String json) {
@@ -57,7 +59,7 @@ public class GsExamMaterialService {
     /** 初始化上传，返回材料编号与分片信息 */
     public GsExamMaterialVo init(GsExamSpace space, Long paperId, GsExamMaterialInitBo bo) {
         return space.run(GsExamSpace.EDIT, () -> {
-            requirePaper(space, paperId);
+            requirePaper(space, paperId, true);
             String fileName = bo.getFileName().strip();
             String contentType = bo.getContentType().strip();
             String ext = GsExamMaterialRules.validate(fileName, contentType, bo.getFileSize());
@@ -112,7 +114,7 @@ public class GsExamMaterialService {
     /** 合并分片并核对大小和文件头。已完成的重复调用直接返回；中途失败可以重试 */
     public GsExamMaterialVo complete(GsExamSpace space, Long materialId) {
         return space.run(GsExamSpace.EDIT, () -> {
-            GsExamMaterial m = require(space, materialId);
+            GsExamMaterial m = require(space, materialId, true);
             if (GsExamMaterialRules.SAVED.equals(m.getStatus())) {
                 return GsExamMaterialVo.of(m);
             }
@@ -228,19 +230,22 @@ public class GsExamMaterialService {
         return "/gs/exam/" + space.code() + "/materials/" + materialId;
     }
 
-    private void requirePaper(GsExamSpace space, Long paperId) {
+    private void requirePaper(GsExamSpace space, Long paperId, boolean writable) {
         GsExamPaper p = paperMapper.selectById(paperId);
         if (p == null || !space.code().equals(p.getScope())) {
             throw new ServiceException("试卷不存在");
         }
+        if (writable && space == GsExamSpace.PROJECT) {
+            GsExamPaperService.requireActiveProject(projectMapper, p.getProjectId());
+        }
     }
 
-    private GsExamMaterial require(GsExamSpace space, Long materialId) {
+    private GsExamMaterial require(GsExamSpace space, Long materialId, boolean writable) {
         GsExamMaterial m = materialMapper.selectById(materialId);
         if (m == null) {
             throw new ServiceException("培训材料不存在");
         }
-        requirePaper(space, m.getPaperId());
+        requirePaper(space, m.getPaperId(), writable);
         if (!store.mode().equals(m.getStore())) {
             throw new ServiceException("培训材料暂不可用");
         }
@@ -248,7 +253,7 @@ public class GsExamMaterialService {
     }
 
     private GsExamMaterial requireSavedOne(GsExamSpace space, Long materialId) {
-        GsExamMaterial m = require(space, materialId);
+        GsExamMaterial m = require(space, materialId, false);
         if (!GsExamMaterialRules.SAVED.equals(m.getStatus())) {
             throw new ServiceException("培训材料还没有上传完成");
         }
@@ -256,7 +261,7 @@ public class GsExamMaterialService {
     }
 
     private GsExamMaterial requireUploading(GsExamSpace space, Long materialId) {
-        GsExamMaterial m = require(space, materialId);
+        GsExamMaterial m = require(space, materialId, true);
         requireUploading(m);
         return m;
     }

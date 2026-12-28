@@ -38,7 +38,6 @@ import org.dromara.gs.visitor.domain.GsVisitor;
 import org.dromara.gs.visitor.mapper.GsVisitorMapper;
 import org.dromara.system.domain.SysTenant;
 import org.dromara.system.mapper.SysTenantMapper;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -69,7 +68,7 @@ public class GsAppExamService {
     /** 接受邀请后就可以考，不必等前台确认承接人 */
     private static final List<String> INVITED = List.of(GsInvitationStatus.ACCEPTED, GsInvitationStatus.SELECTED);
     private static final List<String> ROUND_OPEN = List.of(GsRoundStatus.RUNNING, GsRoundStatus.CLOSING);
-    private static final int MAX_ROUNDS = 50;
+    private static final String EXAM_UNAVAILABLE = "考试不存在或已结束";
     private static final TypeReference<Map<String, List<String>>> ANSWERS = new TypeReference<>() {
     };
     private static final TypeReference<List<String>> KEYS = new TypeReference<>() {
@@ -147,7 +146,7 @@ public class GsAppExamService {
                     + " and r.exam_version_id is not null and r.admission_required and r.status in ('running', 'closing')")
                 .orderByDesc(GsInvitation::getInvitationId), GsInvitation::getVisitorId)
             .forEach(i -> tenantByRound.putIfAbsent(i.getRoundId(), i.getTenantId()));
-        tenantByRound.entrySet().stream().limit(MAX_ROUNDS).forEach(e -> {
+        tenantByRound.entrySet().forEach(e -> {
             Exam exam = roundExam(e.getValue(), e.getKey(), visitorId);
             if (exam != null) {
                 result.add(describe(exam, false));
@@ -161,39 +160,49 @@ public class GsAppExamService {
         return describe(resolve(target), true);
     }
 
-    /** 打开材料：记录本人已打开，返回查看地址 */
+    /** 获取材料查看地址，是否成功显示由后续确认请求记录 */
     public String openMaterial(String target, Long materialId) {
         Exam exam = resolve(target);
         return TenantHelper.dynamic(exam.tenantId(), () -> {
-            GsExamMaterial m = requireMaterial(exam, materialId);
+            GsExamMaterial m = requireMaterial(materialExam(exam), materialId);
+            String url = materialService.presign(m);
+            return url != null ? url : "/gs/m/exams/" + exam.target() + "/materials/" + materialId + "/content";
+        });
+    }
+
+    /** 客户端成功显示 PDF 或视频可播放后确认；同一访问员重复确认同份材料只记一次 */
+    public void confirmMaterialViewed(String target, Long materialId) {
+        Exam resolved = resolve(target);
+        write(resolved.tenantId(), lockKey(resolved.roundId(), resolved.visitorId()), () -> {
+            Exam exam = materialExam(refreshExam(resolved));
+            requireNormal(exam.visitorId());
+            requireMaterial(exam, materialId);
+            // 同份材料可用于多轮考试，同轮业务锁之外还需按查看记录唯一键串行确认。
+            admissionMapper.lockKey("exam-material:" + materialId + ":" + exam.visitorId());
             if (!viewedIds(exam.visitorId(), List.of(materialId)).contains(materialId)) {
                 GsExamMaterialView view = new GsExamMaterialView();
                 view.setVisitorId(exam.visitorId());
                 view.setMaterialId(materialId);
                 view.setViewTime(new Date());
-                try {
-                    viewMapper.insert(view);
-                } catch (DuplicateKeyException e) {
-                    // 连点两次时另一次已经记录
-                }
+                viewMapper.insert(view);
             }
-            String url = materialService.presign(m);
-            return url != null ? url : "/gs/m/exams/" + exam.target() + "/materials/" + materialId + "/content";
+            return null;
         });
     }
 
     /** 供本地存储的内容接口使用：只能看本人这场考试的材料 */
     public GsExamMaterial requireReadable(String target, Long materialId) {
         Exam exam = resolve(target);
-        return TenantHelper.dynamic(exam.tenantId(), () -> requireMaterial(exam, materialId));
+        return TenantHelper.dynamic(exam.tenantId(), () -> requireMaterial(materialExam(exam), materialId));
     }
 
     // ---------------------------------------------------------------- 考试
 
     /** 开考。已有考到一半的就继续那一次 */
     public GsAppExamPaperVo start(String target) {
-        Exam exam = resolve(target);
-        return write(exam.tenantId(), lockKey(exam.roundId(), exam.visitorId()), () -> {
+        Exam resolved = resolve(target);
+        return write(resolved.tenantId(), lockKey(resolved.roundId(), resolved.visitorId()), () -> {
+            Exam exam = refreshExam(resolved);
             requireNormal(exam.visitorId());
             GsAppExamVo now = describeInTenant(exam, true);
             switch (now.getState()) {
@@ -215,7 +224,8 @@ public class GsAppExamService {
             a.setVersionId(exam.version().getVersionId());
             a.setVisitorId(exam.visitorId());
             a.setRoundId(exam.roundId());
-            a.setAttemptNo(attempts(exam).stream().mapToInt(GsExamAttempt::getAttemptNo).max().orElse(0) + 1);
+            a.setAttemptNo(ExamStates.inPaper(attempts(exam), exam.version().getPaperId()).stream()
+                .mapToInt(GsExamAttempt::getAttemptNo).max().orElse(0) + 1);
             a.setStatus(GsExamAttempt.DOING);
             a.setPassed(false);
             a.setVoided(false);
@@ -231,16 +241,23 @@ public class GsAppExamService {
         if (!GsExamAttempt.DOING.equals(owned.getStatus())) {
             throw new ServiceException("本次考试已交卷");
         }
-        return TenantHelper.dynamic(owned.getTenantId(), () -> paper(owned));
+        return TenantHelper.dynamic(owned.getTenantId(), () -> {
+            requireNormal(owned.getVisitorId());
+            if (owned.getRoundId() != null) {
+                requireEligibleRound(owned.getTenantId(), owned.getRoundId(), owned.getVisitorId(), false);
+            }
+            return paper(owned);
+        });
     }
 
     /** 领取免考资格 */
     public void claim(String target) {
-        Exam exam = resolve(target);
-        if (exam.round() == null) {
+        Exam resolved = resolve(target);
+        if (resolved.round() == null) {
             throw new ServiceException("通识考试不支持免考");
         }
-        write(exam.tenantId(), lockKey(exam.roundId(), exam.visitorId()), () -> {
+        write(resolved.tenantId(), lockKey(resolved.roundId(), resolved.visitorId()), () -> {
+            Exam exam = refreshExam(resolved);
             requireNormal(exam.visitorId());
             if (!roundExamService.applyReuse(exam.round(), exam.visitorId())) {
                 throw new ServiceException("不符合免考条件，请参加考试");
@@ -259,6 +276,9 @@ public class GsAppExamService {
                 return result(a, v);
             }
             requireNormal(a.getVisitorId());
+            if (a.getRoundId() != null) {
+                requireEligibleRound(a.getTenantId(), a.getRoundId(), a.getVisitorId(), true);
+            }
             List<ExamQuestion> questions = ExamQuestions.read(v.getQuestions());
             Map<String, List<String>> checked = ExamQuestions.checkAnswers(questions, answers);
             ExamGrader.Result graded = ExamGrader.grade(questions, checked, v.getPassRate());
@@ -340,20 +360,51 @@ public class GsAppExamService {
                 : roundExam(invitations.get(0).getTenantId(), Long.valueOf(target), visitorId);
         }
         if (exam == null) {
-            throw new ServiceException("考试不存在或已结束");
+            throw new ServiceException(EXAM_UNAVAILABLE);
         }
         return exam;
     }
 
     private Exam roundExam(String tenantId, Long roundId, Long visitorId) {
-        return TenantHelper.dynamic(tenantId, () -> {
-            GsRound round = roundMapper.selectById(roundId);
-            if (round == null || !GsRoundExamService.required(round) || !ROUND_OPEN.contains(round.getStatus())) {
-                return null;
-            }
-            GsExamPaperVersion v = versionMapper.selectById(round.getExamVersionId());
-            return v == null ? null : new Exam(tenantId, round, v, visitorId);
-        });
+        return TenantHelper.dynamic(tenantId, () -> roundExamInTenant(tenantId, roundId, visitorId, false));
+    }
+
+    private Exam roundExamInTenant(String tenantId, Long roundId, Long visitorId, boolean lock) {
+        // 写入时锁定轮次，以便与完结、换卷或清空考试串行；多个访问员可同时持有共享锁。
+        GsRound round = lock ? roundMapper.selectOne(new LambdaQueryWrapper<GsRound>()
+            .eq(GsRound::getRoundId, roundId).last("for share"), false) : roundMapper.selectById(roundId);
+        if (round == null || !GsRoundExamService.required(round) || !ROUND_OPEN.contains(round.getStatus())) {
+            return null;
+        }
+        GsExamPaperVersion v = versionMapper.selectById(round.getExamVersionId());
+        return v == null ? null : new Exam(tenantId, round, v, visitorId);
+    }
+
+    /** 在已确定的品牌内检查有效邀请和当前轮次。写入时锁住一个有效邀请，防止未选中或取消与交卷交叉写入 */
+    private Exam requireEligibleRound(String tenantId, Long roundId, Long visitorId, boolean lock) {
+        Exam exam = roundExamInTenant(tenantId, roundId, visitorId, lock);
+        if (exam == null || invitationMapper.selectList(new LambdaQueryWrapper<GsInvitation>()
+            .select(GsInvitation::getInvitationId)
+            .eq(GsInvitation::getRoundId, roundId)
+            .eq(GsInvitation::getVisitorId, visitorId)
+            .in(GsInvitation::getStatus, INVITED)
+            .orderByAsc(GsInvitation::getInvitationId)
+            .last(lock ? "limit 1 for share" : "limit 1")).isEmpty()) {
+            throw new ServiceException(EXAM_UNAVAILABLE);
+        }
+        return exam;
+    }
+
+    /** 拿到锁后重新取当前配置，避免使用加锁前已经失效的邀请或版本 */
+    private Exam refreshExam(Exam resolved) {
+        if (resolved.round() != null) {
+            return requireEligibleRound(resolved.tenantId(), resolved.roundId(), resolved.visitorId(), true);
+        }
+        GsExamPaperVersion v = globalGate.current();
+        if (v == null) {
+            throw new ServiceException(EXAM_UNAVAILABLE);
+        }
+        return new Exam(resolved.tenantId(), null, v, resolved.visitorId());
     }
 
     /** 本人的考试记录；不存在与不是本人的一样处理 */
@@ -400,22 +451,25 @@ public class GsAppExamService {
     }
 
     private GsAppExamVo describeInTenant(Exam exam, boolean withMaterials) {
-        GsExamPaperVersion v = exam.version();
-        List<GsExamAttempt> attempts = attempts(exam);
+        List<GsExamAttempt> history = attempts(exam);
+        boolean passed = passed(exam);
+        GsExamAttempt ongoing = passed ? null : ExamStates.ongoing(history);
+        GsExamPaperVersion v = ongoing == null ? exam.version() : versionMapper.selectById(ongoing.getVersionId());
+        List<GsExamAttempt> attempts = ExamStates.inPaper(history, v.getPaperId());
         ExamStates.Progress progress = ExamStates.of(attempts, v.getVersionId(), v.getMaxAttempts());
         GsAppExamVo vo = new GsAppExamVo();
         vo.setTarget(exam.target());
         GsExamPaper paper = paperMapper.selectById(v.getPaperId());
         vo.setPaperName(paper == null ? null : paper.getPaperName());
-        vo.setState(state(exam, progress));
+        boolean reusable = exam.round() != null && !passed && ongoing == null
+            && roundExamService.reusable(exam.round(), exam.visitorId());
+        vo.setState(passed ? ExamStates.PASSED : ExamStates.withReuse(progress, reusable).state());
         vo.setQuestionCount(ExamQuestions.read(v.getQuestions()).size());
         vo.setPassRate(v.getPassRate());
         vo.setMaxAttempts(v.getMaxAttempts());
         vo.setUsedAttempts(progress.used());
-        for (GsExamAttempt a : attempts) {
-            if (GsExamAttempt.DOING.equals(a.getStatus())) {
-                vo.setAttemptId(a.getAttemptId());
-            }
+        if (ongoing != null) {
+            vo.setAttemptId(ongoing.getAttemptId());
         }
         attempts.stream().filter(a -> GsExamAttempt.SUBMITTED.equals(a.getStatus()))
             .max(Comparator.comparing((GsExamAttempt a) -> Boolean.TRUE.equals(a.getPassed()))
@@ -438,26 +492,31 @@ public class GsAppExamService {
     }
 
     /** 是否通过以准入记录和访问员上的通过时间为准，这样前台手工标记和老用户豁免也算通过 */
-    private String state(Exam exam, ExamStates.Progress progress) {
+    private boolean passed(Exam exam) {
         if (exam.round() == null) {
             GsVisitor visitor = visitorMapper.selectById(exam.visitorId());
-            return visitor == null || !GsGlobalExamGate.needed(visitor) ? ExamStates.PASSED : progress.state();
+            return visitor == null || !GsGlobalExamGate.needed(visitor);
         }
-        boolean passed = admissionMapper.exists(new LambdaQueryWrapper<GsAdmission>()
+        return admissionMapper.exists(new LambdaQueryWrapper<GsAdmission>()
             .eq(GsAdmission::getRoundId, exam.roundId())
             .eq(GsAdmission::getVisitorId, exam.visitorId())
             .eq(GsAdmission::getPassed, true));
-        if (passed) {
-            return ExamStates.PASSED;
+    }
+
+    /** 续考时仍查看开考版本中的材料 */
+    private Exam materialExam(Exam exam) {
+        GsExamAttempt ongoing = passed(exam) ? null : ExamStates.ongoing(attempts(exam));
+        if (ongoing == null) {
+            return exam;
         }
-        return roundExamService.reusable(exam.round(), exam.visitorId()) ? ExamStates.REUSABLE : progress.state();
+        return new Exam(exam.tenantId(), exam.round(), versionMapper.selectById(ongoing.getVersionId()), exam.visitorId());
     }
 
     private List<GsExamAttempt> attempts(Exam exam) {
         return attemptMapper.selectList(new LambdaQueryWrapper<GsExamAttempt>()
-            .select(GsExamAttempt::getAttemptId, GsExamAttempt::getVersionId, GsExamAttempt::getAttemptNo,
+            .select(GsExamAttempt::getAttemptId, GsExamAttempt::getPaperId, GsExamAttempt::getVersionId, GsExamAttempt::getAttemptNo,
                 GsExamAttempt::getStatus, GsExamAttempt::getPassed, GsExamAttempt::getVoided)
-            .eq(GsExamAttempt::getPaperId, exam.version().getPaperId())
+            .eq(exam.round() == null, GsExamAttempt::getPaperId, exam.version().getPaperId())
             .eq(GsExamAttempt::getVisitorId, exam.visitorId())
             .eq(exam.round() != null, GsExamAttempt::getRoundId, exam.roundId())
             .isNull(exam.round() == null, GsExamAttempt::getRoundId));

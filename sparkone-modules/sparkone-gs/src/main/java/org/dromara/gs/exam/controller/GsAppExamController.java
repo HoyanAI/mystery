@@ -46,11 +46,19 @@ public class GsAppExamController {
         return R.ok(examService.overview(target));
     }
 
-    /** 打开培训材料，返回查看地址，并记录本人已打开 */
+    /** 获取培训材料查看地址 */
     @SaCheckPermission(GsVisitorConstants.SELF_PERMISSION)
     @PostMapping("/{target}/materials/{materialId}/open")
     public R<String> openMaterial(@PathVariable String target, @PathVariable Long materialId) {
         return R.ok("操作成功", examService.openMaterial(target, materialId));
+    }
+
+    /** 培训材料成功显示后的查看确认 */
+    @SaCheckPermission(GsVisitorConstants.SELF_PERMISSION)
+    @PostMapping("/{target}/materials/{materialId}/viewed")
+    public R<Void> confirmMaterialViewed(@PathVariable String target, @PathVariable Long materialId) {
+        examService.confirmMaterialViewed(target, materialId);
+        return R.ok();
     }
 
     /** 开考或继续考试，返回题目 */

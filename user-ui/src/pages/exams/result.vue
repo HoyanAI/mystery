@@ -68,7 +68,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import SurfaceCard from '@/components/common/SurfaceCard.vue'
 import SectionHeader from '@/components/common/SectionHeader.vue'
@@ -86,6 +86,12 @@ const result = ref<ExamResultVo | null>(null)
 const exam = ref<ExamVo | null>(null)
 const loading = ref(false)
 const loadError = ref('')
+const sessionVersion = authStore.sessionVersion
+let active = true
+
+function isCurrent() {
+  return active && authStore.sessionVersion === sessionVersion
+}
 
 const goVerify = computed(
   () => !!result.value?.passed && result.value.target === 'global' && needVerifyAfterExam(authStore.userInfo?.authStatus)
@@ -107,12 +113,15 @@ function sameSet(a: string[], b: string[]) {
 }
 
 async function load() {
-  if (loading.value) return
+  if (!isCurrent() || loading.value) return
   loading.value = true
   loadError.value = ''
   try {
-    result.value = ((await getAttemptResult(attemptId)).data as ExamResultVo) || null
+    const res = await getAttemptResult(attemptId)
+    if (!isCurrent()) return
+    result.value = (res.data as ExamResultVo) || null
   } catch (e: any) {
+    if (!isCurrent()) return
     result.value = null
     loadError.value = e?.message || '结果加载失败，请稍后重试'
     loading.value = false
@@ -120,12 +129,14 @@ async function load() {
   }
   try {
     if (result.value) {
-      exam.value = ((await getExam(result.value.target, true)).data as ExamVo) || null
+      const res = await getExam(result.value.target, true)
+      if (!isCurrent() || !result.value) return
+      exam.value = (res.data as ExamVo) || null
       // 通识通过后实名要求会变
       if (result.value.passed && result.value.target === 'global') await authStore.fetchUserInfo().catch(() => {})
     }
   } catch {
-    exam.value = null
+    if (isCurrent()) exam.value = null
   } finally {
     loading.value = false
   }
@@ -133,10 +144,16 @@ async function load() {
 
 async function toVerify() {
   await authStore.fetchUserInfo().catch(() => {})
-  router.replace('/verify')
+  if (isCurrent()) router.replace('/verify')
 }
 
 onMounted(load)
+watch(() => authStore.sessionVersion, () => {
+  result.value = null
+  exam.value = null
+  loading.value = false
+}, { flush: 'sync' })
+onBeforeUnmount(() => { active = false })
 </script>
 
 <style scoped>
