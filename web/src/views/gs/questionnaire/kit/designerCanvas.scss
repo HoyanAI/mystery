@@ -1,0 +1,255 @@
+// 仅作用于问卷设计器。按画布本身的宽度排版，左右面板可以独立收起。
+.designer-wrap :deep(._fc-m) {
+  container: canvas / inline-size;
+
+  ._fc-m-tools {
+    height: auto;
+    min-height: var(--control-height-lg);
+    padding: var(--space-1) var(--space-2);
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    border: 0;
+    border-bottom: var(--el-border);
+  }
+  ._fc-m-tools-l > div, ._fc-m-tools-r, .canvas-tools {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+  ._fc-m-tools-r {
+    min-width: 0;
+    overflow: visible;
+  }
+  ._fc-m-tools-l .fc-icon, .canvas-tools .el-button, ._fd-drag-btn {
+    align-items: center;
+    justify-content: center;
+    min-width: var(--control-height-md);
+    height: var(--control-height-md);
+    margin: 0;
+    padding: 0;
+    border-radius: var(--radius-sm);
+    box-shadow: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: var(--fs-body);
+  }
+  ._fc-m-tools-l .fc-icon {
+    display: inline-flex;
+    font-size: var(--fs-section);
+  }
+  .canvas-tools .el-button { padding-inline: var(--space-2); }
+  .canvas-tools .el-icon, ._fd-drag-btn i { font-size: var(--fs-section); }
+  .canvas-tools .el-button.is-disabled, ._fc-m-tools-l .disabled { color: var(--el-text-color-placeholder); }
+  ._fc-m-tools-l .fc-icon:not(.disabled):hover,
+  .canvas-tools .el-button:not(.is-disabled):is(:hover, :focus-visible),
+  ._fd-drag-btn:hover {
+    color: var(--color-primary);
+    background: var(--color-primary-soft);
+  }
+  ._fc-m-tools-r > .el-button--danger {
+    margin: 0 0 0 var(--space-1);
+    padding-inline: var(--space-3);
+    height: var(--control-height-md);
+    font-size: var(--fs-body);
+    border-radius: var(--radius-sm);
+    border-color: var(--el-border-color);
+    background: var(--surface-container-lowest);
+    color: var(--text-secondary);
+    box-shadow: none;
+  }
+  ._fc-m-tools-r > .el-button--danger .icon-delete { display: none; }
+  ._fc-m-tools-r > .el-button--danger:is(:hover, :focus-visible),
+  .canvas-tools .canvas-tools__delete:not(.is-disabled):is(:hover, :focus-visible),
+  ._fd-drag-btn._fd-drag-danger:hover {
+    background: var(--el-color-danger-light-9);
+    color: var(--el-color-danger-dark-2);
+    border-color: var(--el-color-danger-light-5);
+  }
+
+  ._fc-m-con {
+    padding: var(--space-2);
+    min-height: 0;
+    min-width: 0;
+    background: var(--surface);
+    overflow: auto;
+  }
+  ._fc-m-con > a { display: none; }
+  ._fc-m-drag.mobile {
+    --van-cell-font-size: var(--fs-body);
+    --van-primary-color: var(--color-primary);
+    width: 100%;
+    background: transparent;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+  }
+  ._fc-m-drag ._fd-draggable-drag {
+    padding: 0 0 var(--space-5);
+    scrollbar-gutter: stable;
+  }
+  // 超宽屏限制单题阅读跨度，滚动条和拖放区域仍占满画布。
+  ._fc-draggable-item {
+    max-width: 1120px;
+    margin-inline: auto;
+  }
+  ._fd-drag-tool {
+    outline: none;
+    border-radius: var(--radius-sm);
+    padding: 0;
+    height: auto;
+    margin: 0;
+  }
+  .gs-module { margin: 0 0 var(--space-3); }
+  .gs-module__title {
+    padding-inline: calc(var(--space-8) + var(--space-2)) calc(var(--space-8) * 2);
+    min-height: var(--control-height-lg);
+  }
+  ._fd-drag-tool.active > .fc-form-col > .gs-module {
+    border-color: var(--color-primary);
+    > .gs-module__title { color: var(--color-primary); background: var(--color-primary-soft); }
+  }
+
+  // 沿用原生拖拽手柄和点击遮罩。按钮在模块标题内，题目操作则沿行中线对齐。
+  ._fd-drag-l, ._fd-drag-r {
+    top: var(--space-1);
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  ._fd-drag-l { left: var(--space-1); }
+  ._fd-drag-r { right: var(--space-2); }
+  ._fd-drag-btn {
+    width: var(--control-height-md);
+    float: none;
+    line-height: var(--lh-body);
+    color: var(--text-secondary);
+  }
+  ._fd-drag-btn + ._fd-drag-btn { margin: 0; }
+  ._fd-drag-btn._fd-drag-danger { color: var(--el-color-danger-dark-2); }
+  ._fd-drag-tool.active > div > ._fd-drag-btn {
+    background: var(--surface-container-lowest);
+    box-shadow: inset 0 0 0 var(--el-border-width) var(--el-border-color-light);
+  }
+  ._fd-drag-tool.active > div > ._fd-drag-btn:not(._fd-drag-danger) { color: var(--color-primary); }
+  ._fd-drag-tool.active > div > ._fd-drag-btn:hover { box-shadow: inset 0 0 0 var(--el-border-width) currentColor; }
+
+  .gs-module__body {
+    ._fd-gsModule-drag { min-height: var(--row-min-height-double); }
+    ._fd-drag-tool {
+      border: var(--el-border-width) solid transparent;
+      padding: var(--space-3) calc(var(--space-8) * 2) var(--space-3) var(--space-8);
+      background: var(--surface-container-lowest);
+      min-height: var(--row-min-height-double);
+      display: grid;
+      align-items: center;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    ._fd-drag-tool:hover { border-color: var(--el-border-color); }
+    ._fd-drag-tool.active {
+      border-color: var(--color-primary);
+      background: var(--color-primary-soft);
+    }
+    ._fd-drag-l, ._fd-drag-r { top: 50%; transform: translateY(-50%); }
+    ._fd-drag-item + ._fd-drag-item { margin-top: var(--space-1); }
+    .van-field {
+      padding: 0;
+      background: transparent;
+      gap: var(--space-2);
+      align-items: stretch;
+    }
+    .van-field::after { content: none; }
+    .van-field__label, .van-field__value {
+      margin: 0;
+      min-width: 0;
+      width: 100%;
+      line-height: var(--lh-body);
+    }
+    .fc-form-title {
+      display: inline;
+      word-break: normal;
+      overflow-wrap: anywhere;
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+    .fc-form-title[data-gs-meta]::after {
+      content: attr(data-gs-meta);
+      display: inline-block;
+      vertical-align: middle;
+      margin-inline-start: var(--space-2);
+      padding-inline: var(--space-2);
+      border-radius: var(--radius-sm);
+      font-size: var(--fs-meta);
+      line-height: var(--lh-meta);
+      background: var(--surface-container-low);
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+    ._fd-drag-tool.active .fc-form-title { color: var(--color-primary); font-weight: 600; }
+    .fc-form-title[data-gs-meta^="必答"]::after { background: var(--color-primary-soft); color: var(--color-primary); }
+    ._fd-drag-tool.active .fc-form-title::after { background: var(--surface-container-lowest); }
+    .van-field__control--right { text-align: left; justify-content: flex-start; }
+    .van-field__control--right > .gs-attachment { width: 100%; }
+    :is(.van-radio-group, .van-checkbox-group) {
+      display: grid;
+      width: 100%;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 6em), 1fr));
+      gap: var(--space-2);
+    }
+    :is(.van-radio, .van-checkbox) {
+      margin: 0;
+      min-height: var(--control-height-md);
+      padding: var(--space-1) var(--space-2);
+      border: var(--el-border-width) solid var(--el-border-color-light);
+      border-radius: var(--radius-sm);
+      background: var(--surface-container-lowest);
+    }
+    :is(.van-radio__icon, .van-checkbox__icon) { font-size: var(--fs-section); }
+    :is(.van-radio__label, .van-checkbox__label) {
+      margin-left: var(--space-1);
+      word-break: normal;
+      overflow-wrap: anywhere;
+      line-height: var(--lh-body);
+    }
+  }
+}
+
+// 题干与选择项各保留约 200px，额外留出两侧工具和模块边距。
+@container canvas (min-width: 600px) {
+  .designer-wrap :deep(.gs-module__body .van-field:has(.van-radio-group, .van-checkbox-group)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max(43%, 176px);
+    align-items: center;
+    gap: var(--space-3);
+  }
+}
+@container canvas (600px <= width < 800px) {
+  .designer-wrap :deep(.gs-module__body .van-field:has(.van-radio-group, .van-checkbox-group) .fc-form-title[data-gs-meta]::after) {
+    display: block;
+    width: fit-content;
+    margin: var(--space-1) 0 0;
+  }
+  // 多选项题在中等宽度下整行展示，避免只剩一项换行。
+  .designer-wrap :deep(.gs-module__body .van-field:has(.van-radio:nth-child(3), .van-checkbox:nth-child(3))) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+}
+@container canvas (width < 600px) {
+  .designer-wrap :deep(._fc-m .gs-module__title) { padding-left: var(--space-8); }
+  .designer-wrap :deep(._fc-m .gs-module__body) {
+    ._fd-drag-tool { padding: var(--space-3); }
+    ._fd-drag-tool:is(.active, :hover) { padding-bottom: var(--space-8); }
+    ._fd-drag-l, ._fd-drag-r { top: auto; transform: none; bottom: var(--space-2); }
+    ._fd-drag-l { left: var(--space-2); }
+  }
+}
+@container canvas (width < 480px) {
+  .designer-wrap :deep(._fc-m .canvas-tools .el-button:not(.reopen-left, .reopen-right)) {
+    width: var(--control-height-lg);
+    padding: 0;
+    span { display: none; }
+    .el-icon { margin: 0; }
+  }
+}

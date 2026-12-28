@@ -54,11 +54,11 @@
             <span tabindex="0">配置分值 <strong>{{ totals.points }}</strong> 分 <el-icon><InfoFilled /></el-icon></span>
           </el-tooltip>
           <span v-if="detail && effectiveTrialPassed" class="stats-secondary trial-status">
-            <el-icon><CircleCheckFilled /></el-icon>草稿已试填
+            草稿已试填<el-icon aria-hidden="true"><Check /></el-icon>
           </span>
-          <el-tag v-else-if="detail" class="stats-secondary" size="small" type="warning">
+          <span v-else-if="detail" class="stats-secondary trial-status">
             {{ trialPassed || detail.trialPassed || detail.latestVersionNo > 0 ? '草稿未试填 · 需重新试填' : '草稿未试填' }}
-          </el-tag>
+          </span>
           <el-button class="stats-toggle" link type="primary" :aria-expanded="statsExpanded" @click="statsExpanded = !statsExpanded">{{ statsExpanded ? '收起' : '展开' }}</el-button>
           <div class="stats-secondary stats-impact">
             <PublishImpact
@@ -99,11 +99,10 @@
           <template #handle>
             <div class="canvas-tools">
               <el-button v-if="designerRef?.hiddenLeft" class="reopen-left" link type="primary" @click="designerRef.hiddenLeft = false">组件／大纲</el-button>
-              <span class="canvas-tools__label">编辑画布</span>
-              <el-button link icon="Top" aria-label="上移题目" :disabled="!canMove(-1)" @click="moveQuestion(-1)" />
-              <el-button link icon="Bottom" aria-label="下移题目" :disabled="!canMove(1)" @click="moveQuestion(1)" />
-              <el-button link icon="CopyDocument" aria-label="复制题目" :disabled="!selectedItem" @click="useQuestionTool('copy')" />
-              <el-button link title="删除当前题目" class="canvas-tools__delete" icon="Delete" aria-label="删除题目" :disabled="!selectedItem" @click="useQuestionTool('delete')" />
+              <el-button text icon="Top" title="上移题目" aria-label="上移题目" :disabled="!canMove(-1)" @click="moveQuestion(-1)">上移</el-button>
+              <el-button text icon="Bottom" title="下移题目" aria-label="下移题目" :disabled="!canMove(1)" @click="moveQuestion(1)">下移</el-button>
+              <el-button text icon="CopyDocument" title="复制题目" aria-label="复制题目" :disabled="!selectedItem" @click="useQuestionTool('copy')">复制</el-button>
+              <el-button text title="删除当前题目" class="canvas-tools__delete" icon="Delete" aria-label="删除题目" :disabled="!selectedItem" @click="useQuestionTool('delete')">删除</el-button>
               <el-button v-if="designerRef?.hiddenRight" class="reopen-right" link type="primary" @click="designerRef.hiddenRight = false">题目配置</el-button>
             </div>
           </template>
@@ -138,7 +137,7 @@
 // 本页是设计器的唯一入口：@form-create/vant-designer、@form-create/vant、vant 只在这里（及 kit 目录）被引用，
 // 构建时随本页进入独立分包。
 import { shallowRef } from 'vue';
-import { CircleCheckFilled } from '@element-plus/icons-vue';
+import { Check } from '@element-plus/icons-vue';
 import FcDesigner from '@form-create/vant-designer';
 import { getQuestionnaire, saveQuestionnaireDraft, updateQuestionnaire } from '@/api/gs/questionnaire';
 import { QuestionnaireDetail } from '@/api/gs/questionnaire/types';
@@ -273,8 +272,14 @@ const useQuestionTool = async (tool: 'copy' | 'delete') => {
 const activateQuestion = (rule: AnyRule) => {
   compactPane.value = '';
   nextTick(() => {
-    const element = rule.__fc__?.parent?.exportEl?.$el as HTMLElement | undefined;
-    element?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const tool = rule.__fc__?.parent?.exportEl;
+    const element = tool?.$el as HTMLElement | undefined;
+    if (!element?.isConnected) return;
+    // 重排后大纲有时取到无 id 的 DOM 节点，用当前题目的 DragTool 补齐画布选中态。
+    if (designerRef.value?.activeRule === rule && tool.fcx && !tool.fcx.active && tool.id) {
+      tool.fcx.active = tool.id;
+    }
+    element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   });
 };
 const toggleCompactPane = (pane: 'left' | 'right') => {
@@ -303,6 +308,25 @@ const toggleOutline = () => {
   else tree.applyExpandAll(tree.viewTree);
   tree.queueInitSortable();
   outlineSearch.value?.closest('.el-main')?.scrollTo({ top: 0 });
+};
+
+// 给 form-create 的图标添加提示，保留原生拖动、权限判断和事件。
+const canvasHints = [
+  ['.icon-pre-step', '撤销'],
+  ['.icon-next-step', '重做'],
+  ['.icon-move', '拖动排序'],
+  ['.icon-copy', '复制'],
+  ['.icon-delete', '删除']
+] as const;
+const labelCanvasTools = () => {
+  const canvas = designerWrap.value?.querySelector('._fc-m');
+  if (!canvas) return;
+  for (const [selector, label] of canvasHints) {
+    canvas.querySelectorAll<HTMLElement>(selector).forEach(icon => {
+      const target = icon.closest<HTMLElement>('._fd-drag-btn') ?? icon;
+      if (!target.title && !icon.closest('button')) target.title = label;
+    });
+  }
 };
 
 // 根据实时规则装饰画布题名。第三方组件异步挂载节点时也补齐标记，不写入问卷结构。
@@ -340,7 +364,11 @@ const decorateQuestionTitles = () => {
 watchEffect(decorateQuestionTitles, { flush: 'post' });
 watch(designerWrap, (element, _, onCleanup) => {
   if (!element) return;
-  const observer = new MutationObserver(decorateQuestionTitles);
+  labelCanvasTools();
+  const observer = new MutationObserver(records => {
+    decorateQuestionTitles();
+    if (records.some(record => record.addedNodes.length)) labelCanvasTools();
+  });
   observer.observe(element, { childList: true, subtree: true, characterData: true });
   decorateQuestionTitles();
   onCleanup(() => observer.disconnect());
@@ -673,6 +701,7 @@ onBeforeUnmount(() => {
   background: var(--surface);
   overflow-wrap: anywhere;
   border-bottom: 1px solid var(--el-border-color-light);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
 }
 .gs-module__body { min-height: var(--row-min-height-double); padding: var(--space-2); }
 .gs-attachment {
@@ -684,6 +713,10 @@ onBeforeUnmount(() => {
   color: var(--el-text-color-secondary);
 }
 .gs-attachment__kind { font-size: var(--fs-body); color: var(--el-text-color-regular); margin-bottom: var(--space-1); }
+</style>
+
+<style scoped lang="scss">
+@use "./kit/designerCanvas";
 </style>
 
 <style scoped>
@@ -727,7 +760,7 @@ onBeforeUnmount(() => {
 .designer-stats strong { color: var(--color-primary); font-size: var(--fs-body); }
 .designer-stats .el-icon { vertical-align: middle; }
 .trial-status { display: inline-flex; gap: var(--space-1); align-items: center; }
-.trial-status .el-icon { color: var(--el-color-success); font-size: var(--fs-section); }
+.trial-status .el-icon { color: currentColor; font-size: var(--fs-section); }
 .stats-impact { min-width: 0; }
 .stats-impact:empty { display: none; }
 .score-mode { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
@@ -748,63 +781,6 @@ onBeforeUnmount(() => {
 .designer-wrap :deep(._fc-designer > .el-main > .el-container) { min-width: 0; position: relative; gap: var(--space-3); }
 .designer-wrap :deep(:is(._fc-l, ._fc-m, ._fc-r)) { min-width: 0; min-height: 0; border: 1px solid var(--el-border-color-light); border-radius: var(--radius-sm); background: var(--surface-container-lowest); }
 .designer-wrap :deep(._fc-l > .el-container > .el-main), .designer-wrap :deep(._fc-r > .el-container > .el-main) { min-height: 0; overflow: auto; padding: var(--space-2); }
-.designer-wrap :deep(._fc-m-con) { padding: var(--space-2); min-height: 0; min-width: 0; background: var(--surface); overflow: auto; }
-.designer-wrap :deep(._fc-m-con > a) { display: none; }
-.designer-wrap :deep(._fc-m-drag.mobile) {
-  --van-cell-font-size: 16px;
-  --van-primary-color: var(--color-primary);
-  width: 100%;
-  border: 1px solid var(--el-border-color-light);
-  border-radius: var(--radius-sm);
-  background: var(--surface-container-lowest);
-}
-.designer-wrap :deep(._fc-m-tools) { height: auto; min-height: var(--control-height-lg); padding: var(--space-1) var(--space-2); flex-wrap: wrap; gap: var(--space-1); }
-.designer-wrap :deep(._fc-m-tools-r) { flex-wrap: wrap; min-width: 0; gap: var(--space-1); }
-.canvas-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); color: var(--text-secondary); }
-.canvas-tools :deep(.el-button + .el-button) { margin-left: 0; }
-.canvas-tools__delete { border-inline-start: 1px solid var(--el-border-color); padding-inline-start: var(--space-2); }
-/* 保留删除与清空的两个确认入口，危险色仅在交互时强化。 */
-.designer-wrap :deep(._fc-m-tools-r > .el-button--danger) {
-  margin: 0;
-  background: transparent;
-  border-color: var(--el-border-color);
-  color: var(--text-secondary);
-  font-size: var(--fs-meta);
-  height: var(--control-height-sm);
-}
-.designer-wrap :deep(._fc-m-tools-r > .el-button--danger .icon-delete) { display: none; }
-.designer-wrap :deep(._fc-m-tools-r > .el-button--danger:is(:hover, :focus-visible)),
-.canvas-tools__delete:not(:disabled):is(:hover, :focus-visible) {
-  background: var(--el-color-danger-light-9);
-  border-color: var(--el-color-danger-light-5);
-  color: var(--el-color-danger-dark-2);
-}
-/* 覆盖拖拽容器的 break-all，保留短英文和括号，超长单词才在行内拆分。 */
-.designer-wrap :deep(.gs-module__body .fc-form-title) { word-break: normal; overflow-wrap: anywhere; color: var(--text-primary); font-weight: 500; }
-.designer-wrap :deep(.fc-form-title[data-gs-meta]::after) {
-  content: attr(data-gs-meta);
-  margin-inline-start: var(--space-2);
-  padding-inline: var(--space-1);
-  border-radius: var(--radius-sm);
-  font-size: var(--fs-meta);
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-  white-space: nowrap;
-}
-.designer-wrap :deep(._fd-drag-tool) { outline-color: transparent; }
-.designer-wrap :deep(._fd-drag-tool:hover) { outline-color: var(--el-border-color); }
-.designer-wrap :deep(._fd-drag-tool.active) { outline: 1px solid var(--color-primary); }
-.designer-wrap :deep(._fd-drag-tool.active > .gs-module > .gs-module__title),
-.designer-wrap :deep(.gs-module__body ._fd-drag-tool.active .van-field__label) { background: var(--color-primary-soft); }
-.designer-wrap :deep(._fd-drag-btn:not(._fd-drag-danger)) { background: var(--color-primary); color: var(--color-on-primary); }
-.designer-wrap :deep(._fd-drag-danger) { background: var(--el-color-danger-light-9); color: var(--el-color-danger-dark-2); margin-inline-start: var(--space-1); }
-.designer-wrap :deep(._fd-drag-danger:hover) { background: var(--el-color-danger); color: var(--el-color-white); }
-.designer-wrap :deep(.gs-module__body ._fd-drag-tool.active) { padding-top: var(--control-height-sm); }
-.designer-wrap :deep(.gs-module__body ._fd-drag-tool.active > ._fd-drag-r) { top: 0; bottom: auto; }
-.designer-wrap :deep(.gs-module__body .van-field__control--right) { text-align: left; justify-content: flex-start; }
-.designer-wrap :deep(.gs-module__body .van-field__control--right :is(.van-radio-group, .van-checkbox-group)) { justify-content: flex-start; }
-.designer-wrap :deep(.gs-module__body .van-field__control--right > .gs-attachment) { width: 100%; }
-.designer-wrap :deep(._fc-m-drag ._fd-draggable-drag) { padding: var(--space-1) var(--space-1) var(--space-5); }
 /* 去掉后台全局 aside 留白，让配置列按扣除滚动条后的实际宽度布局。 */
 .designer-wrap :deep(.el-aside) { padding: 0; margin-bottom: 0; }
 /* 三栏从 1088px 起按富余宽度为长题干和配置留白，始终给画布至少 480px。 */
@@ -997,9 +973,7 @@ onBeforeUnmount(() => {
   .toolbar__title h1 { font-size: var(--fs-section); line-height: var(--lh-section); }
   .toolbar__actions { flex: 1 1 100%; }
   .designer-stats { padding-inline: var(--space-2); gap: var(--space-2); }
-  .canvas-tools__label { display: none; }
   .compact-nav :deep(.el-button), .toolbar__actions :deep(.el-button) { min-height: var(--touch-min); }
-  .canvas-tools :deep(.el-button) { min-width: var(--control-height-lg); min-height: var(--control-height-md); }
 }
 @media (max-height: 599px) {
   .toolbar { padding-block: var(--space-1); }
