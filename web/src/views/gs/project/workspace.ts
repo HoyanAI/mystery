@@ -22,7 +22,7 @@ export const TASK_GROUPS: TaskGroup[] = [
 
 const WORKSPACE_STATUS = {
   ...TASK_STATUS,
-  awaiting_reply: { label: '待访问员回复', type: 'primary' },
+  awaiting_reply: { label: '待访问员回复', type: 'warning' },
   awaiting_selection: { label: '待前台确认', type: 'warning' }
 } as const;
 

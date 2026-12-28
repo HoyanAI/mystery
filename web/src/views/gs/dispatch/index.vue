@@ -105,7 +105,7 @@
               </el-table-column>
               <el-table-column label="来源" align="center" width="100">
                 <template #default="scope">
-                  <el-tag v-if="scope.row.passed && scope.row.source" :type="scope.row.source === 'exam' ? 'success' : 'info'" effect="plain">{{ admissionSourceLabel(scope.row.source) }}</el-tag>
+                  <el-tag v-if="scope.row.passed && scope.row.source" type="info" effect="plain">{{ admissionSourceLabel(scope.row.source) }}</el-tag>
                   <span v-else>-</span>
                 </template>
               </el-table-column>
@@ -134,7 +134,7 @@
       <template v-if="drawer.batch">
         <el-alert type="info" :closable="false" show-icon title="每家门店分别发送邀请。访问员回应后仍需前台确认，同轮最多正式承接一家店。" />
         <div class="batch-stores">
-          <el-tag v-for="task in selectedTasks" :key="task.taskId" :closable="!inviting && selectedTasks.length > 1" @close="removeTask(task)">
+          <el-tag v-for="task in selectedTasks" :key="task.taskId" type="info" :closable="!inviting && selectedTasks.length > 1" @close="removeTask(task)">
             {{ task.storeName }} · {{ task.storeCode }}
           </el-tag>
         </div>

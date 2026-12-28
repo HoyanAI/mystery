@@ -32,7 +32,7 @@
               <el-tag v-if="row.voided" type="info">已重置</el-tag>
               <el-tag v-else-if="row.status === 'doing'" type="primary">考试中</el-tag>
               <el-tag v-else-if="row.passed" type="success">已通过</el-tag>
-              <el-tag v-else type="warning">未通过</el-tag>
+              <el-tag v-else type="danger">未通过</el-tag>
             </template>
           </el-table-column>
           <el-table-column label="得分" width="110" align="center">

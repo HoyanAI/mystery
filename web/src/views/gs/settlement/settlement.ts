@@ -2,8 +2,8 @@ import type { StatusMeta } from '../visitor/status';
 import type { BatchVisitorRow } from '@/api/gs/settlement/types';
 
 export const SETTLEMENT_KIND: Record<string, StatusMeta> = {
-  task: { label: '任务结算', type: 'primary' },
-  compensation: { label: '手工补偿', type: 'warning' }
+  task: { label: '任务结算', type: 'info' },
+  compensation: { label: '手工补偿', type: 'info' }
 };
 
 export const SETTLEMENT_STATUS: Record<string, StatusMeta> = {

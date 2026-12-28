@@ -153,8 +153,8 @@ export const formatDuration = (sec: number | null | undefined): string => {
 /** 是否有口述记录 */
 export const hasDictations = (q: { dictations?: ReviewDictation[] | null }): boolean => (q.dictations?.length ?? 0) > 0;
 
-const DICT_STATUS: Record<string, { label: string; type: 'info' | 'success' | 'danger' }> = {
-  transcribing: { label: '转写中', type: 'info' },
+const DICT_STATUS: Record<string, { label: string; type: 'info' | 'primary' | 'success' | 'danger' }> = {
+  transcribing: { label: '转写中', type: 'primary' },
   done: { label: '已完成', type: 'success' },
   failed: { label: '转写失败', type: 'danger' },
   cleared: { label: '已清理', type: 'info' }

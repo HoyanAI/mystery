@@ -44,7 +44,7 @@
           <el-table-column label="承接人" align="center" prop="visitorName" width="100" />
           <el-table-column label="状态" align="center" width="124">
             <template #default="scope">
-              <el-tag v-if="scope.row.status === 'scoring' && hasPendingReturn(scope.row) && !scope.row.pendingReturn.visitorCorrection" type="danger">退回待处理</el-tag>
+              <el-tag v-if="scope.row.status === 'scoring' && hasPendingReturn(scope.row) && !scope.row.pendingReturn.visitorCorrection" type="warning">退回待处理</el-tag>
               <el-tag v-else :type="statusMeta(TASK_STATUS, scope.row.status).type">{{ statusMeta(TASK_STATUS, scope.row.status).label }}</el-tag>
             </template>
           </el-table-column>
@@ -194,7 +194,7 @@ onActivated(() => {
 
 <style scoped>
 .filter-card { margin-bottom: var(--space-4, 16px); }
-.return-meta { color: var(--el-color-danger); font-size: 12px; }
+.return-meta { color: var(--el-color-warning); font-size: var(--el-font-size-extra-small); }
 .return-reason { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .table-card :deep(.el-table) { border-radius: var(--radius-lg, 16px) var(--radius-lg, 16px) 0 0; }
 .table-pagination { padding: 0 16px 16px; display: flex; justify-content: flex-end; }

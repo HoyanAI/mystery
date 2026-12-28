@@ -13,8 +13,8 @@
         <div v-for="q in g.questions" :key="q.questionKey" class="q" :class="{ skipped: q.skipped }">
           <div class="q-head">
             <span class="q-title">{{ q.title }}</span>
-            <el-tag v-if="q.appealAdjusted" size="small" type="warning" class="ml-2">已调整</el-tag>
-            <el-tag v-if="changedOf(q)" size="small" type="success" class="ml-2">预览有变化</el-tag>
+            <el-tag v-if="q.appealAdjusted" size="small" type="success" class="ml-2">已调整</el-tag>
+            <el-tag v-if="changedOf(q)" size="small" type="warning" class="ml-2">预览有变化</el-tag>
             <el-tag v-if="q.skipped" size="small" type="info" class="ml-2">已跳过</el-tag>
             <span v-if="Number(q.maxScore) > 0" class="q-score">
               得分 {{ scoreText(q.earned) }}

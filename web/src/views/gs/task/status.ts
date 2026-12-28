@@ -2,14 +2,14 @@ import { StatusMeta, statusMeta, toOptions } from '../visitor/status';
 
 /** 单店任务状态 */
 export const TASK_STATUS: Record<string, StatusMeta> = {
-  unassigned: { label: '待分配', type: 'info' },
+  unassigned: { label: '待分配', type: 'warning' },
   gated: { label: '待准入', type: 'warning' },
-  ready: { label: '待执行', type: 'primary' },
+  ready: { label: '待执行', type: 'warning' },
   doing: { label: '执行中', type: 'primary' },
-  scoring: { label: '评分中', type: 'warning' },
-  rescoring: { label: '待重评', type: 'danger' },
+  scoring: { label: '评分中', type: 'primary' },
+  rescoring: { label: '待重评', type: 'warning' },
   qc: { label: '待 QC', type: 'warning' },
-  returned: { label: '待补正', type: 'danger' },
+  returned: { label: '待补正', type: 'warning' },
   released: { label: '已放行', type: 'success' },
   cancelled: { label: '已取消', type: 'info' }
 };

@@ -6,7 +6,7 @@ type Tag = 'primary' | 'success' | 'warning' | 'info' | 'danger';
 
 export const APPEAL_STATUS: Record<string, { label: string; type: Tag }> = {
   submitted: { label: '已提交', type: 'primary' },
-  ops_checking: { label: '营运核查中', type: 'warning' },
+  ops_checking: { label: '营运核查中', type: 'primary' },
   pending_am: { label: '待 AM 裁定', type: 'warning' },
   rejected: { label: '已驳回', type: 'danger' },
   adjusted: { label: '已改分', type: 'success' },

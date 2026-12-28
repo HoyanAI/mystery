@@ -4,7 +4,7 @@ import { StatusMeta, statusMeta, toOptions } from '../visitor/status';
 const QUESTIONNAIRE_STATUS = {
   draft: { label: '草稿', type: 'info' },
   published: { label: '已发布', type: 'success' },
-  disabled: { label: '停用', type: 'warning' }
+  disabled: { label: '停用', type: 'info' }
 } satisfies Record<string, StatusMeta>;
 
 /** 停用的历史草稿仍要保留启用入口。保存新草稿不会替换已发布版本。 */
@@ -16,7 +16,7 @@ export function questionnaireStatus(row: QuestionnaireVO) {
 /** 版本状态：0 可用、1 停用 */
 export const VERSION_STATUS: Record<string, StatusMeta> = {
   '0': { label: '可用', type: 'success' },
-  '1': { label: '停用', type: 'warning' }
+  '1': { label: '停用', type: 'info' }
 };
 
 /** 计分模式 */

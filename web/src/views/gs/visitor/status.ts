@@ -16,7 +16,7 @@ export const AUTH_STATUS: Record<string, StatusMeta> = {
 /** 账号状态：0 正常、1 停用、2 已拉黑 */
 export const ACCOUNT_STATUS: Record<string, StatusMeta> = {
   '0': { label: '正常', type: 'success' },
-  '1': { label: '停用', type: 'warning' },
+  '1': { label: '停用', type: 'info' },
   '2': { label: '已拉黑', type: 'danger' }
 };
 

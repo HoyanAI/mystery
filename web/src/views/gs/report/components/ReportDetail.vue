@@ -55,7 +55,7 @@
               <div v-for="q in g.questions" :key="q.questionKey" class="q" :class="{ skipped: q.skipped }">
                 <div class="q-head">
                   <span class="q-title">{{ q.title }}</span>
-                  <el-tag v-if="q.hiddenFromClient" size="small" type="warning" class="ml-2">客户不可见</el-tag>
+                  <el-tag v-if="q.hiddenFromClient" size="small" type="info" class="ml-2">客户不可见</el-tag>
                   <el-tag v-if="q.skipped" size="small" type="info" class="ml-2">已跳过</el-tag>
                   <span class="q-score">{{ questionScoreText(q.score, q.maxScore) }}</span>
                 </div>

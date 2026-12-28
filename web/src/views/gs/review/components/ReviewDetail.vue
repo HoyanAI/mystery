@@ -30,7 +30,7 @@
           <el-step v-for="s in steps" :key="s.key" :title="s.name" :description="s.state === 'current' ? '当前' : ''" />
         </el-steps>
         <div v-if="!draft" class="module-scores">
-          <el-tag v-for="m in detail.modules" :key="m.moduleKey" :type="m.skipped ? 'info' : 'primary'" effect="plain">
+          <el-tag v-for="m in detail.modules" :key="m.moduleKey" type="info" effect="plain">
             {{ m.title }}：{{ m.skipped ? '已跳过' : scoreText(m.score) }}
           </el-tag>
         </div>
@@ -62,9 +62,9 @@
               <div>{{ q.title }}</div>
               <div v-if="!draft" class="tags">
                 <el-tag size="small" type="info">{{ Number(q.score) > 0 ? '分值 ' + q.score : '不计分' }}</el-tag>
-                <el-tag v-if="Number(q.score) > 0" size="small" effect="plain">{{ SOURCE_TEXT[q.scoreSource] || q.scoreSource }}</el-tag>
-                <el-tag v-if="q.hiddenFromVisitor" size="small" type="warning">访问员不可见</el-tag>
-                <el-tag v-if="q.changedByVisitor" size="small" type="danger">补正中修改过</el-tag>
+                <el-tag v-if="Number(q.score) > 0" size="small" type="info" effect="plain">{{ SOURCE_TEXT[q.scoreSource] || q.scoreSource }}</el-tag>
+                <el-tag v-if="q.hiddenFromVisitor" size="small" type="info">访问员不可见</el-tag>
+                <el-tag v-if="q.changedByVisitor" size="small" type="warning">补正中修改过</el-tag>
                 <el-tag v-if="q.skipped" size="small" type="info">已跳过</el-tag>
               </div>
             </div>
@@ -128,7 +128,7 @@
 
             <div v-if="!draft">
               <template v-if="q.ai">
-                <el-tag size="small" :type="AI_TAG[q.ai.status]?.type">{{ AI_TAG[q.ai.status]?.label || q.ai.status }}</el-tag>
+                <el-tag size="small" :type="AI_TAG[q.ai.status]?.type ?? 'info'">{{ AI_TAG[q.ai.status]?.label || q.ai.status }}</el-tag>
                 <span v-if="q.ai.status === 'ok'" class="ml-2">{{ scoreText(q.ai.judged) }}</span>
                 <div v-if="q.ai.comment" class="muted">{{ q.ai.comment }}</div>
               </template>
@@ -207,7 +207,7 @@
             <div v-if="!draft">
               <template v-if="q.final">
                 <div>{{ answerText(q, q.final.value) }}</div>
-                <el-tag v-if="q.final.layer" size="small" effect="plain">{{ LAYER_TEXT[q.final.layer] || q.final.layer }}</el-tag>
+                <el-tag v-if="q.final.layer" size="small" type="info" effect="plain">{{ LAYER_TEXT[q.final.layer] || q.final.layer }}</el-tag>
               </template>
               <div>得分 <b>{{ scoreText(q.earned) }}</b></div>
             </div>
@@ -301,10 +301,10 @@ const emit = defineEmits<{ (e: 'done'): void; (e: 'loaded', d: ReviewDetail): vo
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 
 const SOURCE_TEXT: Record<string, string> = { visitor: '访问员计分', ai: 'AI 计分', ck: 'CK 计分' };
-const AI_TAG: Record<string, { label: string; type: 'success' | 'danger' | 'info' }> = {
+const AI_TAG: Record<string, { label: string; type: 'success' | 'danger' | 'primary' }> = {
   ok: { label: '成功', type: 'success' },
   failed: { label: '失败，转 CK', type: 'danger' },
-  pending: { label: '判定中', type: 'info' }
+  pending: { label: '判定中', type: 'primary' }
 };
 const LAYER_TEXT: Record<string, string> = { visitor: '访问员', ai: 'AI', ck: 'CK', appeal: '申诉调整' };
 

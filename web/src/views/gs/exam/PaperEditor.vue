@@ -6,7 +6,7 @@
         <div class="editor-title">
           <strong>{{ form.paperName || '未命名试卷' }}</strong>
           <el-tag size="small" :type="paper.status === '0' ? 'success' : 'info'">{{ paper.status === '0' ? '启用' : '停用' }}</el-tag>
-          <el-tag size="small" :type="paper.latestVersionNo > 0 ? 'primary' : 'warning'">
+          <el-tag size="small" type="info">
             {{ paper.latestVersionNo > 0 ? 'v' + paper.latestVersionNo : '未发布' }}
           </el-tag>
           <el-tag v-if="dirty" size="small" type="warning">有未保存的修改</el-tag>

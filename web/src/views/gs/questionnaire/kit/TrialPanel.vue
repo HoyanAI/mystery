@@ -6,16 +6,16 @@
         <template #header>
           <span>{{ m.title || '未命名模块' }}</span>
           <el-tag v-if="result?.skippedModules?.includes(m.field)" size="small" type="info" class="ml-2">整个模块被跳过</el-tag>
-          <el-tag v-if="result && result.moduleScores && result.moduleScores[m.field] !== undefined && result.moduleScores[m.field] !== null" size="small" type="success" class="ml-2">
+          <el-tag v-if="result && result.moduleScores && result.moduleScores[m.field] !== undefined && result.moduleScores[m.field] !== null" size="small" type="info" class="ml-2">
             模块分 {{ result.moduleScores[m.field] }}
           </el-tag>
         </template>
         <el-form-item v-for="(q, qi) in m.children" :key="q.field" :class="{ 'is-skipped': isSkipped(q.field) }">
           <template #label>
             <span>{{ mi + 1 }}.{{ qi + 1 }} {{ q.title || '(未命名题目)' }}</span>
-            <el-tag v-if="q.gs.required" size="small" type="danger" class="ml-1">必答</el-tag>
+            <el-tag v-if="q.gs.required" size="small" type="info" class="ml-1">必答</el-tag>
             <el-tag v-else size="small" type="info" class="ml-1">选答 · 不计分</el-tag>
-            <el-tag v-if="q.gs.hiddenFromVisitor" size="small" type="warning" class="ml-1">CK 填写</el-tag>
+            <el-tag v-if="q.gs.hiddenFromVisitor" size="small" type="info" class="ml-1">CK 填写</el-tag>
             <el-tag v-if="q.gs.hiddenFromClient" size="small" type="info" class="ml-1">客户不可见</el-tag>
             <el-tag v-if="isSkipped(q.field)" size="small" type="info" class="ml-1">被跳过</el-tag>
             <el-tag v-if="missing(q.field)" size="small" type="danger" class="ml-1">必答未答</el-tag>

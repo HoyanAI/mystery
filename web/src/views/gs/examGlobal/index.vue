@@ -15,7 +15,7 @@
         <div class="status-main">
           <strong>{{ paper.paperName }}</strong>
           <el-tag :type="paper.status === '0' ? 'success' : 'info'">{{ paper.status === '0' ? '启用' : '停用' }}</el-tag>
-          <el-tag :type="paper.latestVersionNo > 0 ? 'primary' : 'warning'">{{ paper.latestVersionNo > 0 ? 'v' + paper.latestVersionNo : '未发布' }}</el-tag>
+          <el-tag type="info">{{ paper.latestVersionNo > 0 ? 'v' + paper.latestVersionNo : '未发布' }}</el-tag>
           <el-tag v-if="paper.latestVersionNo > 0 && paper.changed" type="warning">有未发布修改</el-tag>
         </div>
         <div class="status-desc">{{ effectText }}</div>

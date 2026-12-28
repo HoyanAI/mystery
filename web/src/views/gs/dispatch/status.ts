@@ -8,7 +8,7 @@ export const INVITATION_STATUS: Record<string, StatusMeta> = {
   expired: { label: '已过期', type: 'info' },
   revoked: { label: '已撤销', type: 'info' },
   selected: { label: '已选中', type: 'success' },
-  unselected: { label: '未选中', type: 'warning' }
+  unselected: { label: '未选中', type: 'info' }
 };
 
 /** 准入状态 */
@@ -23,8 +23,8 @@ export const admissionMeta = (passed: boolean): StatusMeta => ADMISSION_STATUS[S
 const EXAM_STATUS: Record<string, StatusMeta> = {
   todo: { label: '未考', type: 'info' },
   doing: { label: '考试中', type: 'primary' },
-  reusable: { label: '可免考', type: 'success' },
-  failed: { label: '未通过', type: 'warning' },
+  reusable: { label: '可免考', type: 'info' },
+  failed: { label: '未通过', type: 'danger' },
   exhausted: { label: '次数已用完', type: 'danger' },
   passed: { label: '已通过', type: 'success' }
 };

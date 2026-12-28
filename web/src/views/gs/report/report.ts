@@ -63,9 +63,9 @@ export const validateUpload = (file: { name: string; size: number } | null | und
 };
 
 /** 上传报告状态 */
-export const fileStatusMeta = (status: string): { label: string; type: 'success' | 'warning' | 'info' } => {
+export const fileStatusMeta = (status: string): { label: string; type: 'success' | 'info' } => {
   if (status === 'published') return { label: '已发布', type: 'success' };
-  if (status === 'withdrawn') return { label: '已撤下', type: 'warning' };
+  if (status === 'withdrawn') return { label: '已撤下', type: 'info' };
   return { label: '草稿', type: 'info' };
 };
 
