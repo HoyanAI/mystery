@@ -53,8 +53,11 @@
           <el-tooltip content="只合计必答且分值大于 0 的题，包含隐藏题和可能跳过的题，不应用权重。选答题不计分。">
             <span tabindex="0">配置分值 <strong>{{ totals.points }}</strong> 分 <el-icon><InfoFilled /></el-icon></span>
           </el-tooltip>
-          <el-tag v-if="detail" class="stats-secondary" size="small" :type="effectiveTrialPassed ? 'success' : 'warning'">
-            {{ effectiveTrialPassed ? '草稿已试填' : (trialPassed || detail.trialPassed || detail.latestVersionNo > 0) ? '草稿未试填 · 需重新试填' : '草稿未试填' }}
+          <span v-if="detail && effectiveTrialPassed" class="stats-secondary trial-status">
+            <el-icon><CircleCheckFilled /></el-icon>草稿已试填
+          </span>
+          <el-tag v-else-if="detail" class="stats-secondary" size="small" type="warning">
+            {{ trialPassed || detail.trialPassed || detail.latestVersionNo > 0 ? '草稿未试填 · 需重新试填' : '草稿未试填' }}
           </el-tag>
           <el-button class="stats-toggle" link type="primary" :aria-expanded="statsExpanded" @click="statsExpanded = !statsExpanded">{{ statsExpanded ? '收起' : '展开' }}</el-button>
           <div class="stats-secondary stats-impact">
@@ -100,11 +103,21 @@
               <el-button link icon="Top" aria-label="上移题目" :disabled="!canMove(-1)" @click="moveQuestion(-1)" />
               <el-button link icon="Bottom" aria-label="下移题目" :disabled="!canMove(1)" @click="moveQuestion(1)" />
               <el-button link icon="CopyDocument" aria-label="复制题目" :disabled="!selectedItem" @click="useQuestionTool('copy')" />
-              <el-button link type="danger" class="canvas-tools__delete" icon="Delete" aria-label="删除题目" :disabled="!selectedItem" @click="useQuestionTool('delete')" />
+              <el-button link title="删除当前题目" class="canvas-tools__delete" icon="Delete" aria-label="删除题目" :disabled="!selectedItem" @click="useQuestionTool('delete')" />
               <el-button v-if="designerRef?.hiddenRight" class="reopen-right" link type="primary" @click="designerRef.hiddenRight = false">题目配置</el-button>
             </div>
           </template>
         </FcDesigner>
+        <Teleport v-if="outlineSearch && outlineTree && modules.length > 1" :to="outlineSearch">
+          <el-button
+            class="outline-toggle"
+            link
+            type="primary"
+            :aria-label="outlineExpanded ? '收起全部模块' : '展开全部模块'"
+            :title="outlineExpanded ? '收起全部模块' : '展开全部模块'"
+            @click="toggleOutline"
+          >{{ outlineExpanded ? '收起' : '展开' }}</el-button>
+        </Teleport>
       </div>
     </template>
 
@@ -124,6 +137,8 @@
 <script setup name="GsQuestionnaireDesigner" lang="ts">
 // 本页是设计器的唯一入口：@form-create/vant-designer、@form-create/vant、vant 只在这里（及 kit 目录）被引用，
 // 构建时随本页进入独立分包。
+import { shallowRef } from 'vue';
+import { CircleCheckFilled } from '@element-plus/icons-vue';
 import FcDesigner from '@form-create/vant-designer';
 import { getQuestionnaire, saveQuestionnaireDraft, updateQuestionnaire } from '@/api/gs/questionnaire';
 import { QuestionnaireDetail } from '@/api/gs/questionnaire/types';
@@ -270,13 +285,47 @@ const toggleCompactPane = (pane: 'left' | 'right') => {
   compactPane.value = compactPane.value === pane ? '' : pane;
 };
 
+// 复用 StructTree 的展开状态和拖动初始化。切换到组件时原树会卸载。
+const outlineSearch = shallowRef<HTMLElement | null>(null);
+type OutlineTree = {
+  expandedKeys: Set<string>;
+  viewTree: unknown[];
+  applyCollapseAll(): void;
+  applyExpandAll(nodes: unknown[]): void;
+  queueInitSortable(): void;
+};
+const outlineTree = shallowRef<OutlineTree>();
+const outlineExpanded = computed(() => !!outlineTree.value?.expandedKeys?.size);
+const toggleOutline = () => {
+  const tree = outlineTree.value;
+  if (!tree) return;
+  if (outlineExpanded.value) tree.applyCollapseAll();
+  else tree.applyExpandAll(tree.viewTree);
+  tree.queueInitSortable();
+  outlineSearch.value?.closest('.el-main')?.scrollTo({ top: 0 });
+};
+
 // 根据实时规则装饰画布题名。第三方组件异步挂载节点时也补齐标记，不写入问卷结构。
 const decorateQuestionTitles = () => {
-  const search = designerWrap.value?.querySelector('._fd-struct-tree input');
+  outlineSearch.value = designerWrap.value?.querySelector<HTMLElement>('._fd-struct-tree ._fd-tree__search') ?? null;
+  const tree = designerRef.value?.$refs?.treeRef?.$refs?.tree;
+  outlineTree.value = tree?.applyExpandAll && tree.applyCollapseAll && tree.queueInitSortable ? tree : undefined;
+  const search = outlineSearch.value?.querySelector('input');
   search?.setAttribute('placeholder', '搜索模块或题目');
   search?.setAttribute('aria-label', '搜索模块或题目');
-  designerWrap.value?.querySelectorAll('._fc-tree-label > span').forEach(label => {
-    label.setAttribute('title', label.textContent?.trim() ?? '');
+  // 大纲沿用原生节点和拖动菜单。只按规则 ID 补充模块总题数，筛选不改变数量。
+  const counts = new Map(modules.value.map(({ module, children }) => [String(module.__fc__?.id), children.length]));
+  designerWrap.value?.querySelectorAll<HTMLElement>('._fd-struct-tree ._fd-tree-node__content').forEach(node => {
+    const label = node.querySelector<HTMLElement>('._fc-tree-label > span');
+    if (!label) return;
+    const title = label.textContent?.trim() ?? '';
+    label.title = title;
+    // 已有题号的导入题不再重复显示题型图标。始终保留原题名和搜索内容。
+    label.toggleAttribute('data-numbered', /^第\s*\d+\s*题/.test(title));
+    const count = counts.get(node.dataset.key ?? '');
+    const menu = node.querySelector('.icon-more');
+    menu?.setAttribute('aria-label', title + '的更多操作');
+    if (count !== undefined) label.parentElement?.setAttribute('data-count', count + ' 题');
   });
   const entries = liveQuestions.value.map(rule => ({
     element: rule.__fc__?.parent?.exportEl?.$el as HTMLElement | undefined,
@@ -292,7 +341,7 @@ watchEffect(decorateQuestionTitles, { flush: 'post' });
 watch(designerWrap, (element, _, onCleanup) => {
   if (!element) return;
   const observer = new MutationObserver(decorateQuestionTitles);
-  observer.observe(element, { childList: true, subtree: true });
+  observer.observe(element, { childList: true, subtree: true, characterData: true });
   decorateQuestionTitles();
   onCleanup(() => observer.disconnect());
 }, { flush: 'post' });
@@ -677,6 +726,8 @@ onBeforeUnmount(() => {
 .designer-stats { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-1) var(--space-3); border-top: 1px solid var(--el-border-color-lighter); font-size: var(--fs-meta); line-height: var(--lh-meta); color: var(--text-secondary); }
 .designer-stats strong { color: var(--color-primary); font-size: var(--fs-body); }
 .designer-stats .el-icon { vertical-align: middle; }
+.trial-status { display: inline-flex; gap: var(--space-1); align-items: center; }
+.trial-status .el-icon { color: var(--el-color-success); font-size: var(--fs-section); }
 .stats-impact { min-width: 0; }
 .stats-impact:empty { display: none; }
 .score-mode { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
@@ -712,6 +763,22 @@ onBeforeUnmount(() => {
 .canvas-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); color: var(--text-secondary); }
 .canvas-tools :deep(.el-button + .el-button) { margin-left: 0; }
 .canvas-tools__delete { border-inline-start: 1px solid var(--el-border-color); padding-inline-start: var(--space-2); }
+/* 保留删除与清空的两个确认入口，危险色仅在交互时强化。 */
+.designer-wrap :deep(._fc-m-tools-r > .el-button--danger) {
+  margin: 0;
+  background: transparent;
+  border-color: var(--el-border-color);
+  color: var(--text-secondary);
+  font-size: var(--fs-meta);
+  height: var(--control-height-sm);
+}
+.designer-wrap :deep(._fc-m-tools-r > .el-button--danger .icon-delete) { display: none; }
+.designer-wrap :deep(._fc-m-tools-r > .el-button--danger:is(:hover, :focus-visible)),
+.canvas-tools__delete:not(:disabled):is(:hover, :focus-visible) {
+  background: var(--el-color-danger-light-9);
+  border-color: var(--el-color-danger-light-5);
+  color: var(--el-color-danger-dark-2);
+}
 /* 覆盖拖拽容器的 break-all，保留短英文和括号，超长单词才在行内拆分。 */
 .designer-wrap :deep(.gs-module__body .fc-form-title) { word-break: normal; overflow-wrap: anywhere; color: var(--text-primary); font-weight: 500; }
 .designer-wrap :deep(.fc-form-title[data-gs-meta]::after) {
@@ -730,7 +797,8 @@ onBeforeUnmount(() => {
 .designer-wrap :deep(._fd-drag-tool.active > .gs-module > .gs-module__title),
 .designer-wrap :deep(.gs-module__body ._fd-drag-tool.active .van-field__label) { background: var(--color-primary-soft); }
 .designer-wrap :deep(._fd-drag-btn:not(._fd-drag-danger)) { background: var(--color-primary); color: var(--color-on-primary); }
-.designer-wrap :deep(._fd-drag-danger) { background: var(--el-color-danger); margin-inline-start: var(--space-1); }
+.designer-wrap :deep(._fd-drag-danger) { background: var(--el-color-danger-light-9); color: var(--el-color-danger-dark-2); margin-inline-start: var(--space-1); }
+.designer-wrap :deep(._fd-drag-danger:hover) { background: var(--el-color-danger); color: var(--el-color-white); }
 .designer-wrap :deep(.gs-module__body ._fd-drag-tool.active) { padding-top: var(--control-height-sm); }
 .designer-wrap :deep(.gs-module__body ._fd-drag-tool.active > ._fd-drag-r) { top: 0; bottom: auto; }
 .designer-wrap :deep(.gs-module__body .van-field__control--right) { text-align: left; justify-content: flex-start; }
@@ -739,9 +807,13 @@ onBeforeUnmount(() => {
 .designer-wrap :deep(._fc-m-drag ._fd-draggable-drag) { padding: var(--space-1) var(--space-1) var(--space-5); }
 /* 去掉后台全局 aside 留白，让配置列按扣除滚动条后的实际宽度布局。 */
 .designer-wrap :deep(.el-aside) { padding: 0; margin-bottom: 0; }
-/* 以设计器可用宽度为准，覆盖 form-create 写入两侧栏的行内宽度。 */
+/* 三栏从 1088px 起按富余宽度为长题干和配置留白，始终给画布至少 480px。 */
 .designer-wrap :deep(._fc-l) { --el-aside-width: 232px !important; }
 .designer-wrap :deep(._fc-r) { --el-aside-width: 352px !important; --el-color-primary: var(--color-primary); }
+@container (width >= 1088px) {
+  .designer-wrap :deep(._fc-l) { --el-aside-width: min(296px, calc(232px + (100cqw - 1088px) * .25)) !important; }
+  .designer-wrap :deep(._fc-r) { --el-aside-width: min(384px, calc(352px + (100cqw - 1088px) * .125)) !important; }
+}
 .designer-wrap :deep(._fc-l-group) { border: 0; margin: 0; }
 .designer-wrap :deep(._fc-l-title) { padding: var(--space-2) 0; }
 .designer-wrap :deep(._fc-l-group ._fc-l-list) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -773,21 +845,119 @@ onBeforeUnmount(() => {
 .designer-wrap :deep(:is(._fc-l-tab, ._fc-l-title, ._fc-r-tab, .el-divider__text)) { font-size: var(--fs-body); color: var(--text-primary); }
 .designer-wrap :deep(:is(._fc-l-tab.active, ._fc-r-tab.active)) { color: var(--color-primary); border-color: var(--color-primary); }
 .designer-wrap :deep(:is(._fc-l-name, ._fd-tree-node__label)) { font-size: var(--fs-body); }
-.designer-wrap :deep(._fc-tree-node.active) { background: var(--color-primary-soft); color: var(--color-primary); border-radius: var(--radius-sm); }
-.designer-wrap :deep(._fc-tree-node.active .icon-more) { color: var(--color-primary); }
-.designer-wrap :deep(._fc-tree-more) { padding: 0 var(--space-1); }
-.designer-wrap :deep(._fc-r-tabs) { display: flex; flex-direction: column; height: auto !important; min-height: var(--control-height-lg); padding-inline: var(--space-2); }
-.designer-wrap :deep(._fc-r-tabs::after) { content: var(--gs-selection-title); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-meta); color: var(--text-secondary); padding-block: var(--space-1); }
-.designer-wrap :deep(._fc-r-tab-props > ._fc-r-title) { display: inline-flex; align-items: center; margin: 0 var(--space-2) 0 0; line-height: var(--lh-body); }
+/* 大纲保留原生展开、筛选、拖放和更多操作。减少树的双重缩进，给题干留两行。 */
+.designer-wrap :deep(._fd-struct-tree) { padding: 0; }
+.designer-wrap :deep(._fd-tree__search) {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  position: sticky;
+  top: calc(-1 * var(--space-2));
+  z-index: 2;
+  background: var(--surface-container-lowest);
+  padding-top: var(--space-1);
+}
+.outline-toggle.el-button { flex: none; box-shadow: none; font-size: var(--fs-meta); min-height: var(--control-height-md); }
+.designer-wrap :deep(._fd-tree__search ._fc-search-input) { flex: 1; min-width: 0; font-size: var(--fs-meta); }
+.designer-wrap :deep(._fd-tree-node__children) { margin-left: 0 !important; }
+.designer-wrap :deep(._fd-tree-node__content) {
+  border-radius: var(--radius-sm);
+  padding-left: var(--space-2) !important;
+  color: var(--text-secondary);
+}
+.designer-wrap :deep(._fd-tree__list > li > ._fd-tree-node__content) {
+  margin-block: var(--space-1);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.designer-wrap :deep(._fd-tree-node__expand) { width: var(--control-height-sm); height: var(--control-height-md); color: inherit; }
+.designer-wrap :deep(._fd-tree-node__expand.is-leaf),
+.designer-wrap :deep(._fc-tree-label:has([data-numbered]) > i),
+.designer-wrap :deep(._fc-tree-label > .icon-group) { display: none; }
+.designer-wrap :deep(._fc-tree-node) { height: auto; min-height: var(--row-min-height); padding: var(--space-1); line-height: var(--lh-meta); }
+.designer-wrap :deep(._fc-tree-label) { flex: 1; gap: var(--space-2); }
+.designer-wrap :deep(._fc-tree-label > i) { margin: 0; font-size: var(--fs-body); color: var(--text-muted); }
+.designer-wrap :deep(._fc-tree-label > span) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.designer-wrap :deep(._fc-tree-label[data-count]::after) {
+  content: attr(data-count);
+  margin-left: auto;
+  flex: none;
+  color: var(--text-secondary);
+  font-weight: 400;
+  font-size: var(--fs-meta);
+}
+.designer-wrap :deep(._fc-tree-more) { flex: none; justify-content: center; width: var(--control-height-sm); padding: 0; }
+.designer-wrap :deep(._fc-tree-more .icon-more) { color: var(--text-muted); line-height: var(--control-height-md); text-align: center; width: var(--control-height-sm); }
+@media (hover: hover) and (pointer: fine) {
+  .designer-wrap :deep(._fc-tree-node:not(.active, :hover, :focus-within, :has([aria-expanded="true"])) ._fc-tree-more) { opacity: 0; }
+}
+.designer-wrap :deep(._fd-struct-tree ._fd-tree-node__content:is(:hover, .is-drop-inner, :has(._fc-tree-node.active))) {
+  color: var(--color-primary) !important;
+  background: var(--color-primary-soft);
+}
+.designer-wrap :deep(._fd-tree-node__content:has(._fc-tree-node.active)) { box-shadow: inset var(--space-1) 0 var(--color-primary); }
+.designer-wrap :deep(._fc-tree-node.active) { color: var(--color-primary); font-weight: 600; }
+.designer-wrap :deep(._fc-tree-node:is(:hover, .active) i) { color: var(--color-primary); }
+.designer-wrap :deep(._fd-struct-tree :is(._fd-tree-node__drop-line, ._fd-tree__drop-line)) { background: var(--color-primary); }
+.designer-wrap :deep(._fd-tree__list:not(:has(> li))::before) { content: '暂无匹配的模块或题目'; color: var(--text-muted); font-size: var(--fs-meta); }
+
+/* 右栏只有一个配置页。标题和当前对象共用一行，题型与隐藏开关共用一行。 */
+.designer-wrap :deep(._fc-r ._fc-r-tabs) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-inline: var(--space-4);
+  border-color: var(--el-border-color-light);
+}
+.designer-wrap :deep(._fc-r ._fc-r-tab), .designer-wrap :deep(._fc-r ._fc-r-tab.active) { flex: none; color: var(--text-primary); border: 0; }
+.designer-wrap :deep(._fc-r-tabs::after) {
+  content: var(--gs-selection-title);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-meta);
+  color: var(--text-secondary);
+}
+.designer-wrap :deep(._fc-r > .el-container > ._fc-r-tab-props) { padding: var(--space-4); }
+.designer-wrap :deep(._fc-r-tab-props > ._fc-r-title) { display: none; }
 .designer-wrap :deep(._fc-r-tab-props > ._fd-type-select) { display: inline-flex; vertical-align: middle; }
-.designer-wrap :deep(._fc-r-tab-props > ._fd-config-item) { margin-top: var(--space-1); }
-.designer-wrap :deep(._fc-r-tab-props .el-divider) { margin-block: var(--space-3); }
-.designer-wrap :deep(._fc-r-tab-props .el-form-item) { margin-bottom: var(--space-2) !important; }
-.designer-wrap :deep(._fc-r-tools-close) { top: var(--space-2); right: var(--space-3); }
-.designer-wrap :deep(._fc-r :is(.gs-cfg, .gs-opts)) { width: 100%; min-width: 0; }
-.designer-wrap :deep(._fc-r :is(._fc-r-title, ._fd-ci-label, .el-form-item__label, .gs-cfg__item > label)) { font-size: var(--fs-body); color: var(--text-primary); }
-.designer-wrap :deep(._fc-r :is(.el-input, .el-textarea, .el-select__wrapper, .el-checkbox__label, .el-tag, .el-button,
-  .gs-cfg__tip, .gs-cfg__jump-label, .gs-opts__head)) { font-size: var(--fs-body); }
+.designer-wrap :deep(._fd-type-select .el-tag) {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  border: 0;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-meta);
+  font-weight: 500;
+}
+.designer-wrap :deep(._fc-r-tab-props > ._fd-config-item) { display: inline-flex; width: auto; vertical-align: middle; margin: 0 0 0 var(--space-4); }
+.designer-wrap :deep(._fc-r-tab-props > ._fd-config-item ._fd-ci-head) { gap: var(--space-2); }
+.designer-wrap :deep(._fc-r-tab-props > ._fd-config-item ._fd-ci-con) { min-width: 0; width: auto; }
+.designer-wrap :deep(._fc-r-tools-close) { top: var(--space-4); right: var(--space-4); }
+.designer-wrap :deep(._fc-r-config) { margin-top: var(--space-3); }
+.designer-wrap :deep(._fc-r-config > div > .el-divider) { display: none; }
+.designer-wrap :deep(._fc-r-tab-props .el-form-item) { margin-bottom: var(--space-4) !important; }
+.designer-wrap :deep(._fc-r .el-form-item:has(.gs-cfg, .gs-opts) > .el-form-item__label) {
+  position: absolute;
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+}
+.designer-wrap :deep(._fc-r .el-form-item:has(._fd-field-input)) { display: flex; flex-direction: row; align-items: center; gap: var(--space-2); }
+.designer-wrap :deep(._fc-r .el-form-item:has(._fd-field-input) > .el-form-item__label) { margin: 0; width: auto !important; padding: 0; color: var(--text-secondary); font-weight: 400; font-size: var(--fs-meta); }
+.designer-wrap :deep(._fc-r .el-form-item:has(._fd-field-input) > .el-form-item__content) { flex: 1; min-width: 0; }
+.designer-wrap :deep(._fd-field-input .el-input__wrapper) { box-shadow: none; background: var(--surface); }
+.designer-wrap :deep(._fd-field-input .el-input__inner) { -webkit-text-fill-color: var(--text-secondary); font-size: var(--fs-meta); }
+.designer-wrap :deep(._fc-r :is(.gs-cfg, .gs-opts)) { width: 100%; min-width: 0; font-size: var(--fs-body); }
+.designer-wrap :deep(._fc-r :is(._fd-ci-label, .el-form-item__label)) { font-size: var(--fs-body); color: var(--text-primary); }
+.designer-wrap :deep(._fc-r :is(.el-input, .el-textarea, .el-select__wrapper, .el-checkbox__label, .el-button)) { font-size: var(--fs-body); }
+.designer-wrap :deep(._fc-r .el-textarea__inner) { padding: var(--space-2) var(--space-3) var(--lh-meta); line-height: var(--lh-body); }
 .compact-nav { display: none; flex: none; align-items: center; gap: var(--space-2); background: var(--surface-container-lowest); }
 .compact-nav :deep(.el-button + .el-button) { margin-left: 0; }
 .compact-nav .compact-right-button { display: none; }
@@ -798,7 +968,7 @@ onBeforeUnmount(() => {
     position: absolute;
     inset-block: 0;
     left: 0;
-    width: min(var(--el-aside-width), 88%);
+    width: min(296px, 88%);
     z-index: 5;
     box-shadow: var(--elev-2);
   }
@@ -836,9 +1006,12 @@ onBeforeUnmount(() => {
   .toolbar__title { flex: 1 1 0; }
   .toolbar__title h1 { font-size: var(--fs-section); line-height: var(--lh-section); }
   .designer-stats { padding-block: 0; }
-  .designer-wrap :deep(._fc-r-tabs) { flex-direction: row; align-items: center; gap: var(--space-2); }
-  .designer-wrap :deep(._fc-r-tab) { flex: none; }
-  .designer-wrap :deep(._fc-r-tabs::after) { flex: 1 1 0; min-width: 0; }
+  .designer-wrap :deep(._fd-tree__search) { padding-top: 0; }
+  .designer-wrap :deep(._fd-tree__search .el-input__wrapper) { margin-bottom: var(--space-1); }
+  .designer-wrap :deep(._fc-tree-node) { min-height: var(--control-height-md); }
+  .designer-wrap :deep(._fc-r > .el-container > ._fc-r-tab-props) { padding-block: var(--space-2); }
+  .designer-wrap :deep(._fc-r-tools-close) { top: var(--space-2); }
+  .designer-wrap :deep(._fc-r-config) { margin-top: var(--space-1); }
 }
 .problem-list { margin: 0; padding-left: var(--space-5); line-height: var(--lh-body); max-height: 60vh; overflow: auto; }
 </style>

@@ -143,9 +143,9 @@ export const buildConfig = (): any => {
           field: 'title',
           value: '',
           title: '题目文字',
-          props: { type: 'textarea', maxlength: 2000, showWordLimit: true, autosize: { minRows: 1, maxRows: 4 } }
+          props: { type: 'textarea', maxlength: 2000, showWordLimit: true, autosize: { minRows: 2, maxRows: 5 } }
         },
-        { type: 'FieldInput', field: 'field', value: '', title: '标识（自动生成，不可修改）' }
+        { type: 'FieldInput', field: 'field', value: '', title: '只读标识' }
       ]
     },
     componentRule,
