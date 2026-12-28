@@ -24,7 +24,7 @@
       <div class="table-actions">
         <el-row :gutter="10" class="mb8">
           <el-col :span="1.5">
-            <el-button v-hasPermi="['gs:blacklist:add']" type="primary" plain icon="Plus" @click="handleAdd">按身份证号拉黑</el-button>
+            <el-button v-hasPermi="['gs:blacklist:add']" type="primary" icon="Plus" @click="handleAdd">按身份证号拉黑</el-button>
           </el-col>
           <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
         </el-row>

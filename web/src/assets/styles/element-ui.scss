@@ -15,12 +15,27 @@
   border-radius: var(--el-border-radius-base, 8px);
   transition: all 0.2s ease;
   
-  &:hover {
+  &:not(.is-disabled):hover {
     transform: translateY(-1px);
   }
   
-  &:active {
+  &:not(.is-disabled):active {
     transform: scale(0.98);
+  }
+}
+
+// 禁用的常规及危险按钮统一使用中性色，保留原控件的不可操作状态。
+.el-button.is-disabled {
+  --el-button-disabled-text-color: var(--el-text-color-disabled);
+  --el-button-disabled-bg-color: var(--el-disabled-bg-color);
+  --el-button-disabled-border-color: var(--el-disabled-border-color);
+  transform: none;
+  box-shadow: none;
+
+  &:not(.is-link):not(.is-text) {
+    color: var(--el-button-disabled-text-color);
+    background-color: var(--el-button-disabled-bg-color);
+    border-color: var(--el-button-disabled-border-color);
   }
 }
 
@@ -82,7 +97,7 @@
 }
 
 // 按钮动效
-.el-button--primary {
+.el-button--primary:not(.is-plain):not(.is-link):not(.is-text):not(.is-disabled) {
   transition: all 0.2s ease;
   
   &:hover {

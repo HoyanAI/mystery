@@ -39,16 +39,16 @@
       <div class="table-actions">
         <el-row :gutter="10">
           <el-col :span="1.5">
-            <el-button v-hasPermi="['system:role:add']" type="primary" plain icon="Plus" @click="handleAdd()">{{ proxy.$t('role.add') }}</el-button>
+            <el-button v-hasPermi="['system:role:add']" type="primary" icon="Plus" @click="handleAdd()">{{ proxy.$t('role.add') }}</el-button>
           </el-col>
           <el-col :span="1.5">
-            <el-button v-hasPermi="['system:role:edit']" type="success" plain :disabled="single" icon="Edit" @click="handleUpdate()">{{ proxy.$t('role.edit') }}</el-button>
+            <el-button v-hasPermi="['system:role:edit']" :disabled="single" icon="Edit" @click="handleUpdate()">{{ proxy.$t('role.edit') }}</el-button>
           </el-col>
           <el-col :span="1.5">
             <el-button v-hasPermi="['system:role:delete']" type="danger" plain :disabled="ids.length === 0" @click="handleDelete()">{{ proxy.$t('role.delete') }}</el-button>
           </el-col>
           <el-col :span="1.5">
-            <el-button v-hasPermi="['system:role:export']" type="warning" plain icon="Download" @click="handleExport">{{ proxy.$t('role.export') }}</el-button>
+            <el-button v-hasPermi="['system:role:export']" icon="Download" @click="handleExport">{{ proxy.$t('role.export') }}</el-button>
           </el-col>
           <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
         </el-row>
@@ -77,7 +77,7 @@
               <el-button v-hasPermi="['system:role:edit']" link type="primary" icon="Edit" @click="handleUpdate(scope.row)"></el-button>
             </el-tooltip>
             <el-tooltip v-if="scope.row.roleId !== 1" :content="proxy.$t('role.tooltip.delete')" placement="top">
-              <el-button v-hasPermi="['system:role:remove']" link type="primary" icon="Delete" @click="handleDelete(scope.row)"></el-button>
+              <el-button v-hasPermi="['system:role:remove']" link type="danger" icon="Delete" @click="handleDelete(scope.row)"></el-button>
             </el-tooltip>
             <el-tooltip v-if="scope.row.roleId !== 1" :content="proxy.$t('role.tooltip.dataScope')" placement="top">
               <el-button v-hasPermi="['system:role:edit']" link type="primary" icon="CircleCheck" @click="handleDataScope(scope.row)"></el-button>

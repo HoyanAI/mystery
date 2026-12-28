@@ -49,12 +49,17 @@ html.dark {
     --el-color-primary-light-9: var(--color-primary-soft);
   }
 
-  .el-button--primary {
+  .el-button--primary:not(.is-plain):not(.is-link):not(.is-text) {
     --el-button-bg-color: var(--color-primary);
     --el-button-text-color: var(--color-on-primary);
     --el-button-hover-text-color: var(--color-on-primary);
     --el-button-active-text-color: var(--color-on-primary);
     --el-button-border-color: var(--color-primary);
+  }
+
+  .el-button--primary.is-plain {
+    --el-button-hover-text-color: var(--color-on-primary);
+    --el-button-active-text-color: var(--color-on-primary);
   }
 
   .el-checkbox {

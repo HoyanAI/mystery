@@ -32,7 +32,7 @@
         <div class="table-actions">
           <el-row :gutter="10" class="mb8">
             <el-col :span="1.5">
-              <el-button v-hasPermi="['gs:project:add']" type="primary" plain icon="Plus" @click="handleAdd">新增</el-button>
+              <el-button v-hasPermi="['gs:project:add']" type="primary" icon="Plus" @click="handleAdd">新增</el-button>
             </el-col>
             <el-col :span="1.5">
               <el-button v-hasPermi="['gs:project:remove']" type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete()">删除</el-button>

@@ -24,10 +24,10 @@
       <div class="table-actions">
         <el-row :gutter="10">
           <el-col :span="1.5">
-            <el-button v-hasPermi="['system:menu:add']" type="primary" plain icon="Plus" @click="handleAdd()">{{ proxy.$t('menu.add') }}</el-button>
+            <el-button v-hasPermi="['system:menu:add']" type="primary" icon="Plus" @click="handleAdd()">{{ proxy.$t('menu.add') }}</el-button>
           </el-col>
           <el-col :span="1.5">
-            <el-button type="info" plain icon="Sort" @click="handleToggleExpandAll">{{ proxy.$t('menu.expandCollapse') }}</el-button>
+            <el-button icon="Sort" @click="handleToggleExpandAll">{{ proxy.$t('menu.expandCollapse') }}</el-button>
           </el-col>
           <el-col :span="1.5">
             <el-button type="danger" plain icon="Delete" @click="handleCascadeDelete" :loading="deleteLoading">{{ proxy.$t('menu.cascadeDelete') }}</el-button>
@@ -73,7 +73,7 @@
               <el-button v-hasPermi="['system:menu:add']" link type="primary" icon="Plus" @click="handleAdd(scope.row)" />
             </el-tooltip>
             <el-tooltip :content="proxy.$t('menu.delete')" placement="top">
-              <el-button v-hasPermi="['system:menu:remove']" link type="primary" icon="Delete" @click="handleDelete(scope.row)" />
+              <el-button v-hasPermi="['system:menu:remove']" link type="danger" icon="Delete" @click="handleDelete(scope.row)" />
             </el-tooltip>
           </template>
         </el-table-column>

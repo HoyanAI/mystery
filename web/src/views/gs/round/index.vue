@@ -41,7 +41,7 @@
         <div class="table-actions">
           <el-row :gutter="10" class="mb8">
             <el-col :span="1.5">
-              <el-button v-if="canChooseVersion" v-hasPermi="['gs:round:add']" type="primary" plain icon="Plus" @click="handleAdd()">{{ project ? '创建轮次' : '新增' }}</el-button>
+              <el-button v-if="canChooseVersion" v-hasPermi="['gs:round:add']" type="primary" icon="Plus" @click="handleAdd()">{{ project ? '创建轮次' : '新增' }}</el-button>
             </el-col>
             <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
           </el-row>

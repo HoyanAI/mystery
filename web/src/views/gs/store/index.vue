@@ -38,16 +38,16 @@
         <div class="table-actions">
           <el-row :gutter="10" class="mb8">
             <el-col :span="1.5">
-              <el-button v-hasPermi="['gs:store:add']" type="primary" plain icon="Plus" @click="handleAdd">新增</el-button>
+              <el-button v-hasPermi="['gs:store:add']" type="primary" icon="Plus" @click="handleAdd">新增</el-button>
             </el-col>
             <el-col :span="1.5">
               <el-button v-hasPermi="['gs:store:remove']" type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete()">删除</el-button>
             </el-col>
             <el-col :span="1.5">
-              <el-button v-hasPermi="['gs:store:import']" type="info" plain icon="Upload" @click="handleImport">导入</el-button>
+              <el-button v-hasPermi="['gs:store:import']" icon="Upload" @click="handleImport">导入</el-button>
             </el-col>
             <el-col :span="1.5">
-              <el-button v-hasPermi="['gs:store:export']" type="warning" plain icon="Download" @click="handleExport">导出</el-button>
+              <el-button v-hasPermi="['gs:store:export']" icon="Download" @click="handleExport">导出</el-button>
             </el-col>
             <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
           </el-row>

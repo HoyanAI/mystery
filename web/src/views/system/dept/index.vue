@@ -27,10 +27,10 @@
       <div class="table-actions">
         <el-row :gutter="10">
           <el-col :span="1.5">
-            <el-button v-hasPermi="['system:dept:add']" type="primary" plain icon="Plus" @click="handleAdd()">{{ proxy.$t('dept.add') }}</el-button>
+            <el-button v-hasPermi="['system:dept:add']" type="primary" icon="Plus" @click="handleAdd()">{{ proxy.$t('dept.add') }}</el-button>
           </el-col>
           <el-col :span="1.5">
-            <el-button type="info" plain icon="Sort" @click="handleToggleExpandAll">{{ proxy.$t('dept.expandCollapse') }}</el-button>
+            <el-button icon="Sort" @click="handleToggleExpandAll">{{ proxy.$t('dept.expandCollapse') }}</el-button>
           </el-col>
           <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
         </el-row>
@@ -67,7 +67,7 @@
               <el-button v-hasPermi="['system:dept:add']" link type="primary" icon="Plus" @click="handleAdd(scope.row)" />
             </el-tooltip>
             <el-tooltip :content="proxy.$t('dept.delete')" placement="top">
-              <el-button v-hasPermi="['system:dept:remove']" link type="primary" icon="Delete" @click="handleDelete(scope.row)" />
+              <el-button v-hasPermi="['system:dept:remove']" link type="danger" icon="Delete" @click="handleDelete(scope.row)" />
             </el-tooltip>
           </template>
         </el-table-column>

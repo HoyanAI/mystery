@@ -32,10 +32,10 @@
         <div class="table-actions">
           <el-row :gutter="10" class="mb8">
             <el-col :span="1.5">
-              <el-button v-hasPermi="['gs:customer:add']" type="primary" plain icon="Plus" @click="handleAdd">新增</el-button>
+              <el-button v-hasPermi="['gs:customer:add']" type="primary" icon="Plus" @click="handleAdd">新增</el-button>
             </el-col>
             <el-col :span="1.5">
-              <el-button v-hasPermi="['gs:customer:auth']" type="success" plain icon="Shop" :disabled="multiple" @click="handleAuthorize()">
+              <el-button v-hasPermi="['gs:customer:auth']" icon="Shop" :disabled="multiple" @click="handleAuthorize()">
                 批量授权
               </el-button>
             </el-col>

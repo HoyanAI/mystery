@@ -20,7 +20,7 @@
       <template #header>
         <el-row :gutter="10">
           <el-col :span="1.5">
-            <el-button v-hasPermi="['system:role:add']" type="primary" plain icon="Plus" @click="openSelectUser">{{ proxy.$t('role.authUser.addUser') }}</el-button>
+            <el-button v-hasPermi="['system:role:add']" type="primary" icon="Plus" @click="openSelectUser">{{ proxy.$t('role.authUser.addUser') }}</el-button>
           </el-col>
           <el-col :span="1.5">
             <el-button v-hasPermi="['system:role:remove']" type="danger" plain icon="CircleClose" :disabled="multiple" @click="cancelAuthUserAll">
@@ -28,7 +28,7 @@
             </el-button>
           </el-col>
           <el-col :span="1.5">
-            <el-button type="warning" plain icon="Close" @click="handleClose">{{ proxy.$t('role.close') }}</el-button>
+            <el-button icon="Close" @click="handleClose">{{ proxy.$t('role.close') }}</el-button>
           </el-col>
           <right-toolbar v-model:show-search="showSearch" :search="true" @query-table="getList"></right-toolbar>
         </el-row>

@@ -18,7 +18,7 @@
       <el-table-column :label="proxy.$t('profile.onlineDevice.operation')" align="center" class-name="small-padding fixed-width">
         <template #default="scope">
           <el-tooltip :content="proxy.$t('profile.onlineDevice.forceLogout')" placement="top">
-            <el-button link type="primary" icon="Delete" @click="handldDelOnline(scope.row)"> </el-button>
+            <el-button link type="danger" icon="Delete" @click="handldDelOnline(scope.row)"> </el-button>
           </el-tooltip>
         </template>
       </el-table-column>

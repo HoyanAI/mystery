@@ -41,13 +41,13 @@
         <div class="table-actions">
           <el-row :gutter="10" class="mb8">
             <el-col :span="1.5">
-              <el-button v-hasPermi="['gs:questionnaire:add']" type="primary" plain icon="Plus" :disabled="project?.status === '1'" @click="handleAdd">新增</el-button>
+              <el-button v-hasPermi="['gs:questionnaire:add']" type="primary" icon="Plus" :disabled="project?.status === '1'" @click="handleAdd">新增</el-button>
             </el-col>
             <el-col :span="1.5">
               <el-button v-hasPermi="['gs:questionnaire:remove']" type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete()">删除</el-button>
             </el-col>
             <el-col :span="1.5">
-              <el-button v-hasPermi="['gs:questionnaire:edit']" type="warning" plain icon="Download" @click="downloadTemplate">下载导题模板</el-button>
+              <el-button v-hasPermi="['gs:questionnaire:edit']" icon="Download" @click="downloadTemplate">下载导题模板</el-button>
             </el-col>
             <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
           </el-row>

@@ -28,7 +28,7 @@
         <el-table-column label="操作" width="160" align="center" fixed="right">
           <template #default="scope">
             <el-button v-hasPermi="['gs:settlement:list']" link type="primary" @click="openDetail(scope.row.batchId)">详情</el-button>
-            <el-button v-hasPermi="['gs:settlement:export']" link type="success" icon="Download" @click="handleExport(scope.row)">下载</el-button>
+            <el-button v-hasPermi="['gs:settlement:export']" link type="primary" icon="Download" @click="handleExport(scope.row)">下载</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -49,7 +49,7 @@
             <el-descriptions-item label="合计（元）">{{ formatAmount(drawer.batch.totalAmount) }}</el-descriptions-item>
             <el-descriptions-item label="备注" :span="2">{{ drawer.batch.remark || '—' }}</el-descriptions-item>
           </el-descriptions>
-          <el-button v-hasPermi="['gs:settlement:export']" type="success" plain icon="Download" class="mb-2" @click="handleExport(drawer.batch)">下载 Excel</el-button>
+          <el-button v-hasPermi="['gs:settlement:export']" icon="Download" class="mb-2" @click="handleExport(drawer.batch)">下载 Excel</el-button>
           <el-table border :data="drawer.batch.visitors ?? []" show-summary :summary-method="summaryMethod">
             <el-table-column label="访问员" prop="visitorName" min-width="100" show-overflow-tooltip />
             <el-table-column label="手机号" prop="mobile" width="130" />

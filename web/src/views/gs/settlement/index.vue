@@ -55,10 +55,10 @@
         <div class="table-actions">
           <el-row :gutter="10" class="mb8">
             <el-col :span="1.5">
-              <el-button v-hasPermi="['gs:settlement:add']" type="primary" plain icon="Plus" @click="handleAdd">新增补偿</el-button>
+              <el-button v-hasPermi="['gs:settlement:add']" type="primary" icon="Plus" @click="handleAdd">新增补偿</el-button>
             </el-col>
             <el-col :span="1.5">
-              <el-button v-hasPermi="['gs:settlement:export']" type="success" plain icon="Document" @click="handleGenerate">生成工资表</el-button>
+              <el-button v-hasPermi="['gs:settlement:export']" icon="Document" @click="handleGenerate">生成工资表</el-button>
             </el-col>
             <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
           </el-row>
