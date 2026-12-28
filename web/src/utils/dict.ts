@@ -1,6 +1,7 @@
 import { getDicts } from '@/api/system/dict/data';
 import type { DictDataVO } from '@/api/system/dict/data/types';
 import { useDictStore } from '@/store/modules/dict';
+import { dictTagType } from '@/components/DictTag/tagType';
 
 const uniqueDictOptions = (options: DictDataOption[]): DictDataOption[] => {
   const uniqueOptions = new Map<string, DictDataOption>();
@@ -14,13 +15,13 @@ const uniqueDictOptions = (options: DictDataOption[]): DictDataOption[] => {
   return Array.from(uniqueOptions.values());
 };
 
-const buildUniqueDictOptions = (data: DictDataVO[]): DictDataOption[] =>
+const buildUniqueDictOptions = (dictType: string, data: DictDataVO[]): DictDataOption[] =>
   uniqueDictOptions(
     data.map(
       (item): DictDataOption => ({
         label: item.dictLabel,
         value: item.dictValue,
-        elTagType: item.listClass,
+        elTagType: dictTagType(dictType, item),
         elTagClass: item.cssClass
       })
     )
@@ -41,7 +42,7 @@ export const useDict = (...args: string[]): { [key: string]: DictDataOption[] } 
       res.value[dictType] = uniqueDictOptions(dicts);
     } else {
       await getDicts(dictType).then((resp) => {
-        res.value[dictType] = buildUniqueDictOptions(resp.data);
+        res.value[dictType] = buildUniqueDictOptions(dictType, resp.data);
         useDictStore().setDict(dictType, res.value[dictType]);
       });
     }

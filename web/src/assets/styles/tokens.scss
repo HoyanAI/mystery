@@ -1,5 +1,13 @@
-// web/src/assets/styles/tokens.scss
-// Stitch Academic Intelligence Framework — 与 user-ui 同源
+@use 'sass:color';
+
+// 状态色独立于用户自选主色。同步生成组件库用到的 RGB 通道，避免半透明底色沿用默认值。
+@mixin status($name, $text, $background, $border) {
+  --status-#{$name}: #{$text};
+  --status-#{$name}-rgb: #{color.channel($text, 'red')}, #{color.channel($text, 'green')}, #{color.channel($text, 'blue')};
+  --status-#{$name}-bg: #{$background};
+  --status-#{$name}-border: #{$border};
+}
+
 html:root {
   // B 端统一配色
   --color-brand-primary: #6D28D9;
@@ -10,6 +18,12 @@ html:root {
   --color-primary-soft: var(--theme-custom-soft, #F4EEFF);
   --theme-tint-base: #FFFFFF;
   --theme-shade-base: #0B0C10;
+
+  @include status(success, #5B4190, #F2EDF9, #E1D6F6);
+  @include status(progress, #455B78, #EDF2F8, #D9E2EE);
+  @include status(warning, #966014, #FFF4E3, #F0DEB7);
+  @include status(danger, #B4234C, #FCEEF2, #F0CAD5);
+  @include status(info, #5F6876, #F1F3F6, #E2E6EB);
 
   // Surface tiers
   --surface: #F8F9FC;
@@ -55,6 +69,12 @@ html.dark:root {
   --theme-tint-base: var(--surface);
   --theme-shade-base: #FFFFFF;
 
+  @include status(success, #D6BFFF, #33284A, #54416F);
+  @include status(progress, #B7CDE9, #243044, #40526D);
+  @include status(warning, #F3CA86, #3D3020, #644D2D);
+  @include status(danger, #FFACC2, #462432, #723D50);
+  @include status(info, #C0C7D3, #2B2F38, #464D5B);
+
   --surface: #151518;
   --surface-container-lowest: #1E1E22;
   --surface-container-low: #26262B;
@@ -68,6 +88,26 @@ html.dark:root {
 // Element Plus 可能在按需加载页面时重复加载默认样式，使用明确的根选择器。
 html:root,
 html.dark:root {
+  // 标签、消息、进度、步骤与校验共用同一组色阶。Element Plus 的 error 与 danger 分别用于提示和操作。
+  @each $type, $status in (success: success, warning: warning, danger: danger, error: danger, info: info) {
+    --vxe-ui-status-#{$type}-color: var(--status-#{$status});
+    --el-color-#{$type}: var(--status-#{$status});
+    --el-color-#{$type}-rgb: var(--status-#{$status}-rgb);
+    @each $level in (3, 5, 7) {
+      --el-color-#{$type}-light-#{$level}: color-mix(in srgb, var(--status-#{$status}) #{100% - $level * 10%}, var(--theme-tint-base));
+    }
+    --el-color-#{$type}-light-8: var(--status-#{$status}-border);
+    --el-color-#{$type}-light-9: var(--status-#{$status}-bg);
+    --el-color-#{$type}-dark-2: color-mix(in srgb, var(--status-#{$status}) 80%, var(--theme-shade-base));
+  }
+
+  // B 端问卷预览和挂载至 body 的浮层。
+  --van-primary-color: var(--color-primary);
+  --van-success-color: var(--status-success);
+  --van-warning-color: var(--status-warning);
+  --van-danger-color: var(--status-danger);
+  --vxe-ui-table-validate-error-color: var(--status-danger);
+
   --el-color-primary: var(--color-primary);
   --el-color-primary-light-9: var(--color-primary-soft);
   --vxe-ui-font-primary-color: var(--color-primary);

@@ -9,14 +9,7 @@
 @use 'element-plus/dist/index.css';
 @use './tokens.scss';
 
-// Element Plus 语义状态色
 :root {
-  // 成功/警告/错误/信息色对齐 Stitch
-  --el-color-success: #2E7D32;
-  --el-color-warning: #AD3B00;
-  --el-color-danger: #B3261E;
-  --el-color-info: #72787E;
-
   --el-font-family: var(--font-sans);
   --el-border-radius-base: 8px;
   --el-border-radius-small: 6px;

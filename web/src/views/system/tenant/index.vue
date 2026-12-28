@@ -64,7 +64,7 @@
         </el-table-column>
         <el-table-column label="登录方式" align="center" prop="loginMode" width="110">
           <template #default="scope">
-            <el-tag v-if="scope.row.loginMode" size="small" :type="loginModeTagType(scope.row.loginMode)">
+            <el-tag v-if="scope.row.loginMode" size="small" type="info">
               {{ loginModeLabel(scope.row.loginMode) }}
             </el-tag>
             <span v-else class="text-muted">-</span>
@@ -422,14 +422,6 @@ const loginModeLabel = (m?: string) => {
     case 'SSO_ONLY': return '仅 SSO';
     case 'BOTH': return '两种都可';
     default: return m || '-';
-  }
-};
-const loginModeTagType = (m?: string): 'success' | 'warning' | 'primary' | 'info' => {
-  switch (m) {
-    case 'PASSWORD_ONLY': return 'info';
-    case 'SSO_ONLY': return 'warning';
-    case 'BOTH': return 'success';
-    default: return 'primary';
   }
 };
 

@@ -18,6 +18,6 @@ defineProps<{ label: string; value: string | number; hint?: string; trend?: numb
 .value { font-size: 28px; font-weight: 700; color: var(--text-primary); line-height: 1.1; }
 .hint { font-size: 11px; color: var(--text-muted); }
 .trend { position: absolute; top: 0; right: 0; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: var(--radius-full); }
-.trend.up { background: rgba(46, 125, 50, 0.12); color: var(--el-color-success); }
-.trend.down { background: rgba(179, 38, 30, 0.12); color: var(--el-color-danger); }
+.trend.up { background: var(--status-success-bg); color: var(--status-success); }
+.trend.down { background: var(--status-danger-bg); color: var(--status-danger); }
 </style>

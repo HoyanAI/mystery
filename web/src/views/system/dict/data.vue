@@ -54,7 +54,7 @@
             >
             <el-tag
               v-else
-              :type="scope.row.listClass === 'primary' || scope.row.listClass === 'default' ? 'primary' : scope.row.listClass"
+              :type="scope.row.listClass === 'default' ? 'primary' : dictTagType(scope.row.dictType ?? queryParams.dictType, scope.row)"
               :class="scope.row.cssClass"
               >{{ scope.row.dictLabel }}</el-tag
             >
@@ -129,6 +129,7 @@
 <script setup name="Data" lang="ts">
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
+import { dictTagType } from '@/components/DictTag/tagType';
 import { useDictStore } from '@/store/modules/dict';
 import { optionselect as getDictOptionselect, getType } from '@/api/system/dict/type';
 import { listData, getData, delData, addData, updateData } from '@/api/system/dict/data';

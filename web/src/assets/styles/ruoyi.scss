@@ -201,35 +201,23 @@ h6 {
 }
 
 /* button color */
-.el-button--cyan.is-active,
-.el-button--cyan:active {
-  background: #20b2aa;
-  border-color: #20b2aa;
-  color: #ffffff;
-}
-
-.el-button--cyan:focus,
-.el-button--cyan:hover {
-  background: #48d1cc;
-  border-color: #48d1cc;
-  color: #ffffff;
-}
-
 .el-button--cyan {
-  background-color: #20b2aa;
-  border-color: #20b2aa;
-  color: #ffffff;
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+
+  &:is(.is-active, :active, :focus, :hover) {
+    background-color: var(--el-color-primary-dark-2);
+    border-color: var(--el-color-primary-dark-2);
+  }
 }
 
 /* text color */
-.text-navy {
-  color: #1ab394;
-}
-
 .text-primary {
   color: inherit;
 }
 
+.text-navy,
 .text-success {
   color: var(--el-color-success);
 }
@@ -274,8 +262,8 @@ h6 {
 /* 拖拽列样式 */
 .sortable-ghost {
   opacity: 0.8;
-  color: #fff !important;
-  background: #42b983 !important;
+  color: var(--color-on-primary) !important;
+  background: var(--color-primary) !important;
 }
 
 /* 表格右侧工具栏样式 */

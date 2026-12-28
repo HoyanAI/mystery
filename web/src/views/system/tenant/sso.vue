@@ -131,7 +131,7 @@
         <el-timeline-item
           v-for="log in logsDrawer.rows"
           :key="log.id"
-          :type="timelineColor(log.status)"
+          :type="statusTagType(log.status)"
           :timestamp="log.createTime"
           placement="top"
         >
@@ -433,12 +433,6 @@ const statusTagType = (s?: string): 'success' | 'warning' | 'danger' | 'info' =>
   if (s === 'FAILED') return 'danger';
   return 'info';
 };
-const timelineColor = (s?: string): 'primary' | 'success' | 'warning' | 'danger' | 'info' => {
-  if (s === 'SUCCESS') return 'success';
-  if (s === 'PARTIAL') return 'warning';
-  if (s === 'FAILED') return 'danger';
-  return 'primary';
-};
 
 onMounted(() => {
   loadList();
@@ -470,7 +464,7 @@ onBeforeUnmount(() => {
 .log-head { display: flex; align-items: center; gap: 8px; }
 .log-head .trigger { font-size: 12px; color: var(--text-muted, #9aa0ad); }
 .log-counts { font-size: 12px; color: var(--text-muted, #707784); margin-top: 2px; }
-.log-err { color: var(--el-color-danger, #f56c6c); font-size: 12px; margin-top: 4px; word-break: break-all; }
+.log-err { color: var(--el-color-danger); font-size: var(--el-font-size-extra-small); margin-top: var(--space-1); word-break: break-all; }
 .sync-result { font-size: 13px; line-height: 1.8; }
 .sync-result .err { color: var(--el-color-danger); margin-top: 6px; }
 </style>

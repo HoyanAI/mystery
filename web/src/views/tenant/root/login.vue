@@ -275,7 +275,7 @@ onMounted(() => {
   font-weight: 700;
   color: #fff;
   overflow: hidden;
-  box-shadow: 0 12px 28px rgba(5, 25, 84, 0.12);
+  box-shadow: 0 12px 28px color-mix(in srgb, var(--color-brand-deep) 12%, transparent);
 
   img {
     width: 100%;
@@ -287,9 +287,9 @@ onMounted(() => {
   width: 76px;
   height: 76px;
   border-radius: 20px;
-  background: linear-gradient(155deg, rgba(11, 58, 168, 0.12), rgba(63, 120, 255, 0.18));
+  background: linear-gradient(155deg, color-mix(in srgb, var(--color-brand-deep) 12%, transparent), color-mix(in srgb, var(--color-brand-accent) 18%, transparent));
   color: var(--color-brand-deep);
-  box-shadow: 0 18px 40px rgba(26, 86, 219, 0.14);
+  box-shadow: 0 18px 40px color-mix(in srgb, var(--color-brand-primary) 14%, transparent);
 }
 .brand-logo.card img {
   object-fit: contain;

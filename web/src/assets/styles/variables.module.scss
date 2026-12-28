@@ -71,11 +71,6 @@ html.dark {
     --el-switch-border-color: var(--color-primary);
   }
 
-  .el-tag--primary {
-    --el-tag-bg-color: var(--color-primary-soft);
-    --el-tag-border-color: var(--el-color-primary-light-7);
-  }
-
   // 在深色模式下使用更深的颜色
   --tags-view-active-bg: var(--color-primary);
   --tags-view-active-border-color: var(--color-primary);
@@ -96,15 +91,15 @@ html.dark {
   --brder-color: #37373a;
 }
 
-// base color
-$blue: #324157;
-$light-blue: #3a71a8;
-$red: #c03639;
-$pink: #e65d6e;
-$green: #30b08f;
-$tiffany: #4ab7bd;
-$yellow: #fec171;
-$panGreen: #30b08f;
+// 保留旧按钮类的接口，统一引用主题。
+$blue: var(--color-primary);
+$light-blue: var(--color-primary);
+$red: var(--status-danger);
+$pink: var(--status-danger);
+$green: var(--status-success);
+$tiffany: var(--color-primary);
+$yellow: var(--status-warning);
+$panGreen: var(--status-success);
 
 // 默认菜单主题风格
 $base-menu-color: var(--menuColor);
@@ -125,11 +120,11 @@ $fixed-header-bg: var(--fixedHeaderBg);
 $table-header-bg: var(--tableHeaderBg);
 $table-header-text-color: var(--tableHeaderTextColor);
 
-$--color-primary: #000000;
-$--color-success: #22c55e;
-$--color-warning: #f59e0b;
-$--color-danger: #ef4444;
-$--color-info: #909399;
+$--color-primary: var(--color-primary);
+$--color-success: var(--status-success);
+$--color-warning: var(--status-warning);
+$--color-danger: var(--status-danger);
+$--color-info: var(--status-info);
 
 $base-sidebar-width: 200px;
 

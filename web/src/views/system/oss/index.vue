@@ -50,13 +50,9 @@
             </el-button>
           </el-col>
           <el-col :span="1.5">
-            <el-button
-              v-hasPermi="['system:oss:edit']"
-              :type="previewListResource ? 'danger' : 'warning'"
-              plain
-              @click="handlePreviewListResource(!previewListResource)"
-              >预览开关 : {{ previewListResource ? '禁用' : '启用' }}</el-button
-            >
+            <el-button v-hasPermi="['system:oss:edit']" @click="handlePreviewListResource(!previewListResource)">
+              预览开关 : {{ previewListResource ? '禁用' : '启用' }}
+            </el-button>
           </el-col>
           <el-col :span="1.5">
             <el-button v-hasPermi="['system:ossConfig:list']" icon="Operation" @click="handleOssConfig">配置管理</el-button>

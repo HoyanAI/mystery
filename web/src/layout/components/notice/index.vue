@@ -13,8 +13,8 @@
             <div class="content-box-time">{{ v.time }}</div>
           </div>
           <!-- 已读/未读 -->
-          <span v-if="v.read" class="el-tag el-tag--success el-tag--mini read">已读</span>
-          <span v-else class="el-tag el-tag--danger el-tag--mini read">未读</span>
+          <span v-if="v.read" class="el-tag el-tag--info el-tag--mini read">已读</span>
+          <span v-else class="el-tag el-tag--warning el-tag--mini read">未读</span>
         </div>
       </template>
       <el-empty v-else :description="'消息为空'"></el-empty>

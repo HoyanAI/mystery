@@ -56,8 +56,8 @@
         <el-table-column v-if="columns[6].visible" label="域" align="center" prop="region" />
         <el-table-column v-if="columns[7].visible" label="桶权限类型" align="center" prop="accessPolicy">
           <template #default="scope">
-            <el-tag v-if="scope.row.accessPolicy === '0'" type="warning">private</el-tag>
-            <el-tag v-if="scope.row.accessPolicy === '1'" type="success">public</el-tag>
+            <el-tag v-if="scope.row.accessPolicy === '0'" type="info">private</el-tag>
+            <el-tag v-if="scope.row.accessPolicy === '1'" type="info">public</el-tag>
             <el-tag v-if="scope.row.accessPolicy === '2'" type="info">custom</el-tag>
           </template>
         </el-table-column>
@@ -89,14 +89,14 @@
         <el-form-item label="访问站点" prop="endpoint">
           <el-input v-model="form.endpoint" placeholder="请输入访问站点">
             <template #prefix>
-              <span style="color: #999">{{ protocol }}</span>
+              <span style="color: var(--text-secondary)">{{ protocol }}</span>
             </template>
           </el-input>
         </el-form-item>
         <el-form-item label="自定义域名" prop="domain">
           <el-input v-model="form.domain" placeholder="请输入自定义域名">
             <template #prefix>
-              <span style="color: #999">{{ protocol }}</span>
+              <span style="color: var(--text-secondary)">{{ protocol }}</span>
             </template>
           </el-input>
         </el-form-item>

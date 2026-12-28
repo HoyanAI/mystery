@@ -87,6 +87,54 @@
   border-radius: 6px;
 }
 
+// 进行中的状态沿用 primary 类型。可移除的已选项继续跟随用户主色。
+.el-tag.el-tag--primary:not(.is-closable) {
+  --el-color-primary: var(--status-progress);
+  --el-color-primary-light-9: var(--status-progress-bg);
+  --el-color-primary-light-8: var(--status-progress-border);
+  --el-color-primary-light-5: var(--status-progress-border);
+}
+
+// 深色主题用浅色状态字，反白实底控件需同步换成深色字。
+html.dark {
+  .el-tag.el-tag--dark {
+    --el-tag-text-color: var(--color-on-primary);
+  }
+
+  .el-badge__content:not(.is-plain),
+  .el-alert.is-dark,
+  .el-tag .el-tag__close:hover,
+  .el-progress-bar__innerText {
+    color: var(--color-on-primary);
+  }
+}
+
+@each $type in (success, warning, danger, info) {
+  .el-button.el-button--#{$type}:not(.is-disabled):not(.is-link):not(.is-text) {
+    --el-button-hover-text-color: var(--color-on-primary);
+    --el-button-active-text-color: var(--color-on-primary);
+
+    &:not(.is-plain) {
+      --el-button-text-color: var(--color-on-primary);
+      --el-button-hover-bg-color: var(--el-color-#{$type}-dark-2);
+      --el-button-hover-border-color: var(--el-color-#{$type}-dark-2);
+    }
+  }
+}
+
+@each $type in (primary, success, warning, danger, info) {
+  .el-button.el-button--#{$type}.is-link {
+    --el-button-hover-link-text-color: var(--el-color-#{$type}-dark-2);
+  }
+}
+
+// Element Plus 环形进度直接写入 SVG stroke，按状态覆盖内置色。
+@each $state, $color in (success: success, warning: warning, exception: danger) {
+  .el-progress.is-#{$state} .el-progress-circle__path {
+    stroke: var(--el-color-#{$color});
+  }
+}
+
 .el-table {
   border-radius: 8px;
   overflow: hidden;

@@ -161,8 +161,8 @@ const copyUrl = async (url) => {
 }
 
 .el-upload__tip {
-  color: #606266;
+  color: var(--text-secondary);
   font-size: 12px;
   margin-top: 7px;
 }
-</style> 
+</style>

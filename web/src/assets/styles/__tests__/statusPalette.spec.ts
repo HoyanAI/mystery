@@ -1,0 +1,50 @@
+// @vitest-environment node
+import { compile } from 'sass';
+import { describe, expect, it } from 'vitest';
+
+const css = compile('src/assets/styles/tokens.scss').css;
+const palette = {
+  success: ['#5B4190', '#F2EDF9', '#E1D6F6'],
+  progress: ['#455B78', '#EDF2F8', '#D9E2EE'],
+  warning: ['#966014', '#FFF4E3', '#F0DEB7'],
+  danger: ['#B4234C', '#FCEEF2', '#F0CAD5'],
+  info: ['#5F6876', '#F1F3F6', '#E2E6EB']
+};
+
+function luminance(hex: string) {
+  const [r, g, b] = hex.match(/[\da-f]{2}/gi)!.map((pair) => {
+    const value = parseInt(pair, 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+describe('B 端状态色', () => {
+  it.each(Object.entries(palette))('%s 使用确认的浅色值，浅色和深色标签文字对比度均不低于 4.5', (name, expected) => {
+    for (const selector of ['html:root', 'html.dark:root']) {
+      const block = css.split(selector + ' {')[1].split('}')[0];
+      const colors = ['', '-bg', '-border'].map((suffix) =>
+        block
+          .split('--status-' + name + suffix + ': ')[1]
+          .split(';')[0]
+          .toUpperCase()
+      );
+      if (selector === 'html:root') expect(colors).toEqual(expected);
+      const [a, b] = colors.map(luminance);
+      expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it.each(['success', 'info', 'warning', 'danger', 'error'])('%s 的文字、浅底、描边与 RGB 通道同步', (type) => {
+    const name = type === 'error' ? 'danger' : type;
+    expect(css).toContain(`--vxe-ui-status-${type}-color: var(--status-${name});`);
+    for (const [suffix, token] of [
+      ['', ''],
+      ['-light-9', '-bg'],
+      ['-light-8', '-border'],
+      ['-rgb', '-rgb']
+    ]) {
+      expect(css).toContain(`--el-color-${type}${suffix}: var(--status-${name}${token});`);
+    }
+  });
+});

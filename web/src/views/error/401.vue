@@ -1,6 +1,6 @@
 <template>
   <div class="errPage-container">
-    <el-button icon="arrow-left" class="pan-back-btn" @click="back"> 返回 </el-button>
+    <el-button icon="arrow-left" type="primary" @click="back"> 返回 </el-button>
     <el-row>
       <el-col :span="12">
         <h1 class="text-jumbo text-ginormous">401错误!</h1>
@@ -40,11 +40,6 @@ function back() {
   width: 800px;
   max-width: 100%;
   margin: 100px auto;
-  .pan-back-btn {
-    background: #008489;
-    color: #fff;
-    border: none !important;
-  }
   .pan-gif {
     margin: 0 auto;
     display: block;
@@ -65,7 +60,7 @@ function back() {
       padding-bottom: 5px;
     }
     a {
-      color: #008489;
+      color: var(--color-primary);
       text-decoration: none;
       &:hover {
         text-decoration: underline;

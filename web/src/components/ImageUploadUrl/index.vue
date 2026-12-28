@@ -25,10 +25,10 @@
     <!-- 上传提示 -->
     <div v-if="showTip" class="el-upload__tip">   
       <template v-if="fileSize">
-      <b style="color: #f56c6c">{{ fileSize }}MB</b> is limited.
+      <b style="color: var(--text-secondary)">{{ fileSize }}MB</b> is limited.
       </template>
       <template v-if="fileType">
-        Supported format: <b style="color: #f56c6c">{{ fileType.join('/') }}</b>
+        Supported format: <b style="color: var(--text-secondary)">{{ fileType.join('/') }}</b>
       </template> 
     </div>
     <el-dialog v-model="dialogVisible" title="Preview" width="800px" append-to-body>
