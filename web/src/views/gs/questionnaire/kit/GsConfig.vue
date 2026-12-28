@@ -1,14 +1,11 @@
 <template>
   <div class="gs-cfg">
     <div class="gs-cfg__item">
-      <label>题型</label>
-      <el-select v-if="isAttachment" size="small" :model-value="gs.kind" @update:model-value="setKind">
-        <el-option v-for="k in ATTACHMENT_KINDS" :key="k" :label="KIND_LABELS[k]" :value="k" />
-      </el-select>
-      <el-tag v-else size="small" type="info">{{ kindLabel }}</el-tag>
+      <el-checkbox :model-value="gs.required" @update:model-value="(v: any) => patch({ required: !!v })">必答</el-checkbox>
+      <div v-if="!gs.required" class="gs-cfg__tip">选答题不计分。勾选「必答」后，分值、权重和评分来源才会生效。</div>
     </div>
 
-    <div v-if="!gs.required" class="gs-cfg__tip">选答题不计分。勾选「必答」后，分值、权重和评分来源才会生效。</div>
+    <h4 class="gs-cfg__heading">计分设置</h4>
     <div class="gs-cfg__grid">
       <div class="gs-cfg__item">
         <label>分值（0 为不计分）</label>
@@ -34,10 +31,19 @@
       <div v-if="gs.required && gs.hiddenFromVisitor && gs.score > 0" class="gs-cfg__tip">对访问员隐藏的计分题只能由 CK 评分</div>
     </div>
 
+    <h4 class="gs-cfg__heading">可见范围</h4>
     <div class="gs-cfg__switches">
-      <el-checkbox :model-value="gs.required" @update:model-value="(v: any) => patch({ required: !!v })">必答</el-checkbox>
       <el-checkbox :model-value="gs.hiddenFromVisitor" @update:model-value="setHiddenFromVisitor">对访问员隐藏</el-checkbox>
       <el-checkbox :model-value="gs.hiddenFromClient" @update:model-value="(v: any) => patch({ hiddenFromClient: !!v })">对客户隐藏</el-checkbox>
+    </div>
+
+    <h4 class="gs-cfg__heading">题型设置</h4>
+    <div class="gs-cfg__item">
+      <label>题型</label>
+      <el-select v-if="isAttachment" size="small" :model-value="gs.kind" @update:model-value="setKind">
+        <el-option v-for="k in ATTACHMENT_KINDS" :key="k" :label="KIND_LABELS[k]" :value="k" />
+      </el-select>
+      <el-tag v-else size="small" type="info">{{ kindLabel }}</el-tag>
       <el-checkbox v-if="gs.kind === 'audio' || gs.kind === 'video'" :model-value="gs.transcribe" @update:model-value="(v: any) => patch({ transcribe: !!v })">
         转写
       </el-checkbox>
@@ -81,27 +87,31 @@
       </div>
     </template>
 
-    <div v-if="gs.kind === 'single'" class="gs-cfg__item">
-      <label>跳转（选了某个选项后跳到后面的题）</label>
-      <div v-if="gs.hiddenFromVisitor" class="gs-cfg__tip">对访问员隐藏的题不能带跳转</div>
-      <template v-else>
-        <div v-if="!optionRows.length" class="gs-cfg__tip">先添加选项</div>
-        <div v-for="o in optionRows" :key="o.value" class="gs-cfg__jump">
-          <span class="gs-cfg__jump-label" :title="o.label">{{ o.label || '(空选项)' }}</span>
-          <el-select
-            size="small"
-            clearable
-            placeholder="不跳转"
-            :model-value="gs.jumps?.[o.value] ?? ''"
-            @visible-change="(open: boolean) => open && refreshCandidates()"
-            @update:model-value="(v: string) => setJump(o.value, v)"
-          >
-            <el-option v-if="jumpMissing(o.value)" :label="'（目标已不存在）' + gs.jumps?.[o.value]" :value="gs.jumps?.[o.value] ?? ''" disabled />
-            <el-option v-for="c in candidates" :key="c.value" :label="c.label" :value="c.value" />
-          </el-select>
-        </div>
-      </template>
-    </div>
+    <details v-if="gs.kind === 'single'" class="gs-cfg__jumps" open>
+      <summary>跳转设置 · {{ jumpCount ? `已配置 ${jumpCount} 项` : '未配置' }}</summary>
+      <div class="gs-cfg__jump-content">
+        <div v-if="gs.hiddenFromVisitor" class="gs-cfg__tip">对访问员隐藏的题不能带跳转</div>
+        <template v-else>
+          <div class="gs-cfg__tip">选了某个选项后跳到后面的题。</div>
+          <div v-if="!optionRows.length" class="gs-cfg__tip">先添加选项</div>
+          <div v-for="o in optionRows" :key="o.value" class="gs-cfg__jump">
+            <label class="gs-cfg__jump-label">{{ o.label || '(空选项)' }}</label>
+            <el-select
+              size="small"
+              clearable
+              placeholder="不跳转"
+              :aria-label="`${o.label || '(空选项)'}的跳转目标`"
+              :model-value="gs.jumps?.[o.value] ?? ''"
+              @visible-change="(open: boolean) => open && refreshCandidates()"
+              @update:model-value="(v: string) => setJump(o.value, v)"
+            >
+              <el-option v-if="jumpMissing(o.value)" :label="'（目标已不存在）' + gs.jumps?.[o.value]" :value="gs.jumps?.[o.value] ?? ''" disabled />
+              <el-option v-for="c in candidates" :key="c.value" :label="c.label" :value="c.value" />
+            </el-select>
+          </div>
+        </template>
+      </div>
+    </details>
   </div>
 </template>
 
@@ -135,6 +145,7 @@ const kindLabel = computed(() => {
   if (ruleType.value === 'textarea') return KIND_LABELS.textarea;
   return KIND_LABELS[gs.value.kind];
 });
+const jumpCount = computed(() => Object.keys(gs.value.jumps ?? {}).length);
 
 const optionRows = computed(() =>
   ((activeRule()?.options ?? []) as any[]).map((o) => ({ label: String(o?.label ?? o?.text ?? ''), value: String(o?.value ?? '') })).filter((o) => o.value)
@@ -207,15 +218,28 @@ const setJump = (optionValue: string, target?: string) => {
 </script>
 
 <style scoped>
-.gs-cfg { display: flex; flex-direction: column; gap: 10px; }
-.gs-cfg__item { display: flex; flex-direction: column; gap: 4px; }
-.gs-cfg__item > label { font-size: 12px; color: var(--el-text-color-regular); }
-.gs-cfg__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.gs-cfg__grid :deep(.el-input-number) { width: 100%; }
-.gs-cfg__item :deep(.el-input-number) { width: 100%; }
-.gs-cfg__switches { display: flex; flex-wrap: wrap; gap: 4px 12px; }
-.gs-cfg__tip { color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.4; }
-.gs-cfg__jump { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
-.gs-cfg__jump-label { flex: 0 0 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-.gs-cfg__jump :deep(.el-select) { flex: 1; min-width: 0; }
+.gs-cfg { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; line-height: var(--lh-body, 1.5); }
+.gs-cfg__item { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); min-width: 0; }
+.gs-cfg__item > label { font-size: var(--fs-body, var(--el-font-size-base)); color: var(--el-text-color-regular); }
+.gs-cfg__item > .el-tag { align-self: flex-start; }
+.gs-cfg__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.gs-cfg__item :deep(.el-input-number), .gs-cfg__item :deep(.el-select) { width: 100%; }
+.gs-cfg__switches { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.gs-cfg :deep(.el-checkbox) { margin-right: 0; min-width: 0; }
+.gs-cfg :deep(.el-checkbox__label) { white-space: normal; }
+.gs-cfg__heading {
+  margin: var(--space-1) 0 0;
+  padding-top: var(--space-2);
+  border-top: var(--el-border-width) solid var(--el-border-color-lighter);
+  font-size: var(--fs-body, var(--el-font-size-base));
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+.gs-cfg__tip { color: var(--el-text-color-secondary); font-size: var(--fs-meta, var(--el-font-size-small)); line-height: var(--lh-meta, 1.5); overflow-wrap: anywhere; }
+.gs-cfg__jumps { padding: var(--space-2); border: var(--el-border-width) solid var(--el-border-color-lighter); border-radius: var(--radius-sm); }
+.gs-cfg__jumps > summary { cursor: pointer; font-weight: 600; color: var(--el-text-color-primary); }
+.gs-cfg__jump-content { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-2); }
+.gs-cfg__jump { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; gap: var(--space-2); }
+.gs-cfg__jump-label { overflow-wrap: anywhere; font-size: var(--fs-meta, var(--el-font-size-small)); line-height: var(--lh-meta, 1.5); }
+.gs-cfg__jump :deep(.el-select) { min-width: 0; width: 100%; }
 </style>

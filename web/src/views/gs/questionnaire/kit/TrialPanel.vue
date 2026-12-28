@@ -1,5 +1,5 @@
 <template>
-  <el-drawer :model-value="modelValue" title="试填" size="min(760px, 100vw)" append-to-body destroy-on-close @update:model-value="(v: boolean) => emit('update:modelValue', v)">
+  <el-drawer :model-value="modelValue" class="gs-designer-theme" title="试填" size="min(760px, 100vw)" append-to-body destroy-on-close @update:model-value="(v: boolean) => emit('update:modelValue', v)">
     <el-alert type="info" show-icon :closable="false" class="mb-2" title="按草稿的结构作答，点“计算”由服务端算出跳过的题和得分。必答题都答完，才会记为试填通过（发布前需要）。" />
     <el-form label-position="top" class="trial-form">
       <el-card v-for="(m, mi) in contract" :key="m.field" class="mb-2" shadow="never">

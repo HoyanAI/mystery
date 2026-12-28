@@ -1,6 +1,8 @@
 <template>
   <div v-if="latestVersionNo > 0" class="impact-summary" role="status">
-    <span>编辑只保存草稿，发布后才会生成新版本。</span>
+    <el-tooltip content="编辑只保存草稿，发布后才会生成新版本。">
+      <span tabindex="0">发布影响 <el-icon><InfoFilled /></el-icon></span>
+    </el-tooltip>
     <span v-if="loading">正在核对关联轮次…</span>
     <template v-else-if="failed">
       <span>暂时无法核对轮次。</span>
@@ -15,6 +17,7 @@
   </div>
   <el-dialog
     v-model="visible"
+    class="gs-designer-theme"
     :title="title"
     width="min(760px, 96vw)"
     append-to-body
@@ -132,8 +135,8 @@ defineExpose({ confirm: () => open('confirm'), publishing, visible });
 </script>
 
 <style scoped>
-.impact-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 8px; color: var(--el-text-color-regular); }
+.impact-summary { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2); color: var(--el-text-color-regular); font-size: var(--fs-meta); }
 .rounds { padding: 0; list-style: none; max-height: 40vh; overflow: auto; }
-.rounds li { padding: 10px 0; display: flex; justify-content: space-between; gap: 8px; align-items: center; border-top: 1px solid var(--el-border-color-lighter); overflow-wrap: anywhere; }
+.rounds li { padding: var(--space-2) 0; display: flex; justify-content: space-between; gap: var(--space-2); align-items: center; border-top: 1px solid var(--el-border-color-lighter); overflow-wrap: anywhere; }
 .rounds li .el-tag { flex-shrink: 0; }
 </style>

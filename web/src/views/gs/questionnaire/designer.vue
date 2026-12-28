@@ -1,13 +1,15 @@
 <template>
-  <div class="app-container p-2 gs-designer-page" :class="{ 'is-maximized': maximized }">
+  <div class="app-container gs-designer-page gs-designer-theme" :class="{ 'is-maximized': maximized }">
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_QUESTIONNAIRE" type="warning" show-icon :closable="false" class="mb-2" />
     <el-alert v-else-if="!questionnaireId" title="缺少问卷编号，请从问卷列表进入设计器" type="warning" show-icon :closable="false" class="mb-2" />
     <template v-else>
-      <SurfaceCard tier="lowest" class="toolbar-card">
+      <div class="toolbar-card">
         <div class="toolbar">
-          <el-button icon="ArrowLeft" @click="goBack">返回问卷列表</el-button>
+          <el-button icon="ArrowLeft" text @click="goBack">{{ projectReturn ? '返回项目' : '返回问卷列表' }}</el-button>
           <div class="toolbar__title">
-            <b>{{ metadata.name || '问卷设计器' }}</b>
+            <el-tooltip :content="metadata.name || '问卷设计器'" placement="bottom-start">
+              <h1 tabindex="0">{{ metadata.name || '问卷设计器' }}</h1>
+            </el-tooltip>
             <el-button
               v-if="detail"
               v-hasPermi="['gs:questionnaire:edit']"
@@ -21,46 +23,67 @@
             <el-tag v-if="detail" size="small" :type="detail.latestVersionNo > 0 ? 'success' : 'info'">
               {{ detail.latestVersionNo > 0 ? '已发布 v' + detail.latestVersionNo : '未发布' }}
             </el-tag>
-            <el-tag v-if="detail" size="small" :type="effectiveTrialPassed ? 'success' : 'warning'">
-              {{ effectiveTrialPassed ? '草稿已试填' : '草稿未试填' }}
-            </el-tag>
-            <div v-if="detail" class="score-mode">
-              <label for="questionnaire-score-mode">计分方式</label>
-              <el-select id="questionnaire-score-mode" :model-value="metadata.mode" :disabled="!canEdit" class="mode-select" @change="changeMode">
-                <el-option v-for="option in SCORE_MODES" :key="option.value" :label="scoreModeLabel(option.value)" :value="option.value">
-                  {{ option.label }}
-                </el-option>
-              </el-select>
-              <span class="score-mode__hint">{{ metadata.mode === 'weighted' ? '将各题得分率按权重求平均' : '实得分合计 ÷ 满分合计 × 100' }}</span>
-            </div>
+            <span v-if="detail && !loading && !loadIssues.length" class="draft-state" aria-live="polite" :class="{ 'has-error': saveError }">{{ draftState }}</span>
           </div>
           <div class="toolbar__actions">
             <el-button v-hasPermi="['gs:questionnaire:edit']" type="primary" :loading="saving" :disabled="!canEdit" @click="handleSave">保存草稿</el-button>
             <el-button v-hasPermi="['gs:questionnaire:edit']" :disabled="!canEdit" @click="handleTrial">试填</el-button>
-            <el-button v-hasPermi="['gs:questionnaire:publish']" :disabled="!canEdit" @click="handlePublish">发布</el-button>
-            <el-button :icon="maximized ? 'CopyDocument' : 'FullScreen'" @click="maximized = !maximized">{{ maximized ? '恢复' : '最大化' }}</el-button>
+            <el-button class="more-actions-toggle" :aria-expanded="moreActions" @click="moreActions = !moreActions">更多</el-button>
+            <div class="toolbar__more" :class="{ 'is-open': moreActions }">
+              <el-button v-hasPermi="['gs:questionnaire:publish']" :disabled="!canEdit" @click="handlePublish">发布</el-button>
+              <el-button :icon="maximized ? 'CopyDocument' : 'FullScreen'" @click="maximized = !maximized">{{ maximized ? '恢复' : '最大化' }}</el-button>
+            </div>
           </div>
         </div>
-      </SurfaceCard>
-
-      <PublishImpact
-        v-if="alive && detail && !loadIssues.length && checkPermi(['gs:questionnaire:edit', 'gs:questionnaire:publish'])"
-        :key="detail.questionnaireId"
-        ref="impactRef"
-        :questionnaire-id="detail.questionnaireId"
-        :latest-version-no="detail.latestVersionNo"
-        :dirty="isDirty()"
-        @published="detail.latestVersionNo = $event"
-        @error="showServerProblems('发布检查未通过', $event)"
-      />
+        <div class="designer-stats" :class="{ 'is-expanded': statsExpanded }" aria-live="polite">
+          <div class="stats-secondary score-mode" v-if="detail">
+            <label for="questionnaire-score-mode">计分方式</label>
+            <el-select id="questionnaire-score-mode" :model-value="metadata.mode" :disabled="!canEdit" class="mode-select" @change="changeMode">
+              <el-option v-for="option in SCORE_MODES" :key="option.value" :label="scoreModeLabel(option.value)" :value="option.value">
+                {{ option.label }}
+              </el-option>
+            </el-select>
+            <el-tooltip :content="metadata.mode === 'weighted' ? '将各题得分率按权重求平均' : '实得分合计 ÷ 满分合计 × 100'">
+              <el-icon tabindex="0"><InfoFilled /></el-icon>
+            </el-tooltip>
+          </div>
+          <span class="stats-secondary">{{ modules.length }} 个模块</span>
+          <span><strong>{{ totals.questions }}</strong> 道题</span>
+          <span class="stats-secondary">{{ totals.scored }} 道计分题</span>
+          <el-tooltip content="只合计必答且分值大于 0 的题，包含隐藏题和可能跳过的题，不应用权重。选答题不计分。">
+            <span tabindex="0">配置分值 <strong>{{ totals.points }}</strong> 分 <el-icon><InfoFilled /></el-icon></span>
+          </el-tooltip>
+          <el-tag v-if="detail" class="stats-secondary" size="small" :type="effectiveTrialPassed ? 'success' : 'warning'">
+            {{ effectiveTrialPassed ? '草稿已试填' : (trialPassed || detail.trialPassed || detail.latestVersionNo > 0) ? '草稿未试填 · 需重新试填' : '草稿未试填' }}
+          </el-tag>
+          <el-button class="stats-toggle" link type="primary" :aria-expanded="statsExpanded" @click="statsExpanded = !statsExpanded">{{ statsExpanded ? '收起' : '展开' }}</el-button>
+          <div class="stats-secondary stats-impact">
+            <PublishImpact
+              v-if="alive && detail && !loadIssues.length && checkPermi(['gs:questionnaire:edit', 'gs:questionnaire:publish'])"
+              :key="detail.questionnaireId"
+              ref="impactRef"
+              :questionnaire-id="detail.questionnaireId"
+              :latest-version-no="detail.latestVersionNo"
+              :dirty="isDirty()"
+              @published="detail.latestVersionNo = $event"
+              @error="showServerProblems('发布检查未通过', $event)"
+            />
+          </div>
+        </div>
+      </div>
       <el-alert v-if="saveError" type="error" show-icon :closable="false" class="mb-2" title="草稿未完整保存">
-        {{ saveError }} 修改后会再次自动保存，也可以点击「保存草稿」重试。
+        {{ saveError }} 修改后会再次自动保存。
+        <el-button v-hasPermi="['gs:questionnaire:edit']" link type="primary" :disabled="!canEdit" @click="handleSave">重试</el-button>
       </el-alert>
       <el-alert v-if="loadIssues.length" type="error" show-icon :closable="false" class="mb-2" title="草稿无法载入，为避免覆盖已有内容，已禁止保存">
         <div v-for="(m, i) in loadIssues" :key="i">{{ m }}</div>
       </el-alert>
 
-      <div v-if="alive" v-loading="loading || saving" class="designer-wrap" :class="`compact-${compactPane}`">
+      <div v-if="alive" ref="designerWrap" v-loading="loading || saving" class="designer-wrap" :class="`compact-${compactPane}`" :style="{ '--gs-selection-title': JSON.stringify(selectionTitle) }">
+        <div class="compact-nav" aria-label="编辑器面板">
+          <el-button class="compact-left-button" :aria-expanded="compactPane === 'left'" text type="primary" @click="toggleCompactPane('left')">{{ compactPane === 'left' ? '收起大纲' : '组件／大纲' }}</el-button>
+          <el-button class="compact-right-button" :aria-expanded="compactPane === 'right'" text type="primary" @click="toggleCompactPane('right')">{{ compactPane === 'right' ? '收起配置' : '题目配置' }}</el-button>
+        </div>
         <FcDesigner
           ref="designerRef"
           :menu="menu"
@@ -72,33 +95,22 @@
         >
           <template #handle>
             <div class="canvas-tools">
-              <el-button v-if="designerRef?.hiddenLeft" link type="primary" @click="designerRef.hiddenLeft = false">组件／大纲</el-button>
-              <el-button class="compact-button" link type="primary" @click="toggleCompactPane('left')">组件／大纲</el-button>
-              <span>编辑画布</span>
+              <el-button v-if="designerRef?.hiddenLeft" class="reopen-left" link type="primary" @click="designerRef.hiddenLeft = false">组件／大纲</el-button>
+              <span class="canvas-tools__label">编辑画布</span>
               <el-button link icon="Top" aria-label="上移题目" :disabled="!canMove(-1)" @click="moveQuestion(-1)" />
               <el-button link icon="Bottom" aria-label="下移题目" :disabled="!canMove(1)" @click="moveQuestion(1)" />
               <el-button link icon="CopyDocument" aria-label="复制题目" :disabled="!selectedItem" @click="useQuestionTool('copy')" />
-              <el-button link icon="Delete" aria-label="删除题目" :disabled="!selectedItem" @click="useQuestionTool('delete')" />
-              <el-button v-if="designerRef?.hiddenRight" link type="primary" @click="designerRef.hiddenRight = false">题目配置</el-button>
-              <el-button class="compact-button" link type="primary" @click="toggleCompactPane('right')">题目配置</el-button>
+              <el-button link type="danger" class="canvas-tools__delete" icon="Delete" aria-label="删除题目" :disabled="!selectedItem" @click="useQuestionTool('delete')" />
+              <el-button v-if="designerRef?.hiddenRight" class="reopen-right" link type="primary" @click="designerRef.hiddenRight = false">题目配置</el-button>
             </div>
           </template>
         </FcDesigner>
       </div>
-      <footer class="designer-footer" aria-live="polite">
-        <span>{{ modules.length }} 个模块</span>
-        <span>{{ totals.questions }} 道题</span>
-        <span>{{ totals.scored }} 道计分题</span>
-        <el-tooltip content="只合计必答且分值大于 0 的题，包含隐藏题和可能跳过的题，不应用权重。选答题不计分。">
-          <span tabindex="0">配置分值合计 <strong>{{ totals.points }}</strong> 分 <el-icon><InfoFilled /></el-icon></span>
-        </el-tooltip>
-        <span v-if="detail && !loading && !loadIssues.length" class="draft-state">{{ draftState }}</span>
-      </footer>
     </template>
 
     <TrialPanel v-model="trialOpen" :questionnaire-id="questionnaireId" :contract="trialContract" @passed="trialPassed = true" />
 
-    <el-dialog v-model="problems.visible" :title="problems.title" width="min(620px, 96vw)" append-to-body>
+    <el-dialog v-model="problems.visible" class="gs-designer-theme" :title="problems.title" width="min(620px, 96vw)" append-to-body>
       <ol class="problem-list">
         <li v-for="(m, i) in problems.items" :key="i">{{ m }}</li>
       </ol>
@@ -113,7 +125,6 @@
 // 本页是设计器的唯一入口：@form-create/vant-designer、@form-create/vant、vant 只在这里（及 kit 目录）被引用，
 // 构建时随本页进入独立分包。
 import FcDesigner from '@form-create/vant-designer';
-import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import { getQuestionnaire, saveQuestionnaireDraft, updateQuestionnaire } from '@/api/gs/questionnaire';
 import { QuestionnaireDetail } from '@/api/gs/questionnaire/types';
 import { checkPermi } from '@/utils/permission';
@@ -140,10 +151,13 @@ const menu = buildMenu();
 const config = buildConfig();
 
 const designerRef = ref<any>();
+const designerWrap = ref<HTMLElement>();
 const alive = ref(true);
 const detail = ref<QuestionnaireDetail>();
 const metadata = reactive({ name: '', mode: '' });
 const maximized = ref(false);
+const moreActions = ref(false);
+const statsExpanded = ref(false);
 const compactPane = ref<'left' | 'right' | ''>('');
 const loadIssues = ref<string[]>([]);
 const loading = ref(false);
@@ -208,6 +222,13 @@ const selectedItem = computed(() => {
     if (index >= 0) return { rule: selected, children, index };
   }
 });
+const selectionTitle = computed(() => {
+  const selected = designerRef.value?.activeRule;
+  if (!selected) return '选择模块或题目';
+  const group = modules.value.find(({ module, children }) => module === selected || children.some(item => unwrapDesignerRule(item) === selected));
+  const title = String(selected.title || selected.props?.title || '未命名');
+  return group && group.module !== selected ? `${group.module.title || group.module.props?.title || '模块'} / ${title}` : title;
+});
 const canMove = (direction: number) => {
   const item = selectedItem.value;
   return !!item && !!item.children[item.index + direction];
@@ -249,17 +270,31 @@ const toggleCompactPane = (pane: 'left' | 'right') => {
   compactPane.value = compactPane.value === pane ? '' : pane;
 };
 
-// 根据实时规则在设计器的题名旁显示分值。只装饰画布 DOM，不写入问卷结构。
-watchEffect(() => {
+// 根据实时规则装饰画布题名。第三方组件异步挂载节点时也补齐标记，不写入问卷结构。
+const decorateQuestionTitles = () => {
+  const search = designerWrap.value?.querySelector('._fd-struct-tree input');
+  search?.setAttribute('placeholder', '搜索模块或题目');
+  search?.setAttribute('aria-label', '搜索模块或题目');
+  designerWrap.value?.querySelectorAll('._fc-tree-label > span').forEach(label => {
+    label.setAttribute('title', label.textContent?.trim() ?? '');
+  });
   const entries = liveQuestions.value.map(rule => ({
     element: rule.__fc__?.parent?.exportEl?.$el as HTMLElement | undefined,
+    required: rule.gs?.required === true,
     score: rule.gs?.required === true ? Number(rule.gs?.score) || 0 : 0
   }));
-  for (const { element, score } of entries) {
+  for (const { element, required, score } of entries) {
     const title = element?.querySelector('.fc-form-title');
-    if (score > 0) title?.setAttribute('data-gs-score', `${score} 分`);
-    else title?.removeAttribute('data-gs-score');
+    title?.setAttribute('data-gs-meta', required ? `必答${score > 0 ? ` · ${score} 分` : ''}` : '选答');
   }
+};
+watchEffect(decorateQuestionTitles, { flush: 'post' });
+watch(designerWrap, (element, _, onCleanup) => {
+  if (!element) return;
+  const observer = new MutationObserver(decorateQuestionTitles);
+  observer.observe(element, { childList: true, subtree: true });
+  decorateQuestionTitles();
+  onCleanup(() => observer.disconnect());
 }, { flush: 'post' });
 
 const showProblems = (title: string, items: string[]) => {
@@ -290,6 +325,9 @@ const load = async () => {
   clearTimeout(saveTimer);
   saveError.value = '';
   savedAutomatically.value = false;
+  compactPane.value = '';
+  statsExpanded.value = false;
+  moreActions.value = false;
   const id = questionnaireId.value;
   const seq = ++loadSequence;
   loading.value = true;
@@ -336,6 +374,7 @@ const load = async () => {
     d.setRule(rules);
     await nextTick();
     if (seq !== loadSequence) return;
+    d.activeMenuTab = flattenQuestions(res.data.schema ?? []).length ? 'tree' : 'menu';
     loadedId = id;
     snapshot.value = d.getJson();
   } finally {
@@ -479,11 +518,12 @@ const afterCopy = () => {
   setTimeout(() => fixCopiedFields(designerRef.value), 30);
 };
 
+const projectReturn = computed(() => {
+  const target = typeof route.query.projectReturn === 'string' ? router.resolve(route.query.projectReturn) : undefined;
+  return target?.path === PROJECT_LIST_PATH && target.query.projectId === route.query.projectId ? target.fullPath : undefined;
+});
 const goBack = () => {
-  const projectReturn = typeof route.query.projectReturn === 'string' ? router.resolve(route.query.projectReturn) : undefined;
-  const target = projectReturn?.path === PROJECT_LIST_PATH && projectReturn.query.projectId === route.query.projectId
-    ? projectReturn.fullPath
-    : QUESTIONNAIRE_LIST_PATH;
+  const target = projectReturn.value || QUESTIONNAIRE_LIST_PATH;
   if (window.history.state?.back === target) router.back();
   else router.push(target);
 };
@@ -570,104 +610,144 @@ onBeforeUnmount(() => {
 <style>
 /* 以下样式作用于设计器画布里的自定义组件，类名都带 gs- 前缀 */
 .gs-module {
-  border: 1px dashed var(--el-border-color, #dcdfe6);
-  border-radius: 6px;
-  margin: 8px 0;
-  background: var(--el-fill-color-lighter, #fafafa);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: var(--radius-sm);
+  margin: var(--space-1) 0;
+  background: var(--surface-container-lowest);
 }
 .gs-module__title {
-  padding: 6px 10px;
+  padding: var(--space-2) var(--space-3);
   font-weight: 600;
-  font-size: 16px;
-  color: var(--el-text-color-primary, #303133);
-  border-bottom: 1px dashed var(--el-border-color, #dcdfe6);
+  font-size: var(--fs-section);
+  line-height: var(--lh-section);
+  color: var(--text-primary);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--el-border-color-light);
 }
-.gs-module__body { min-height: 60px; padding: 4px 6px; }
+.gs-module__body { min-height: var(--row-min-height-double); padding: var(--space-2); }
 .gs-attachment {
-  border: 1px dashed var(--el-border-color, #dcdfe6);
-  border-radius: 6px;
-  padding: 10px;
+  border: 1px dashed var(--el-border-color);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2);
   text-align: center;
-  font-size: 14px;
-  color: var(--el-text-color-secondary, #909399);
+  font-size: var(--fs-body);
+  color: var(--el-text-color-secondary);
 }
-.gs-attachment__kind { font-size: 15px; color: var(--el-text-color-regular, #606266); margin-bottom: 2px; }
+.gs-attachment__kind { font-size: var(--fs-body); color: var(--el-text-color-regular); margin-bottom: var(--space-1); }
 </style>
 
 <style scoped>
-.gs-designer-page { display: flex; flex-direction: column; height: 100%; }
+:global(.app-main:has(> .gs-designer-page)) { padding: var(--space-2); }
+.gs-designer-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  height: 100%;
+  padding: 0;
+  min-width: 0;
+  background: var(--surface);
+  font-size: var(--fs-body);
+  color: var(--text-primary);
+}
 .gs-designer-page.is-maximized {
   position: fixed;
   inset: 0;
   z-index: 1900;
   height: 100dvh;
-  background: var(--el-bg-color-page);
+  padding: var(--space-2);
+  overflow: auto;
 }
-.toolbar-card { margin-bottom: 12px; }
-.toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.toolbar__title { display: flex; align-items: center; gap: 8px; flex: 1 1 350px; min-width: 0; flex-wrap: wrap; }
-.toolbar__title b { font-size: 18px; overflow-wrap: anywhere; }
-.toolbar :deep(.el-tag) { font-size: 13px; }
-.toolbar__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.toolbar-card {
+  flex: none;
+  background: var(--surface-container-lowest);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.toolbar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; padding: var(--space-2) var(--space-3); }
+.toolbar__title { display: flex; align-items: center; gap: var(--space-2); flex: 1 1 auto; min-width: 0; flex-wrap: wrap; }
+.toolbar__title h1 { margin: 0; font-size: var(--fs-page-title); line-height: var(--lh-page-title); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.toolbar__title > :not(h1) { flex-shrink: 0; }
+.toolbar :deep(.el-tag) { font-size: var(--fs-meta); }
+.toolbar__actions, .toolbar__more { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .toolbar__actions :deep(.el-button + .el-button) { margin-left: 0; }
-.score-mode { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font-size: 15px; }
+.draft-state { color: var(--text-muted); font-size: var(--fs-meta); }
+.draft-state.has-error { color: var(--el-color-danger); }
+.designer-stats { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-1) var(--space-3); border-top: 1px solid var(--el-border-color-lighter); font-size: var(--fs-meta); line-height: var(--lh-meta); color: var(--text-secondary); }
+.designer-stats strong { color: var(--color-primary); font-size: var(--fs-body); }
+.designer-stats .el-icon { vertical-align: middle; }
+.stats-impact { min-width: 0; }
+.stats-impact:empty { display: none; }
+.score-mode { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .mode-select { width: 106px; }
-.score-mode__hint { font-size: 14px; color: var(--el-text-color-regular); }
+.more-actions-toggle, .stats-toggle { display: none; }
 .designer-wrap {
   position: relative;
   flex: 1 1 0;
-  min-height: 0;
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  min-height: 200px;
+  min-width: 0;
   overflow: hidden;
   container-type: inline-size;
 }
-.designer-wrap :deep(._fc-designer) { min-height: 0; }
-.designer-wrap :deep(._fc-m) { min-width: 0; }
-.designer-wrap :deep(._fc-m-con) { padding: 12px; min-width: 0; background: var(--el-fill-color-light); }
+.designer-wrap :deep(._fc-designer) { min-height: 0; flex: 1 1 0 !important; height: auto !important; background: var(--surface); --fc-tool-border-color: var(--color-primary); }
+.designer-wrap :deep(._fc-designer > .el-main) { min-height: 0; overflow: hidden; }
+.designer-wrap :deep(._fc-designer > .el-main > .el-container) { min-width: 0; position: relative; gap: var(--space-3); }
+.designer-wrap :deep(:is(._fc-l, ._fc-m, ._fc-r)) { min-width: 0; min-height: 0; border: 1px solid var(--el-border-color-light); border-radius: var(--radius-sm); background: var(--surface-container-lowest); }
+.designer-wrap :deep(._fc-l > .el-container > .el-main), .designer-wrap :deep(._fc-r > .el-container > .el-main) { min-height: 0; overflow: auto; padding: var(--space-2); }
+.designer-wrap :deep(._fc-m-con) { padding: var(--space-2); min-height: 0; min-width: 0; background: var(--surface); overflow: auto; }
 .designer-wrap :deep(._fc-m-con > a) { display: none; }
 .designer-wrap :deep(._fc-m-drag.mobile) {
   --van-cell-font-size: 16px;
+  --van-primary-color: var(--color-primary);
   width: 100%;
   border: 1px solid var(--el-border-color-light);
-  border-radius: 6px;
-  background: var(--el-bg-color);
+  border-radius: var(--radius-sm);
+  background: var(--surface-container-lowest);
 }
-.designer-wrap :deep(._fc-m-tools) { height: auto; min-height: 44px; flex-wrap: wrap; gap: 4px; }
-.designer-wrap :deep(._fc-m-tools-r) { flex-wrap: wrap; }
-.canvas-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--el-text-color-regular); }
+.designer-wrap :deep(._fc-m-tools) { height: auto; min-height: var(--control-height-lg); padding: var(--space-1) var(--space-2); flex-wrap: wrap; gap: var(--space-1); }
+.designer-wrap :deep(._fc-m-tools-r) { flex-wrap: wrap; min-width: 0; gap: var(--space-1); }
+.canvas-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); color: var(--text-secondary); }
 .canvas-tools :deep(.el-button + .el-button) { margin-left: 0; }
-.designer-footer {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 28px;
-  padding: 16px;
-  color: var(--el-text-color-regular);
-  font-size: 16px;
-  line-height: 24px;
-}
-.designer-footer strong { font-size: 18px; color: var(--el-color-primary); }
-.draft-state { margin-left: auto; font-size: 14px; color: var(--el-text-color-regular); }
-.designer-footer .el-icon { vertical-align: middle; }
+.canvas-tools__delete { border-inline-start: 1px solid var(--el-border-color); padding-inline-start: var(--space-2); }
 /* 覆盖拖拽容器的 break-all，保留短英文和括号，超长单词才在行内拆分。 */
-.designer-wrap :deep(.gs-module__body .fc-form-title) { word-break: normal; overflow-wrap: anywhere; }
-.designer-wrap :deep(.fc-form-title[data-gs-score]::after) {
-  content: attr(data-gs-score);
-  margin-inline-start: 8px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-size: 14px;
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
+.designer-wrap :deep(.gs-module__body .fc-form-title) { word-break: normal; overflow-wrap: anywhere; color: var(--text-primary); font-weight: 500; }
+.designer-wrap :deep(.fc-form-title[data-gs-meta]::after) {
+  content: attr(data-gs-meta);
+  margin-inline-start: var(--space-2);
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-meta);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
   white-space: nowrap;
 }
+.designer-wrap :deep(._fd-drag-tool) { outline-color: transparent; }
+.designer-wrap :deep(._fd-drag-tool:hover) { outline-color: var(--el-border-color); }
+.designer-wrap :deep(._fd-drag-tool.active) { outline: 1px solid var(--color-primary); }
+.designer-wrap :deep(._fd-drag-tool.active > .gs-module > .gs-module__title),
+.designer-wrap :deep(.gs-module__body ._fd-drag-tool.active .van-field__label) { background: var(--color-primary-soft); }
+.designer-wrap :deep(._fd-drag-btn:not(._fd-drag-danger)) { background: var(--color-primary); color: var(--color-on-primary); }
+.designer-wrap :deep(._fd-drag-danger) { background: var(--el-color-danger); margin-inline-start: var(--space-1); }
+.designer-wrap :deep(.gs-module__body ._fd-drag-tool.active) { padding-top: var(--control-height-sm); }
+.designer-wrap :deep(.gs-module__body ._fd-drag-tool.active > ._fd-drag-r) { top: 0; bottom: auto; }
+.designer-wrap :deep(.gs-module__body .van-field__control--right) { text-align: left; justify-content: flex-start; }
+.designer-wrap :deep(.gs-module__body .van-field__control--right :is(.van-radio-group, .van-checkbox-group)) { justify-content: flex-start; }
+.designer-wrap :deep(.gs-module__body .van-field__control--right > .gs-attachment) { width: 100%; }
+.designer-wrap :deep(._fc-m-drag ._fd-draggable-drag) { padding: var(--space-1) var(--space-1) var(--space-5); }
 /* 去掉后台全局 aside 留白，让配置列按扣除滚动条后的实际宽度布局。 */
 .designer-wrap :deep(.el-aside) { padding: 0; margin-bottom: 0; }
 /* 以设计器可用宽度为准，覆盖 form-create 写入两侧栏的行内宽度。 */
-.designer-wrap :deep(._fc-l) { --el-aside-width: clamp(228px, 17cqi, 384px) !important; }
-.designer-wrap :deep(._fc-r) { --el-aside-width: clamp(348px, 24cqi, 544px) !important; }
+.designer-wrap :deep(._fc-l) { --el-aside-width: 232px !important; }
+.designer-wrap :deep(._fc-r) { --el-aside-width: 352px !important; --el-color-primary: var(--color-primary); }
+.designer-wrap :deep(._fc-l-group) { border: 0; margin: 0; }
+.designer-wrap :deep(._fc-l-title) { padding: var(--space-2) 0; }
 .designer-wrap :deep(._fc-l-group ._fc-l-list) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.designer-wrap :deep(._fc-l-item) { border: 1px solid var(--el-border-color-light); border-radius: var(--radius-sm); margin: var(--space-1); padding: var(--space-2) var(--space-1); background: var(--surface-container-lowest); color: var(--text-primary); }
+.designer-wrap :deep(._fc-l-item ._fc-l-icon) { padding: 0 0 var(--space-1); }
+.designer-wrap :deep(._fc-l-item:hover) { background: var(--color-primary-soft); color: var(--color-primary); border-color: var(--color-primary); }
 /* buildMenu 将模块固定在首位。保留设计器原有的点击和拖拽区域。 */
 .designer-wrap :deep(._fc-l-list > ._fc-l-item:first-child) {
   grid-column: 1 / -1;
@@ -675,53 +755,90 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  margin: 0 8px 8px;
-  padding: 10px 4px;
+  gap: var(--space-2);
+  margin: var(--space-1);
+  padding: var(--space-2) var(--space-1);
   border: 1px solid var(--el-color-primary-light-5);
-  border-radius: 6px;
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary-dark-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
   font-weight: 600;
 }
 .designer-wrap :deep(._fc-l-list > ._fc-l-item:first-child ._fc-l-icon) { padding: 0; }
-.designer-wrap :deep(._fc-l-list > ._fc-l-item:first-child::after) {
-  content: '先建模块，再添加题目';
-  flex-basis: 100%;
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 1.4;
-  color: var(--el-text-color-regular);
-}
 .designer-wrap :deep(._fc-l-list > ._fc-l-item:first-child:hover) {
   border-color: var(--el-color-primary);
   background: var(--el-color-primary-light-8);
 }
 .designer-wrap :deep(._fc-r-config) { grid-template-columns: minmax(0, 1fr); }
-.designer-wrap :deep(:is(._fc-l-tab, ._fc-l-title, ._fc-r-tab, .el-divider__text)) { font-size: 16px; }
-.designer-wrap :deep(:is(._fc-l-name, ._fd-tree-node__label)) { font-size: 15px; }
+.designer-wrap :deep(:is(._fc-l-tab, ._fc-l-title, ._fc-r-tab, .el-divider__text)) { font-size: var(--fs-body); color: var(--text-primary); }
+.designer-wrap :deep(:is(._fc-l-tab.active, ._fc-r-tab.active)) { color: var(--color-primary); border-color: var(--color-primary); }
+.designer-wrap :deep(:is(._fc-l-name, ._fd-tree-node__label)) { font-size: var(--fs-body); }
+.designer-wrap :deep(._fc-tree-node.active) { background: var(--color-primary-soft); color: var(--color-primary); border-radius: var(--radius-sm); }
+.designer-wrap :deep(._fc-tree-node.active .icon-more) { color: var(--color-primary); }
+.designer-wrap :deep(._fc-tree-more) { padding: 0 var(--space-1); }
+.designer-wrap :deep(._fc-r-tabs) { display: flex; flex-direction: column; height: auto !important; min-height: var(--control-height-lg); padding-inline: var(--space-2); }
+.designer-wrap :deep(._fc-r-tabs::after) { content: var(--gs-selection-title); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-meta); color: var(--text-secondary); padding-block: var(--space-1); }
+.designer-wrap :deep(._fc-r-tab-props > ._fc-r-title) { display: inline-flex; align-items: center; margin: 0 var(--space-2) 0 0; line-height: var(--lh-body); }
+.designer-wrap :deep(._fc-r-tab-props > ._fd-type-select) { display: inline-flex; vertical-align: middle; }
+.designer-wrap :deep(._fc-r-tab-props > ._fd-config-item) { margin-top: var(--space-1); }
+.designer-wrap :deep(._fc-r-tab-props .el-divider) { margin-block: var(--space-3); }
+.designer-wrap :deep(._fc-r-tab-props .el-form-item) { margin-bottom: var(--space-2) !important; }
+.designer-wrap :deep(._fc-r-tools-close) { top: var(--space-2); right: var(--space-3); }
 .designer-wrap :deep(._fc-r :is(.gs-cfg, .gs-opts)) { width: 100%; min-width: 0; }
-.designer-wrap :deep(._fc-r :is(._fc-r-title, ._fd-ci-label, .el-form-item__label, .gs-cfg__item > label)) { font-size: 15px; }
+.designer-wrap :deep(._fc-r :is(._fc-r-title, ._fd-ci-label, .el-form-item__label, .gs-cfg__item > label)) { font-size: var(--fs-body); color: var(--text-primary); }
 .designer-wrap :deep(._fc-r :is(.el-input, .el-textarea, .el-select__wrapper, .el-checkbox__label, .el-tag, .el-button,
-  .gs-cfg__tip, .gs-cfg__jump-label, .gs-opts__head)) { font-size: 14px; }
-.canvas-tools .compact-button { display: none; }
-@container (max-width: 920px) {
-  .canvas-tools .compact-button { display: inline-flex; }
-  .designer-wrap :deep(._fc-l),
-  .designer-wrap :deep(._fc-r) {
+  .gs-cfg__tip, .gs-cfg__jump-label, .gs-opts__head)) { font-size: var(--fs-body); }
+.compact-nav { display: none; flex: none; align-items: center; gap: var(--space-2); background: var(--surface-container-lowest); }
+.compact-nav :deep(.el-button + .el-button) { margin-left: 0; }
+.compact-nav .compact-right-button { display: none; }
+@container (width < 1088px) {
+  .compact-nav { display: flex; }
+  .canvas-tools .reopen-left { display: none; }
+  .designer-wrap :deep(._fc-l) {
     position: absolute;
-    inset-block: 48px 0;
+    inset-block: 0;
+    left: 0;
     width: min(var(--el-aside-width), 88%);
-    z-index: 3;
-    background: var(--el-bg-color);
-    box-shadow: var(--el-box-shadow-light);
+    z-index: 5;
+    box-shadow: var(--elev-2);
   }
-  .designer-wrap :deep(._fc-l) { left: 0; }
-  .designer-wrap :deep(._fc-r) { right: 0; }
-  .designer-wrap:not(.compact-left) :deep(._fc-l),
-  .designer-wrap:not(.compact-right) :deep(._fc-r),
-  .designer-wrap :deep(._fc-l-open),
-  .designer-wrap :deep(._fc-r-open) { display: none; }
+  .designer-wrap:not(.compact-left) :deep(._fc-l), .designer-wrap :deep(._fc-l-open) { display: none; }
+  .designer-wrap :deep(._fc-l-close) { display: none; }
 }
-.problem-list { margin: 0; padding-left: 20px; line-height: 1.9; max-height: 60vh; overflow: auto; }
+@container (width < 844px) {
+  .compact-nav .compact-right-button { display: inline-flex; }
+  .canvas-tools .reopen-right { display: none; }
+  .designer-wrap :deep(._fc-r) { position: absolute; inset-block: 0; right: 0; width: min(var(--el-aside-width), 100%); z-index: 5; box-shadow: var(--elev-2); }
+  .designer-wrap:not(.compact-right) :deep(._fc-r), .designer-wrap :deep(._fc-r-open) { display: none; }
+  .designer-wrap.compact-left :deep(._fc-r), .designer-wrap.compact-right :deep(._fc-l) { display: none; }
+  .designer-wrap :deep(._fc-l-close), .designer-wrap :deep(._fc-r-close) { display: none; }
+}
+@media (max-height: 599px), (max-width: 767px) {
+  .designer-stats:not(.is-expanded) .stats-secondary { display: none; }
+  .stats-toggle { display: inline-flex; }
+  .toolbar__more { display: none; }
+  .toolbar__more.is-open { display: flex; }
+  .more-actions-toggle { display: inline-flex; }
+  .designer-wrap { min-height: 200px; }
+}
+@media (max-width: 767px) {
+  .toolbar { padding: var(--space-2); gap: var(--space-1); }
+  .toolbar__title { flex: 1 1 100%; }
+  .toolbar__title h1 { font-size: var(--fs-section); line-height: var(--lh-section); }
+  .toolbar__actions { flex: 1 1 100%; }
+  .designer-stats { padding-inline: var(--space-2); gap: var(--space-2); }
+  .canvas-tools__label { display: none; }
+  .compact-nav :deep(.el-button), .toolbar__actions :deep(.el-button) { min-height: var(--touch-min); }
+  .canvas-tools :deep(.el-button) { min-width: var(--control-height-lg); min-height: var(--control-height-md); }
+}
+@media (max-height: 599px) {
+  .toolbar { padding-block: var(--space-1); }
+  .toolbar__title { flex: 1 1 0; }
+  .toolbar__title h1 { font-size: var(--fs-section); line-height: var(--lh-section); }
+  .designer-stats { padding-block: 0; }
+  .designer-wrap :deep(._fc-r-tabs) { flex-direction: row; align-items: center; gap: var(--space-2); }
+  .designer-wrap :deep(._fc-r-tab) { flex: none; }
+  .designer-wrap :deep(._fc-r-tabs::after) { flex: 1 1 0; min-width: 0; }
+}
+.problem-list { margin: 0; padding-left: var(--space-5); line-height: var(--lh-body); max-height: 60vh; overflow: auto; }
 </style>

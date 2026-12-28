@@ -48,3 +48,43 @@ html.dark {
   --text-secondary: #B5B5BE;
   --text-muted: #8A8A92;
 }
+
+// 问卷设计器先试用 DESIGN.md 中确认的 B 端目标，限定在本页和专用弹窗。
+.gs-designer-theme {
+  --surface: #F8F9FC;
+  --text-primary: #0B0C10;
+  --color-primary: #6D28D9;
+  --color-on-primary: #FFFFFF;
+  --color-primary-soft: #F4EEFF;
+  --color-brand-accent: #C98EFF;
+  --el-color-primary: var(--color-primary);
+  --el-color-primary-light-3: color-mix(in srgb, var(--color-primary) 70%, var(--color-on-primary));
+  --el-color-primary-light-5: color-mix(in srgb, var(--color-primary) 50%, var(--color-on-primary));
+  --el-color-primary-light-7: color-mix(in srgb, var(--color-primary) 30%, var(--color-on-primary));
+  --el-color-primary-light-8: color-mix(in srgb, var(--color-primary) 20%, var(--color-on-primary));
+  --el-color-primary-light-9: var(--color-primary-soft);
+  --el-color-primary-dark-2: color-mix(in srgb, var(--color-primary) 80%, var(--text-primary));
+  --fs-page-title: 20px;
+  --lh-page-title: 28px;
+  --fs-section: 16px;
+  --lh-section: 24px;
+  --fs-body: 14px;
+  --lh-body: 22px;
+  --fs-meta: 13px;
+  --lh-meta: 20px;
+  --control-height-sm: 24px;
+  --control-height-md: 32px;
+  --control-height-lg: 40px;
+  --row-min-height: 40px;
+  --row-min-height-double: 56px;
+  --touch-min: 44px;
+}
+
+html.dark .gs-designer-theme {
+  --surface: var(--surface-container-low);
+  --text-primary: #E6E6EC;
+  --color-primary: var(--color-brand-accent);
+  --color-primary-soft: color-mix(in srgb, var(--color-primary) 18%, var(--surface));
+  --color-on-primary: #0B0C10;
+  --el-color-white: var(--color-on-primary);
+}

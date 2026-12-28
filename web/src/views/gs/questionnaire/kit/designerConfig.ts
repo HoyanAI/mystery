@@ -135,17 +135,17 @@ export const buildConfig = (): any => {
     autoResetField: true,
     autoResetName: true,
     hiddenMenu: ['main', 'subform', 'aide', 'layout'].filter((n) => n !== 'gs'),
-    // 基础配置只留标识（只读）和题目文字
+    // 先编辑题目文字，保留标识的只读入口。
     baseRule: {
       rule: () => [
-        { type: 'FieldInput', field: 'field', value: '', title: '标识（自动生成，不可修改）' },
         {
           type: 'input',
           field: 'title',
           value: '',
           title: '题目文字',
           props: { type: 'textarea', maxlength: 2000, showWordLimit: true, autosize: { minRows: 1, maxRows: 4 } }
-        }
+        },
+        { type: 'FieldInput', field: 'field', value: '', title: '标识（自动生成，不可修改）' }
       ]
     },
     componentRule,
