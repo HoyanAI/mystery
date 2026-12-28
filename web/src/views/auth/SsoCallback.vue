@@ -74,7 +74,7 @@ onMounted(async () => {
 }
 .spinner {
   animation: spin 1.2s linear infinite;
-  color: var(--brand-primary, #3f78ff);
+  color: var(--brand-primary, var(--color-primary));
 }
 .inner p { margin-top: 12px; }
 @keyframes spin {

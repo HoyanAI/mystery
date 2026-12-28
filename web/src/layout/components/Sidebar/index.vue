@@ -186,7 +186,7 @@ const sidebarRouters = computed<SidebarRoute[]>(() => {
 });
 const showLogo = computed(() => settingsStore.sidebarLogo);
 const sideTheme = computed(() => settingsStore.sideTheme);
-const theme = computed(() => settingsStore.theme);
+const theme = 'var(--el-color-primary)';
 const isCollapse = computed(() => !appStore.sidebar.opened);
 
 const activeMenu = computed(() => {

@@ -124,7 +124,7 @@ const authUrl = (source: string) => {
 a {
   text-decoration: none;
   cursor: pointer;
-  color: #005980;
+  color: var(--color-primary);
 }
 
 .provider-desc {

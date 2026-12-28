@@ -98,7 +98,7 @@
 
       // 激活态：文字用主色，背景用 surface-container（编辑化，不刺眼）
       .el-menu-item.is-active {
-        background-color: var(--menuHover) !important;
+        background-color: var(--color-primary-soft) !important;
         color: var(--menuActiveText) !important;
       }
     }
@@ -146,6 +146,10 @@
     & .theme-dark .nest-menu .el-sub-menu > .el-sub-menu__title,
     & .theme-dark .el-sub-menu .el-menu-item {
       background-color: var(--subMenuBg) !important;
+
+      &.is-active {
+        background-color: var(--color-primary-soft) !important;
+      }
 
       &:hover {
         background-color: var(--subMenuHover) !important;
@@ -269,6 +273,11 @@
 
 // when menu collapsed
 .el-menu--vertical {
+  .el-menu-item.is-active {
+    color: var(--color-primary) !important;
+    background-color: var(--color-primary-soft) !important;
+  }
+
   & > .el-menu {
     .svg-icon {
       margin-right: 16px;

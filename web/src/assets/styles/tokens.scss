@@ -1,15 +1,25 @@
 // web/src/assets/styles/tokens.scss
 // Stitch Academic Intelligence Framework — 与 user-ui 同源
-:root {
+html:root {
+  // B 端统一配色
+  --color-brand-primary: #6D28D9;
+  --color-brand-accent: #C98EFF;
+  --color-brand-deep: #4C1D95;
+  --color-primary: var(--theme-custom-color, var(--color-brand-primary));
+  --color-on-primary: #FFFFFF;
+  --color-primary-soft: var(--theme-custom-soft, #F4EEFF);
+  --theme-tint-base: #FFFFFF;
+  --theme-shade-base: #0B0C10;
+
   // Surface tiers
-  --surface: #FBFBFE;
+  --surface: #F8F9FC;
   --surface-container-lowest: #FFFFFF;
   --surface-container-low: #F4F4F8;
   --surface-container: #EDEDF2;
   --surface-container-high: #E6E6EC;
 
   // Text
-  --text-primary: #1A1C1E;
+  --text-primary: #0B0C10;
   --text-secondary: #42474E;
   --text-muted: #72787E;
 
@@ -38,7 +48,13 @@
   --elev-3: 0 4px 12px rgba(10, 14, 24, 0.08), 0 12px 32px rgba(10, 14, 24, 0.10);
 }
 
-html.dark {
+html.dark:root {
+  --color-primary: var(--theme-custom-dark, var(--color-brand-accent));
+  --color-primary-soft: color-mix(in srgb, var(--color-primary) 18%, var(--surface));
+  --color-on-primary: #0B0C10;
+  --theme-tint-base: var(--surface);
+  --theme-shade-base: #FFFFFF;
+
   --surface: #151518;
   --surface-container-lowest: #1E1E22;
   --surface-container-low: #26262B;
@@ -49,21 +65,34 @@ html.dark {
   --text-muted: #8A8A92;
 }
 
-// 问卷设计器先试用 DESIGN.md 中确认的 B 端目标，限定在本页和专用弹窗。
-.gs-designer-theme {
-  --surface: #F8F9FC;
-  --text-primary: #0B0C10;
-  --color-primary: #6D28D9;
-  --color-on-primary: #FFFFFF;
-  --color-primary-soft: #F4EEFF;
-  --color-brand-accent: #C98EFF;
+// Element Plus 可能在按需加载页面时重复加载默认样式，使用明确的根选择器。
+html:root,
+html.dark:root {
   --el-color-primary: var(--color-primary);
-  --el-color-primary-light-3: color-mix(in srgb, var(--color-primary) 70%, var(--color-on-primary));
-  --el-color-primary-light-5: color-mix(in srgb, var(--color-primary) 50%, var(--color-on-primary));
-  --el-color-primary-light-7: color-mix(in srgb, var(--color-primary) 30%, var(--color-on-primary));
-  --el-color-primary-light-8: color-mix(in srgb, var(--color-primary) 20%, var(--color-on-primary));
   --el-color-primary-light-9: var(--color-primary-soft);
-  --el-color-primary-dark-2: color-mix(in srgb, var(--color-primary) 80%, var(--text-primary));
+  --vxe-ui-font-primary-color: var(--color-primary);
+  --vxe-primary-color: var(--color-primary);
+  --el-color-primary-light-1: color-mix(in srgb, var(--color-primary) 90%, var(--theme-tint-base));
+  --el-color-primary-dark-1: color-mix(in srgb, var(--color-primary) 90%, var(--theme-shade-base));
+  --el-color-primary-light-2: color-mix(in srgb, var(--color-primary) 80%, var(--theme-tint-base));
+  --el-color-primary-dark-2: color-mix(in srgb, var(--color-primary) 80%, var(--theme-shade-base));
+  --el-color-primary-light-3: color-mix(in srgb, var(--color-primary) 70%, var(--theme-tint-base));
+  --el-color-primary-dark-3: color-mix(in srgb, var(--color-primary) 70%, var(--theme-shade-base));
+  --el-color-primary-light-4: color-mix(in srgb, var(--color-primary) 60%, var(--theme-tint-base));
+  --el-color-primary-dark-4: color-mix(in srgb, var(--color-primary) 60%, var(--theme-shade-base));
+  --el-color-primary-light-5: color-mix(in srgb, var(--color-primary) 50%, var(--theme-tint-base));
+  --el-color-primary-dark-5: color-mix(in srgb, var(--color-primary) 50%, var(--theme-shade-base));
+  --el-color-primary-light-6: color-mix(in srgb, var(--color-primary) 40%, var(--theme-tint-base));
+  --el-color-primary-dark-6: color-mix(in srgb, var(--color-primary) 40%, var(--theme-shade-base));
+  --el-color-primary-light-7: color-mix(in srgb, var(--color-primary) 30%, var(--theme-tint-base));
+  --el-color-primary-dark-7: color-mix(in srgb, var(--color-primary) 30%, var(--theme-shade-base));
+  --el-color-primary-light-8: color-mix(in srgb, var(--color-primary) 20%, var(--theme-tint-base));
+  --el-color-primary-dark-8: color-mix(in srgb, var(--color-primary) 20%, var(--theme-shade-base));
+  --el-color-primary-dark-9: color-mix(in srgb, var(--color-primary) 10%, var(--theme-shade-base));
+}
+
+// 问卷设计器专用尺寸，颜色继承全局。
+.gs-designer-theme {
   --fs-page-title: 20px;
   --lh-page-title: 28px;
   --fs-section: 16px;
@@ -78,13 +107,4 @@ html.dark {
   --row-min-height: 40px;
   --row-min-height-double: 56px;
   --touch-min: 44px;
-}
-
-html.dark .gs-designer-theme {
-  --surface: var(--surface-container-low);
-  --text-primary: #E6E6EC;
-  --color-primary: var(--color-brand-accent);
-  --color-primary-soft: color-mix(in srgb, var(--color-primary) 18%, var(--surface));
-  --color-on-primary: #0B0C10;
-  --el-color-white: var(--color-on-primary);
 }

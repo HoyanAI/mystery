@@ -177,7 +177,7 @@ onMounted(() => {
 .brand-pane {
   display: none;
   padding: 48px 56px;
-  background: linear-gradient(155deg, #0B3AA8 0%, #1A56DB 55%, #3F78FF 100%);
+  background: linear-gradient(155deg, var(--color-brand-deep) 0%, var(--color-brand-primary) 55%, var(--color-brand-primary) 100%);
   color: #fff;
   flex-direction: column;
   justify-content: space-between;
@@ -199,7 +199,7 @@ onMounted(() => {
   inset: auto auto -30% -20%;
   width: 460px;
   height: 460px;
-  background: radial-gradient(circle, rgba(63, 120, 255, 0.35), transparent 70%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--color-brand-accent) 35%, transparent), transparent 70%);
   pointer-events: none;
 }
 .brand-inner {
@@ -223,7 +223,7 @@ onMounted(() => {
   height: 48px;
   font-size: 18px;
   margin: 0 auto 16px;
-  background: linear-gradient(155deg, #0B3AA8, #3F78FF);
+  background: linear-gradient(155deg, var(--color-brand-deep), var(--color-brand-primary));
   color: #fff;
   backdrop-filter: none;
 }

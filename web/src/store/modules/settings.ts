@@ -13,10 +13,18 @@ export const useSettingsStore = defineStore('setting', () => {
     sidebarLogo: defaultSettings.sidebarLogo,
     dynamicTitle: defaultSettings.dynamicTitle,
     sideTheme: defaultSettings.sideTheme,
-    theme: defaultSettings.theme
+    theme: defaultSettings.theme,
+    themeVersion: 1
   });
+  // 旧版本自动缓存了蓝色默认值，首次升级迁移该值。
+  if (!storageSetting.value.themeVersion) {
+    if (storageSetting.value.theme?.toUpperCase() === '#409EFF') {
+      storageSetting.value.theme = defaultSettings.theme;
+    }
+    storageSetting.value.themeVersion = 1;
+  }
   const title = ref<string>(defaultSettings.title);
-  const theme = ref<string>(storageSetting.value.theme);
+  const theme = ref<string>(storageSetting.value.theme || defaultSettings.theme);
   const sideTheme = ref<string>(storageSetting.value.sideTheme);
   const showSettings = ref<boolean>(defaultSettings.showSettings);
   const topNav = ref<boolean>(storageSetting.value.topNav);

@@ -25,7 +25,7 @@ const year = new Date().getFullYear();
   min-height: 100vh;
   display: grid;
   place-items: center;
-  background: linear-gradient(155deg, #0b3aa8 0%, #1a56db 55%, #3f78ff 100%);
+  background: linear-gradient(155deg, var(--color-brand-deep) 0%, var(--color-brand-primary) 55%, var(--color-brand-primary) 100%);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif;
   padding: 24px;
   color: #1a1c1e;
@@ -43,7 +43,7 @@ const year = new Date().getFullYear();
   width: 56px;
   height: 56px;
   border-radius: 14px;
-  background: linear-gradient(155deg, #0b3aa8, #3f78ff);
+  background: linear-gradient(155deg, var(--color-brand-deep), var(--color-brand-primary));
   color: #fff;
   font-weight: 700;
   font-size: 22px;
@@ -64,7 +64,7 @@ const year = new Date().getFullYear();
   color: #444a55;
 }
 .ti-desc b {
-  color: #0b3aa8;
+  color: var(--color-brand-deep);
   font-weight: 600;
   word-break: break-all;
 }

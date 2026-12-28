@@ -108,7 +108,7 @@ h6 {
 /** 表单布局 **/
 .form-header {
   font-size: 15px;
-  color: #6379bb;
+  color: var(--text-secondary);
   border-bottom: 1px solid #ddd;
   margin: 8px 10px 25px 10px;
   padding-bottom: 5px;
@@ -149,7 +149,7 @@ h6 {
 /** 表格更多操作下拉样式 */
 .el-table .el-dropdown-link {
   cursor: pointer;
-  color: #409eff;
+  color: var(--el-color-primary);
   margin-left: 10px;
 }
 
@@ -231,19 +231,19 @@ h6 {
 }
 
 .text-success {
-  color: #1c84c6;
+  color: var(--el-color-success);
 }
 
 .text-info {
-  color: #23c6c8;
+  color: var(--el-color-info);
 }
 
 .text-warning {
-  color: #f8ac59;
+  color: var(--el-color-warning);
 }
 
 .text-danger {
-  color: #ed5565;
+  color: var(--el-color-danger);
 }
 
 .text-muted {

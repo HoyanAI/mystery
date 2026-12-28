@@ -122,6 +122,7 @@ declare global {
      * 主题模式
      */
     theme: string;
+    themeVersion?: number;
   }
 
   declare interface DefaultSettings extends LayoutSetting {

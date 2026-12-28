@@ -1,12 +1,15 @@
 // 处理主题样式
 export const handleThemeStyle = (theme: string) => {
-  document.documentElement.style.setProperty('--el-color-primary', theme);
-  for (let i = 1; i <= 9; i++) {
-    document.documentElement.style.setProperty(`--el-color-primary-light-${i}`, `${getLightColor(theme, i / 10)}`);
+  const style = document.documentElement.style;
+  if (theme.toUpperCase() === '#6D28D9') {
+    style.removeProperty('--theme-custom-color');
+    style.removeProperty('--theme-custom-soft');
+    style.removeProperty('--theme-custom-dark');
+    return;
   }
-  for (let i = 1; i <= 9; i++) {
-    document.documentElement.style.setProperty(`--el-color-primary-dark-${i}`, `${getDarkColor(theme, i / 10)}`);
-  }
+  style.setProperty('--theme-custom-color', theme);
+  style.setProperty('--theme-custom-soft', 'color-mix(in srgb, ' + theme + ' 9%, white)');
+  style.setProperty('--theme-custom-dark', 'color-mix(in srgb, ' + theme + ' 55%, white)');
 };
 
 // hex颜色转rgb颜色

@@ -86,8 +86,8 @@
   transition: all 0.2s ease;
   
   &:hover {
-    background-color: var(--el-color-primary-light-3);
-    border-color: var(--el-color-primary-light-3);
+    background-color: var(--el-color-primary-dark-2);
+    border-color: var(--el-color-primary-dark-2);
     transform: translateY(-1px);
     box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
   }

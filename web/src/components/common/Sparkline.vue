@@ -16,7 +16,7 @@ const props = withDefaults(
   }>(),
   {
     points: () => [],
-    color: '#2E6EF0',
+    color: 'var(--color-primary)',
     width: 60,
     height: 22
   }
