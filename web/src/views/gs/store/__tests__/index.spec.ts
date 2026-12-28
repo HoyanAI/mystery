@@ -63,7 +63,8 @@ describe('门店行内修改', () => {
     expect(address.element.value).toBe(canQuery ? '最新地址' : '列表地址');
     await address.setValue('取消的草稿');
     expect(row.address).toBe('列表地址');
-    await dialog.findAll('.dialog-footer button')[1].trigger('click');
+    const cancel = dialog.findAll('.dialog-footer button').find((button) => button.text().replace(/\s/g, '') === '取消')!;
+    await cancel.trigger('click');
     expect(wrapper.find('.test-dialog').exists()).toBe(false);
     expect(updateStore).not.toHaveBeenCalled();
     expect(row.address).toBe('列表地址');

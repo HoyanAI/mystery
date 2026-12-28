@@ -39,7 +39,7 @@
 
       <SurfaceCard tier="lowest" no-pad class="table-card">
         <div class="table-actions">
-          <el-row :gutter="10" class="mb8">
+          <el-row class="mb8 list-toolbar">
             <el-col :span="1.5">
               <el-button v-if="canChooseVersion" v-hasPermi="['gs:round:add']" type="primary" icon="Plus" @click="handleAdd()">{{ project ? '创建轮次' : '新增' }}</el-button>
             </el-col>
@@ -167,8 +167,8 @@
       </el-form>
       <template #footer>
         <div class="dialog-footer">
-          <el-button type="primary" @click="submitForm">确 定</el-button>
           <el-button @click="cancel">取 消</el-button>
+          <el-button type="primary" @click="submitForm">确 定</el-button>
         </div>
       </template>
     </el-dialog>
@@ -180,8 +180,8 @@
       </el-select>
       <div class="form-tip">已通过的不受影响，考到一半的按开考时的版本判分。清空选择表示不使用考试，之后由前台手工标记准入。</div>
       <template #footer>
-        <el-button type="primary" :loading="changeExam.submitting" @click="submitChangeExam">确 定</el-button>
         <el-button @click="changeExam.visible = false">取 消</el-button>
+        <el-button type="primary" :loading="changeExam.submitting" @click="submitChangeExam">确 定</el-button>
       </template>
     </el-dialog>
 

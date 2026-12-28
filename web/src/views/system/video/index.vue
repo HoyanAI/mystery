@@ -38,7 +38,7 @@
 
     <el-card shadow="hover">
       <template #header>
-        <el-row :gutter="10" class="mb8">
+        <el-row class="mb8 list-toolbar">
           <el-col :span="1.5">
             <el-button v-hasPermi="['system:oss:upload']" type="primary" plain icon="Upload" @click="handleVideoUpload">上传视频</el-button>
           </el-col>
@@ -134,8 +134,8 @@
       </el-form>
       <template #footer>
         <div class="dialog-footer">
-          <el-button :loading="buttonLoading" type="primary" @click="submitForm">确 定</el-button>
           <el-button @click="cancel">取 消</el-button>
+          <el-button :loading="buttonLoading" type="primary" @click="submitForm">确 定</el-button>
         </div>
       </template>
     </el-dialog>

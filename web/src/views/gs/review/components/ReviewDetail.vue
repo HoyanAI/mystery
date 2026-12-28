@@ -260,8 +260,8 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button type="primary" :loading="returnDialog.submitting" @click="submitReturn">确 定</el-button>
         <el-button @click="returnDialog.visible = false">取 消</el-button>
+        <el-button type="primary" :loading="returnDialog.submitting" @click="submitReturn">确 定</el-button>
       </template>
     </el-dialog>
   </div>

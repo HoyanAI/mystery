@@ -35,8 +35,8 @@
       </el-row>
       <template #footer>
         <div class="dialog-footer">
-          <el-button type="primary" @click="handleSelectUser">{{ proxy.$t('role.submit') }}</el-button>
           <el-button @click="visible = false">{{ proxy.$t('role.cancel') }}</el-button>
+          <el-button type="primary" @click="handleSelectUser">{{ proxy.$t('role.submit') }}</el-button>
         </div>
       </template>
     </el-dialog>

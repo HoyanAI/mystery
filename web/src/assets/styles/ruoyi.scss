@@ -282,3 +282,47 @@ h6 {
 .top-right-btn {
   margin-left: auto;
 }
+
+// 列表操作靠右、表格工具位于最右；筛选类操作留在表格左侧。
+.table-actions {
+  padding: var(--space-4) var(--space-4) 0;
+}
+
+.list-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+
+  > .el-col {
+    flex: none;
+    width: auto;
+    max-width: 100%;
+    padding: 0;
+  }
+
+  > .top-right-btn {
+    flex: none;
+    margin-inline-start: var(--space-2) !important;
+    margin-inline-end: 0 !important;
+  }
+
+  .top-right-btn > .el-row {
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .el-button + .el-button,
+  .top-right-btn .show-btn {
+    margin-inline-start: 0;
+  }
+}
+
+.list-toolbar--filter {
+  justify-content: flex-start;
+
+  > .top-right-btn {
+    margin-inline-start: auto !important;
+  }
+}

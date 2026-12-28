@@ -53,7 +53,7 @@
 
       <SurfaceCard tier="lowest" no-pad class="table-card">
         <div class="table-actions">
-          <el-row :gutter="10" class="mb8">
+          <el-row class="mb8 list-toolbar">
             <el-col :span="1.5">
               <el-button v-hasPermi="['gs:settlement:add']" type="primary" icon="Plus" @click="handleAdd">新增补偿</el-button>
             </el-col>
@@ -157,8 +157,8 @@
       </el-form>
       <template #footer>
         <div class="dialog-footer">
-          <el-button type="primary" :loading="dialog.submitting" @click="submitForm">确 定</el-button>
           <el-button @click="dialog.visible = false">取 消</el-button>
+          <el-button type="primary" :loading="dialog.submitting" @click="submitForm">确 定</el-button>
         </div>
       </template>
     </el-dialog>
@@ -189,8 +189,8 @@
       </el-alert>
       <template #footer>
         <div class="dialog-footer">
-          <el-button type="primary" :loading="gen.submitting" :disabled="!gen.summary || Number(gen.summary.itemCount) <= 0" @click="submitGenerate">生成</el-button>
           <el-button @click="gen.visible = false">取 消</el-button>
+          <el-button type="primary" :loading="gen.submitting" :disabled="!gen.summary || Number(gen.summary.itemCount) <= 0" @click="submitGenerate">生成</el-button>
         </div>
       </template>
     </el-dialog>

@@ -46,7 +46,7 @@ async function submit(name: string, card: string, reason: string) {
   await dialog.get('input[placeholder="请输入姓名"]').setValue(name);
   await dialog.get('input[placeholder="请输入 18 位身份证号"]').setValue(card);
   await dialog.get('textarea').setValue(reason);
-  await dialog.get('.dialog-footer button').trigger('click');
+  await dialog.get('.dialog-footer button.el-button--primary').trigger('click');
   await flushPromises();
   return wrapper;
 }

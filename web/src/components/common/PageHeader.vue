@@ -13,9 +13,10 @@ defineProps<{ title: string; subtitle?: string }>()
 <style scoped>
 .page-header {
   display: flex; justify-content: space-between; align-items: flex-end;
-  gap: var(--space-4); margin-bottom: var(--space-5);
+  flex-wrap: wrap; gap: var(--space-4); margin-bottom: var(--space-5);
 }
 .text h1 { font-size: 24px; font-weight: 600; color: var(--text-primary); margin: 0; letter-spacing: -0.01em; }
 .text p { font-size: 13px; color: var(--text-muted); margin: 4px 0 0; }
-.actions { display: flex; gap: 8px; flex-shrink: 0; }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); margin-inline-start: auto; }
+.actions :deep(.el-button + .el-button) { margin-inline-start: 0; }
 </style>

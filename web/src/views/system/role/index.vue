@@ -37,7 +37,7 @@
 
     <SurfaceCard tier="lowest" no-pad class="table-card">
       <div class="table-actions">
-        <el-row :gutter="10">
+        <el-row class="list-toolbar mb8">
           <el-col :span="1.5">
             <el-button v-hasPermi="['system:role:add']" type="primary" icon="Plus" @click="handleAdd()">{{ proxy.$t('role.add') }}</el-button>
           </el-col>
@@ -133,8 +133,8 @@
       </el-form>
       <template #footer>
         <div class="dialog-footer">
-          <el-button type="primary" @click="submitForm">{{ proxy.$t('role.submit') }}</el-button>
           <el-button @click="cancel">{{ proxy.$t('role.cancel') }}</el-button>
+          <el-button type="primary" @click="submitForm">{{ proxy.$t('role.submit') }}</el-button>
         </div>
       </template>
     </el-dialog>
@@ -172,8 +172,8 @@
       </el-form>
       <template #footer>
         <div class="dialog-footer">
-          <el-button type="primary" @click="submitDataScope">{{ proxy.$t('role.submit') }}</el-button>
           <el-button @click="cancelDataScope">{{ proxy.$t('role.cancel') }}</el-button>
+          <el-button type="primary" @click="submitDataScope">{{ proxy.$t('role.submit') }}</el-button>
         </div>
       </template>
     </el-dialog>

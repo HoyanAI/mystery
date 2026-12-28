@@ -22,7 +22,7 @@
 
     <SurfaceCard tier="lowest" no-pad class="table-card">
       <div class="table-actions">
-        <el-row :gutter="10">
+        <el-row class="list-toolbar mb8">
           <el-col :span="1.5">
             <el-button v-hasPermi="['system:menu:add']" type="primary" icon="Plus" @click="handleAdd()">{{ proxy.$t('menu.add') }}</el-button>
           </el-col>
@@ -255,8 +255,8 @@
       </el-form>
       <template #footer>
         <div class="dialog-footer">
-          <el-button type="primary" @click="submitForm">{{ proxy.$t('menu.confirm') }}</el-button>
           <el-button @click="cancel">{{ proxy.$t('menu.cancel') }}</el-button>
+          <el-button type="primary" @click="submitForm">{{ proxy.$t('menu.confirm') }}</el-button>
         </div>
       </template>
     </el-dialog>
@@ -275,8 +275,8 @@
       />
       <template #footer>
         <div class="dialog-footer">
-          <el-button type="primary" @click="submitDeleteForm" :loading="deleteLoading">{{ proxy.$t('menu.confirm') }}</el-button>
           <el-button @click="cancelCascade">{{ proxy.$t('menu.cancel') }}</el-button>
+          <el-button type="primary" @click="submitDeleteForm" :loading="deleteLoading">{{ proxy.$t('menu.confirm') }}</el-button>
         </div>
       </template>
     </el-dialog>

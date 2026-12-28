@@ -4,7 +4,7 @@
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_SETTLEMENT" type="warning" show-icon :closable="false" class="mb-2" />
     <SurfaceCard v-else tier="lowest" no-pad class="table-card">
       <div class="table-actions">
-        <el-row :gutter="10" class="mb8">
+        <el-row class="mb8 list-toolbar">
           <right-toolbar :search="false" @query-table="getList"></right-toolbar>
         </el-row>
       </div>

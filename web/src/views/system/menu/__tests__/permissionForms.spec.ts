@@ -74,14 +74,14 @@ describe('授权弹窗提交', () => {
       await flushPromises();
     };
     await click('.el-table__body button.is-link');
-    await click('.dialog-footer button');
+    await click('.dialog-footer button.el-button--primary');
     expect(writes).toEqual([{ method: 'put', menuIds: [23000, 23060], linked: true }]);
 
     await click('.table-actions button');
     for (const field of wrapper.findAll('.dialog .el-form-item.is-required input[placeholder]')) await field.setValue('QA');
     await click('.dialog [data-key="gs-project-group"] .el-tree-node__label');
     await wrapper.get('.dialog [data-key="24020"] input').setValue(true);
-    await click('.dialog-footer button');
+    await click('.dialog-footer button.el-button--primary');
     expect(writes[1]).toEqual({ method: 'post', menuIds: [24000, 24020], linked: true });
   });
 });

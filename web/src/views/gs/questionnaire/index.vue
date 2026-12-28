@@ -39,7 +39,7 @@
 
       <SurfaceCard tier="lowest" no-pad class="table-card">
         <div class="table-actions">
-          <el-row :gutter="10" class="mb8">
+          <el-row class="mb8 list-toolbar">
             <el-col :span="1.5">
               <el-button v-hasPermi="['gs:questionnaire:add']" type="primary" icon="Plus" :disabled="project?.status === '1'" @click="handleAdd">新增</el-button>
             </el-col>
@@ -135,8 +135,8 @@
       </el-form>
       <template #footer>
         <div class="dialog-footer">
-          <el-button type="primary" @click="submitForm">确 定</el-button>
           <el-button @click="cancel">取 消</el-button>
+          <el-button type="primary" @click="submitForm">确 定</el-button>
         </div>
       </template>
     </el-dialog>
@@ -170,8 +170,8 @@
       </el-form>
       <template #footer>
         <div class="dialog-footer">
-          <el-button type="primary" @click="submitClone">确 定</el-button>
           <el-button @click="cloneDialog.visible = false">取 消</el-button>
+          <el-button type="primary" @click="submitClone">确 定</el-button>
         </div>
       </template>
     </el-dialog>
@@ -205,8 +205,8 @@
       </el-upload>
       <template #footer>
         <div class="dialog-footer">
-          <el-button type="primary" :loading="upload.isUploading" @click="submitFileForm">确 定</el-button>
           <el-button @click="upload.open = false">取 消</el-button>
+          <el-button type="primary" :loading="upload.isUploading" @click="submitFileForm">确 定</el-button>
         </div>
       </template>
     </el-dialog>

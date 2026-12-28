@@ -18,7 +18,7 @@
     </transition>
     <el-card shadow="never">
       <template #header>
-        <el-row :gutter="10">
+        <el-row class="list-toolbar mb8">
           <el-col :span="1.5">
             <el-button v-hasPermi="['system:role:add']" type="primary" icon="Plus" @click="openSelectUser">{{ proxy.$t('role.authUser.addUser') }}</el-button>
           </el-col>

@@ -30,7 +30,7 @@
 
       <SurfaceCard tier="lowest" no-pad class="table-card">
         <div class="table-actions">
-          <el-row :gutter="10" class="mb8">
+          <el-row class="mb8 list-toolbar">
             <el-col :span="1.5">
               <el-button v-hasPermi="['gs:customer:add']" type="primary" icon="Plus" @click="handleAdd">新增</el-button>
             </el-col>
@@ -130,8 +130,8 @@
       </el-form>
       <template #footer>
         <div class="dialog-footer">
-          <el-button type="primary" @click="submitForm">确 定</el-button>
           <el-button @click="cancel">取 消</el-button>
+          <el-button type="primary" @click="submitForm">确 定</el-button>
         </div>
       </template>
     </el-dialog>
@@ -180,8 +180,8 @@
       <pagination v-show="storeTotal > 0" v-model:page="storeQuery.pageNum" v-model:limit="storeQuery.pageSize" :total="storeTotal" @pagination="loadStores" />
       <template #footer>
         <span class="mr-2">已选门店 {{ auth.storeIds.size }} 个</span>
-        <el-button type="primary" :loading="auth.submitting" @click="submitAuthorize">确 定</el-button>
         <el-button @click="auth.visible = false">取 消</el-button>
+        <el-button type="primary" :loading="auth.submitting" @click="submitAuthorize">确 定</el-button>
       </template>
     </el-dialog>
   </div>

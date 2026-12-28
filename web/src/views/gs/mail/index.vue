@@ -29,7 +29,7 @@
 
       <SurfaceCard tier="lowest" no-pad class="table-card">
         <div class="table-actions">
-          <el-row :gutter="10" class="mb8">
+          <el-row class="mb8 list-toolbar">
             <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
           </el-row>
         </div>

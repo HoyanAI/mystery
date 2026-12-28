@@ -44,7 +44,7 @@
 
     <SurfaceCard tier="lowest" no-pad class="table-card">
       <div class="table-actions">
-        <el-row :gutter="10" class="mb8">
+        <el-row class="mb8 list-toolbar">
           <el-col :span="1.5">
             <el-button v-hasPermi="['monitor:operlog:remove']" type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete()">
               删除

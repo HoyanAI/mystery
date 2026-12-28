@@ -45,7 +45,7 @@
 
       <SurfaceCard tier="lowest" no-pad class="table-card">
         <div class="table-actions">
-          <el-row :gutter="10" class="mb8">
+          <el-row class="mb8 list-toolbar list-toolbar--filter">
             <el-button
               v-if="canApprovePrice"
               :type="pendingOnly ? 'primary' : pendingCount ? 'warning' : 'default'"
@@ -194,8 +194,8 @@
       </el-form>
       <template #footer>
         <div class="dialog-footer">
-          <el-button type="primary" :loading="priceDialog.submitting" @click="submitPrice">确 定</el-button>
           <el-button @click="priceDialog.visible = false">取 消</el-button>
+          <el-button type="primary" :loading="priceDialog.submitting" @click="submitPrice">确 定</el-button>
         </div>
       </template>
     </el-dialog>
@@ -216,8 +216,8 @@
       </el-form>
       <template #footer>
         <div class="dialog-footer">
-          <el-button type="primary" :loading="reasonDialog.submitting" @click="submitReason">确 定</el-button>
           <el-button @click="reasonDialog.visible = false">取 消</el-button>
+          <el-button type="primary" :loading="reasonDialog.submitting" @click="submitReason">确 定</el-button>
         </div>
       </template>
     </el-dialog>

@@ -17,12 +17,16 @@
           <el-form-item>
             <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
             <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-            <el-button v-hasPermi="['gs:report:export']" plain icon="Download" :disabled="!queryParams.roundId" @click="handleExport">导出明细</el-button>
           </el-form-item>
         </el-form>
       </SurfaceCard>
 
       <SurfaceCard tier="lowest" no-pad class="table-card">
+        <div v-hasPermi="['gs:report:export']" class="table-actions">
+          <div class="list-toolbar mb8">
+            <el-button v-hasPermi="['gs:report:export']" plain icon="Download" :disabled="!queryParams.roundId" @click="handleExport">导出明细</el-button>
+          </div>
+        </div>
         <el-table v-loading="loading" border :data="list" @row-click="openDetail">
           <el-table-column label="门店编码" align="center" prop="storeCode" width="130" />
           <el-table-column label="门店名称" prop="storeName" show-overflow-tooltip />

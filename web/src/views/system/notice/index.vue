@@ -25,7 +25,7 @@
 
     <SurfaceCard tier="lowest" no-pad class="table-card">
       <div class="table-actions">
-        <el-row :gutter="10" class="mb8">
+        <el-row class="mb8 list-toolbar">
           <el-col :span="1.5">
             <el-button v-hasPermi="['system:notice:add']" type="primary" icon="Plus" @click="handleAdd">新增</el-button>
           </el-col>
@@ -111,8 +111,8 @@
       </el-form>
       <template #footer>
         <div class="dialog-footer">
-          <el-button type="primary" @click="submitForm">确 定</el-button>
           <el-button @click="cancel">取 消</el-button>
+          <el-button type="primary" @click="submitForm">确 定</el-button>
         </div>
       </template>
     </el-dialog>

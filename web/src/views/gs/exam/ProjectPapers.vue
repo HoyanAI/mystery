@@ -36,8 +36,8 @@
     <el-dialog v-model="createVisible" title="新建试卷" width="460px" append-to-body>
       <el-input v-model="createName" maxlength="100" show-word-limit placeholder="请输入试卷名称" @keyup.enter="submitCreate" />
       <template #footer>
-        <el-button type="primary" :loading="submitting" @click="submitCreate">确 定</el-button>
         <el-button @click="createVisible = false">取 消</el-button>
+        <el-button type="primary" :loading="submitting" @click="submitCreate">确 定</el-button>
       </template>
     </el-dialog>
 
@@ -61,8 +61,8 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button type="primary" :loading="submitting" @click="submitCopy">确 定</el-button>
         <el-button @click="copy.visible = false">取 消</el-button>
+        <el-button type="primary" :loading="submitting" @click="submitCopy">确 定</el-button>
       </template>
     </el-dialog>
 

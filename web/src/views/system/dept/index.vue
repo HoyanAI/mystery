@@ -25,7 +25,7 @@
 
     <SurfaceCard tier="lowest" no-pad class="table-card">
       <div class="table-actions">
-        <el-row :gutter="10">
+        <el-row class="list-toolbar mb8">
           <el-col :span="1.5">
             <el-button v-hasPermi="['system:dept:add']" type="primary" icon="Plus" @click="handleAdd()">{{ proxy.$t('dept.add') }}</el-button>
           </el-col>
@@ -132,8 +132,8 @@
       </el-form>
       <template #footer>
         <div class="dialog-footer">
-          <el-button type="primary" @click="submitForm">{{ proxy.$t('dept.confirm') }}</el-button>
           <el-button @click="cancel">{{ proxy.$t('dept.cancel') }}</el-button>
+          <el-button type="primary" @click="submitForm">{{ proxy.$t('dept.confirm') }}</el-button>
         </div>
       </template>
     </el-dialog>
