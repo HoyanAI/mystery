@@ -15,6 +15,9 @@ import org.dromara.gs.task.domain.GsTask;
 import org.dromara.gs.task.mapper.GsTaskMapper;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.dromara.gs.task.service.GsDispatchProgress;
+import java.util.Map;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -34,6 +37,7 @@ import static org.mockito.Mockito.*;
 class GsDispatchPageTest {
     @Mock private GsTaskMapper tasks;
     @Mock private GsRoundMapper rounds;
+    @Mock private GsDispatchProgress progressService;
     @InjectMocks private GsTaskServiceImpl service;
 
     @BeforeAll
@@ -67,6 +71,43 @@ class GsDispatchPageTest {
             tenant.when(TenantHelper::getTenantId).thenReturn("123456");
             var page = service.selectDispatchPage(30L, onlyUnassigned, " 上海 ", " 长宁_10% ", new PageQuery(10, 2));
             assertEquals(13, page.getTotal());
+        }
+    }
+
+    @Test
+    void stageCountsUseAllMatchingTasksAndExcludeCancelledFromAssigned() {
+        GsRound round = new GsRound();
+        round.setProjectId(20L);
+        round.setStatus(GsRoundStatus.RUNNING);
+        when(rounds.selectById(30L)).thenReturn(round);
+        when(progressService.load(20L, 30L)).thenReturn(new GsDispatchProgress.Progress(round, Map.of()));
+        GsTask open = new GsTask();
+        open.setTaskId(1L);
+        open.setStatus(GsTaskStatus.UNASSIGNED);
+        GsTask assigned = new GsTask();
+        assigned.setTaskId(2L);
+        assigned.setStatus(GsTaskStatus.READY);
+        GsTask cancelled = new GsTask();
+        cancelled.setTaskId(3L);
+        cancelled.setStatus(GsTaskStatus.CANCELLED);
+        when(tasks.selectList(any())).thenAnswer(call -> {
+            LambdaQueryWrapper<GsTask> query = call.getArgument(0);
+            assertTrue(query.getSqlSegment().contains("city LIKE"));
+            assertFalse(query.getSqlSegment().contains("status NOT IN"));
+            return List.of(open, assigned, cancelled);
+        });
+        when(tasks.selectPage(any(), any())).thenAnswer(call -> {
+            LambdaQueryWrapper<GsTask> query = call.getArgument(1);
+            assertTrue(query.getSqlSegment().contains("status NOT IN"));
+            assertTrue(query.getParamNameValuePairs().values().containsAll(List.of(GsTaskStatus.CANCELLED, GsTaskStatus.UNASSIGNED)));
+            Page<GsTask> page = call.getArgument(0);
+            return page.setTotal(1);
+        });
+        try (var tenant = mockStatic(TenantHelper.class)) {
+            tenant.when(TenantHelper::getTenantId).thenReturn("123456");
+            var page = service.selectDispatchStagePage(30L, "assigned", "上海", null, new PageQuery(10, 1));
+            assertEquals(1L, page.getTotal());
+            assertEquals(Map.of("unassigned", 1L, "assigned", 1L, "cancelled", 1L), page.getStageCounts());
         }
     }
 }

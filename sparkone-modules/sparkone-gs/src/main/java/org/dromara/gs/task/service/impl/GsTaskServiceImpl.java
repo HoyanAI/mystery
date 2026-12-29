@@ -29,6 +29,7 @@ import org.dromara.gs.task.domain.vo.GsPriceAdjustVo;
 import org.dromara.gs.task.domain.vo.GsPriceResultVo;
 import org.dromara.gs.task.domain.vo.GsTaskDetailVo;
 import org.dromara.gs.task.domain.vo.GsTaskVo;
+import org.dromara.gs.task.domain.vo.GsDispatchPageVo;
 import org.dromara.gs.task.mapper.GsPriceAdjustMapper;
 import org.dromara.gs.task.mapper.GsTaskMapper;
 import org.dromara.gs.task.service.GsDispatchProgress;
@@ -118,9 +119,40 @@ public class GsTaskServiceImpl implements IGsTaskService {
         if (round == null || !GsRoundStatus.RUNNING.equals(round.getStatus())) {
             return TableDataInfo.build(List.of());
         }
-        LambdaQueryWrapper<GsTask> query = new LambdaQueryWrapper<GsTask>()
-            .eq(GsTask::getRoundId, roundId)
-            .eq(onlyUnassigned, GsTask::getStatus, GsTaskStatus.UNASSIGNED);
+        return pageTasks(dispatchFilter(roundId, city, keyword)
+            .eq(onlyUnassigned, GsTask::getStatus, GsTaskStatus.UNASSIGNED), null, pageQuery);
+    }
+
+    @Override
+    public GsDispatchPageVo selectDispatchStagePage(Long roundId, String stage, String city, String keyword, PageQuery pageQuery) {
+        GsTenantGuard.requireBrandTenant();
+        GsRound round = roundMapper.selectById(roundId);
+        if (round == null || !GsRoundStatus.RUNNING.equals(round.getStatus())) {
+            return new GsDispatchPageVo(TableDataInfo.build(List.of()), Map.of());
+        }
+        GsDispatchProgress.Progress progress = dispatchProgress.load(round.getProjectId(), roundId);
+        LambdaQueryWrapper<GsTask> query = dispatchFilter(roundId, city, keyword);
+        Map<String, Long> counts = baseMapper.selectList(dispatchFilter(roundId, city, keyword)
+                .select(GsTask::getTaskId, GsTask::getStatus))
+            .stream().collect(Collectors.groupingBy(task -> dispatchGroup(progress.stage(task)), Collectors.counting()));
+        switch (stage) {
+            case "all" -> { }
+            case "unassigned", "awaiting_reply", "awaiting_selection" -> progress.filter(query, List.of(stage));
+            case "assigned" -> query.notIn(GsTask::getStatus, GsTaskStatus.UNASSIGNED, GsTaskStatus.CANCELLED);
+            default -> throw new ServiceException("无效的派店阶段");
+        }
+        return new GsDispatchPageVo(pageTasks(query, progress, pageQuery), counts);
+    }
+
+    private static String dispatchGroup(String stage) {
+        return switch (stage) {
+            case "unassigned", "awaiting_reply", "awaiting_selection", "cancelled" -> stage;
+            default -> "assigned";
+        };
+    }
+
+    private LambdaQueryWrapper<GsTask> dispatchFilter(Long roundId, String city, String keyword) {
+        LambdaQueryWrapper<GsTask> query = new LambdaQueryWrapper<GsTask>().eq(GsTask::getRoundId, roundId);
         if (StrUtil.isNotBlank(city)) {
             query.like(GsTask::getCity, literalKeyword(city));
         }
@@ -128,7 +160,7 @@ public class GsTaskServiceImpl implements IGsTaskService {
             String term = literalKeyword(keyword);
             query.and(w -> w.like(GsTask::getStoreName, term).or().like(GsTask::getStoreCode, term));
         }
-        return pageTasks(query, null, pageQuery);
+        return query;
     }
 
     /** 门店名称和编码中的下划线、百分号按普通字符匹配。 */

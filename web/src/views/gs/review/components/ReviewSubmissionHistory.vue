@@ -25,7 +25,12 @@
       <el-alert v-if="!selected.available" class="mt-3" title="该次未留存原文" type="info" :closable="false" />
       <el-empty v-else-if="!questions.length" description="该次没有保存答案或附件" />
       <dl v-else class="submission-answers">
-        <div v-for="question in questions" :key="question.key" class="submission-answer">
+        <div
+          v-for="question in questions"
+          :key="question.key"
+          class="submission-answer"
+          :class="{ 'focused-question': question.key === focusQuestionKey }"
+        >
           <dt>{{ question.title }}</dt>
           <dd>
             <div v-if="question.answer" class="original-value">{{ originalValue(question.answer) }}</div>
@@ -35,16 +40,38 @@
               <span v-else-if="!attachment.previewUrl">暂无法预览</span>
               <template v-else>
                 <template v-if="previews[String(attachment.attachmentId)]">
-                  <el-image v-if="mediaKind(attachment.contentType) === 'image'"
-                    :src="previews[String(attachment.attachmentId)]" :alt="attachment.fileName"
-                    :preview-src-list="[previews[String(attachment.attachmentId)]]" preview-teleported fit="cover"
-                    class="submission-photo" @error="previewFailed(attachment)" />
-                  <audio v-else-if="mediaKind(attachment.contentType) === 'audio'" :src="previews[String(attachment.attachmentId)]"
-                    controls preload="none" @error="previewFailed(attachment)" />
-                  <video v-else-if="mediaKind(attachment.contentType) === 'video'" :src="previews[String(attachment.attachmentId)]"
-                    controls preload="none" @error="previewFailed(attachment)" />
-                  <a v-else :href="previews[String(attachment.attachmentId)]" :download="attachment.fileName" target="_blank"
-                    rel="noopener noreferrer">打开附件</a>
+                  <el-image
+                    v-if="mediaKind(attachment.contentType) === 'image'"
+                    :src="previews[String(attachment.attachmentId)]"
+                    :alt="attachment.fileName"
+                    :preview-src-list="[previews[String(attachment.attachmentId)]]"
+                    preview-teleported
+                    fit="cover"
+                    class="submission-photo"
+                    @error="previewFailed(attachment)"
+                  />
+                  <audio
+                    v-else-if="mediaKind(attachment.contentType) === 'audio'"
+                    :src="previews[String(attachment.attachmentId)]"
+                    controls
+                    preload="none"
+                    @error="previewFailed(attachment)"
+                  />
+                  <video
+                    v-else-if="mediaKind(attachment.contentType) === 'video'"
+                    :src="previews[String(attachment.attachmentId)]"
+                    controls
+                    preload="none"
+                    @error="previewFailed(attachment)"
+                  />
+                  <a
+                    v-else
+                    :href="previews[String(attachment.attachmentId)]"
+                    :download="attachment.fileName"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >打开附件</a
+                  >
                 </template>
                 <template v-else>
                   <el-button link type="primary" :loading="previewLoading[String(attachment.attachmentId)]" @click="preview(attachment)">
@@ -70,7 +97,7 @@ import { fetchAttachmentBlob, listReviewSubmissions } from '@/api/gs/review';
 import type { ReviewSubmission, ReviewSubmissionAnswer, ReviewSubmissionAttachment } from '@/api/gs/review/types';
 import { answerText, mediaKind, needsAuthFetch } from '../review';
 
-const props = defineProps<{ taskId: string | number }>();
+const props = defineProps<{ taskId: string | number; focusQuestionKey?: string }>();
 const { proxy } = getCurrentInstance()!;
 const loading = ref(false);
 const loadFailed = ref(false);
@@ -114,7 +141,9 @@ const questions = computed(() => {
     row.attachments.push(attachment);
     rows.set(key, row);
   }
-  return [...rows.values()];
+  const list = [...rows.values()];
+  if (!props.focusQuestionKey) return list;
+  return list.sort((a, b) => Number(b.key === props.focusQuestionKey) - Number(a.key === props.focusQuestionKey));
 });
 const originalValue = (answer: ReviewSubmissionAnswer) =>
   answerText({ kind: answer.kind ?? '', options: answer.options, maxRating: answer.maxRating }, answer.value);
@@ -144,11 +173,21 @@ const load = async () => {
   try {
     const { data } = await listReviewSubmissions(props.taskId);
     if (current !== loadId) return;
-    versions.value = [...data].sort((a, b) =>
-      (b.submittedAt ?? '').localeCompare(a.submittedAt ?? '') || b.submitNo - a.submitNo
-    );
+    versions.value = [...data].sort((a, b) => (b.submittedAt ?? '').localeCompare(a.submittedAt ?? '') || b.submitNo - a.submitNo);
     if (versions.value.some((version) => keyOf(version) === previous)) selectedKey.value = previous;
-    else if (versions.value.length) selectedKey.value = keyOf(versions.value[0]);
+    else if (versions.value.length) {
+      const previousVersion = props.focusQuestionKey
+        ? versions.value
+            .slice(1)
+            .find(
+              (version) =>
+                version.available &&
+                (version.answers.some((answer) => answer.questionKey === props.focusQuestionKey) ||
+                  version.attachments.some((attachment) => attachment.questionKey === props.focusQuestionKey))
+            )
+        : undefined;
+      selectedKey.value = keyOf(previousVersion ?? versions.value[0]);
+    }
   } catch {
     if (current === loadId) loadFailed.value = true;
   } finally {
@@ -223,5 +262,8 @@ onBeforeUnmount(() => {
 .submission-file video {
   max-width: 240px;
   max-height: 160px;
+}
+.focused-question {
+  background: var(--el-color-primary-light-9);
 }
 </style>

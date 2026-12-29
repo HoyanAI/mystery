@@ -78,6 +78,7 @@ describe('待测门店名单', () => {
     await wrapper.get<HTMLInputElement>('label[aria-label="选择测试门店1"] input').setValue(true);
     await click('全选筛选结果');
     expect(wrapper.text()).toContain('已选择 12 家门店');
+    expect(wrapper.text()).toContain('本页 10 家 · 其他页 2 家');
     await wrapper.get<HTMLInputElement>('label[aria-label="选择测试门店2"] input').setValue(false);
     await wrapper.get('button.btn-next').trigger('click');
     await flushPromises();
@@ -90,6 +91,7 @@ describe('待测门店名单', () => {
     expect(wrapper.text()).toContain('已选择 11 家门店');
     await click('下一步');
     expect(wrapper.text()).toContain('已填写 11 / 11 家');
+    expect(wrapper.text()).toContain('待填写 0 家');
     expect(addRoundStores).not.toHaveBeenCalled();
     await click('确认加入');
     const payload = vi.mocked(addRoundStores).mock.calls[0][1];

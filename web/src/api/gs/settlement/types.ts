@@ -94,4 +94,9 @@ export interface BatchVO {
   visitors?: BatchVisitorRow[];
 }
 
-export type BatchQuery = PageQuery;
+export interface BatchQuery extends PageQuery {
+  batchNo?: string;
+  roundId?: number | string;
+  beginTime?: string;
+  endTime?: string;
+}

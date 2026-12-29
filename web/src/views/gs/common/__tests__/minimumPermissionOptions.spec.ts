@@ -1,5 +1,5 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import ElementPlus, { ElOption, ElRadioGroup, ElSelect, ElTable } from 'element-plus';
+import ElementPlus, { ElOption, ElRadioButton, ElSelect, ElTable } from 'element-plus';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Vue from 'vue';
 import { getAppeal, listAppeals, listAppealRoundOptions } from '@/api/gs/appeal';
@@ -155,13 +155,13 @@ describe('最小岗位权限的筛选选项', () => {
   it('项目内直接进入本轮派店和准入，列表权限不能发邀请或确认承接人', async () => {
     const { wrapper, click } = await open(() => Vue.h(Dispatch, { round }), 'gs:dispatch:list');
     expect(listDispatchRoundOptions).not.toHaveBeenCalled();
-    expect(listDispatchTasks).toHaveBeenCalledWith(expect.objectContaining({ roundId: round.roundId, onlyUnassigned: true }));
+    expect(listDispatchTasks).toHaveBeenCalledWith(expect.objectContaining({ roundId: round.roundId, stage: 'all' }));
     await wrapper.get('#tab-admission').trigger('click');
     await flushPromises();
     expect(listAdmissions).toHaveBeenCalledWith(round.roundId);
     await wrapper.get('#tab-dispatch').trigger('click');
     await flushPromises();
-    await click('派店');
+    await click('邀请记录');
     expect(listInvitations).toHaveBeenCalledWith('T1');
     expect(wrapper.text()).toContain('已接受');
     expect(wrapper.text()).not.toContain('发送邀请');
@@ -169,16 +169,15 @@ describe('最小岗位权限的筛选选项', () => {
   });
 
   it('待分配列表为空时提示切换全部，有确认权的员工能从本轮邀请看到确认入口', async () => {
-    vi.mocked(listDispatchTasks).mockResolvedValueOnce({ rows: [], total: 0 });
+    vi.mocked(listDispatchTasks).mockImplementation(async ({ stage }) => stage === 'unassigned' ? { rows: [], total: 0 } : { rows: [{ ...task, dispatchStage: 'awaiting_selection' } as any], total: 1 });
     const { wrapper, click } = await open(() => Vue.h(Dispatch, { round }), 'gs:dispatch:list', 'gs:dispatch:select');
-    expect(wrapper.text()).toContain('本轮暂无待分配任务');
-    const filter = wrapper.getComponent(ElRadioGroup);
-    filter.vm.$emit('update:modelValue', false);
-    filter.vm.$emit('change', false);
-    await flushPromises();
-    expect(listDispatchTasks).toHaveBeenLastCalledWith(expect.objectContaining({ roundId: round.roundId, onlyUnassigned: false }));
-    await click('派店');
-    expect(wrapper.text()).toContain('确认承接人');
+    await click('待分配0');
+    expect(listDispatchTasks).toHaveBeenLastCalledWith(expect.objectContaining({ roundId: round.roundId, stage: 'unassigned' }));
+    expect(wrapper.text()).toContain('当前阶段没有门店，可切换到「全部」查看');
+    await click('全部');
+    expect(listDispatchTasks).toHaveBeenLastCalledWith(expect.objectContaining({ roundId: round.roundId, stage: 'all' }));
+    await click('邀请记录');
+    expect(wrapper.get('section').text()).toContain('确认承接人');
     expect(wrapper.text()).not.toContain('发送邀请');
   });
 
@@ -197,6 +196,15 @@ describe('最小岗位权限的筛选选项', () => {
     const buttons = wrapper.findAll('button').map((b) => b.text());
     expect(buttons.filter((b) => b === '撤销')).toHaveLength(2);
     expect(buttons.filter((b) => b === '确认承接人')).toHaveLength(1);
+    await click('全部邀请记录');
+    expect(wrapper.text()).toContain('未回复人');
+    await click('仅看已接受');
+    expect(wrapper.text()).not.toContain('未回复人');
+    await wrapper.get('input[type=radio][value=candidates]').setValue(true);
+    await flushPromises();
+    expect(listCandidates).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'T1' }));
+    await wrapper.get('input[type=radio][value=records]').setValue(true);
+    await flushPromises();
     await click('确认承接人');
     expect(selectInvitation).toHaveBeenCalledWith('I2');
   });
@@ -205,13 +213,12 @@ describe('最小岗位权限的筛选选项', () => {
     const { wrapper, changeRound, click } = await open(Dispatch, 'gs:dispatch:list');
     expect(listDispatchRoundOptions).toHaveBeenCalledWith({ pageNum: 1, pageSize: 30, keyword: '' });
     await changeRound();
-    expect(listDispatchTasks).toHaveBeenCalledWith({ pageNum: 1, pageSize: 10, roundId: 'R1', onlyUnassigned: true });
-    const filter = wrapper.getComponent(ElRadioGroup);
-    filter.vm.$emit('update:modelValue', false);
-    filter.vm.$emit('change', false);
-    await flushPromises();
-    expect(listDispatchTasks).toHaveBeenLastCalledWith({ pageNum: 1, pageSize: 10, roundId: 'R1', onlyUnassigned: false });
-    await click('派店');
+    expect(listDispatchTasks).toHaveBeenCalledWith({ pageNum: 1, pageSize: 10, roundId: 'R1', stage: 'all' });
+    await click('待分配0');
+    expect(listDispatchTasks).toHaveBeenLastCalledWith({ pageNum: 1, pageSize: 10, roundId: 'R1', stage: 'unassigned' });
+    await click('全部');
+    expect(listDispatchTasks).toHaveBeenLastCalledWith({ pageNum: 1, pageSize: 10, roundId: 'R1', stage: 'all' });
+    await click('邀请记录');
     expect(listCandidates).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'T1' }));
     expect(listInvitations).toHaveBeenCalledWith('T1');
     const actions = wrapper.findAll('button').map((button) => button.text().trim());
@@ -233,7 +240,7 @@ describe('最小岗位权限的筛选选项', () => {
     vi.stubGlobal('useRoute', () => ({ query: { pendingReturn: '1' } }));
     vi.mocked(listReviewTasks).mockResolvedValue({ rows: [{ ...task, status: 'scoring', ckReadOnly: true }], total: 1 } as any);
     const { wrapper, click } = await open(Review, 'gs:review:list', 'gs:review:query');
-    expect(wrapper.findAllComponents(ElOption).some((opt) => opt.props('value') === 'pendingReturn')).toBe(false);
+    expect(wrapper.findAllComponents(ElRadioButton).some((opt) => opt.props('value') === 'pendingReturn')).toBe(false);
     expect(vi.mocked(listReviewTasks).mock.lastCall![0].pendingReturn).toBeUndefined();
     expect(vi.mocked(listReviewTasks).mock.lastCall![0].status).toBe('');
     expect(listReviewTasks).toHaveBeenCalledOnce();
@@ -248,16 +255,16 @@ describe('最小岗位权限的筛选选项', () => {
     const { wrapper, changeRound, click } = await open(Review, 'gs:review:list', 'gs:review:judge', 'gs:review:query');
     expect(listReviewTasks).toHaveBeenLastCalledWith(expect.objectContaining({ pendingReturn: true, pageNum: 1 }));
     expect(vi.mocked(listReviewTasks).mock.lastCall![0]).not.toHaveProperty('status');
-    expect(wrapper.findAllComponents(ElOption).find((opt) => opt.props('value') === 'pendingReturn')?.props('label')).toBe('退回待处理');
+    expect(wrapper.findAllComponents(ElRadioButton).find((opt) => opt.props('value') === 'pendingReturn')?.text()).toBe('退回待处理');
     expect(wrapper.text()).toContain('QC 终审');
     expect(wrapper.text()).toContain('请核对第 3 题录音');
-    expect(wrapper.text()).toContain('访问员提交次数');
+    expect(wrapper.text()).toContain('访问员最近提交');
+    expect(wrapper.get('tbody').text()).toContain('第 1 次提交');
     await click('重置');
     expect(vi.mocked(listReviewTasks).mock.lastCall![0].pendingReturn).toBeUndefined();
     await changeRound();
-    const statusSelect = wrapper.findAllComponents(ElSelect).find((select) => select.props('placeholder') === '状态')!;
-    statusSelect.vm.$emit('update:modelValue', 'pendingReturn');
-    await click('搜索');
+    await wrapper.get('input[type=radio][value=pendingReturn]').setValue(true);
+    await flushPromises();
     expect(listReviewTasks).toHaveBeenLastCalledWith(expect.objectContaining({ pendingReturn: true, pageNum: 1 }));
   });
 
@@ -290,11 +297,16 @@ describe('最小岗位权限的筛选选项', () => {
       vi.mocked(list).mockResolvedValue({ rows: [{ ...task, status: 'rescoring' }], total: 1 } as any);
       const { wrapper, click } = await open(page, 'gs:task:list', 'gs:review:list');
       expect(wrapper.get('tbody').text()).toContain('待重评');
-      const status = wrapper.findAllComponents(ElSelect).find((select) =>
-        select.findAllComponents(ElOption).some((opt) => opt.props('value') === 'rescoring' && opt.props('label') === '待重评')
-      )!;
-      status.vm.$emit('update:modelValue', 'rescoring');
-      await click('搜索');
+      if (page === Review) {
+        await wrapper.get('input[type=radio][value=rescoring]').setValue(true);
+        await flushPromises();
+      } else {
+        const status = wrapper.findAllComponents(ElSelect).find((select) =>
+          select.findAllComponents(ElOption).some((opt) => opt.props('value') === 'rescoring' && opt.props('label') === '待重评')
+        )!;
+        status.vm.$emit('update:modelValue', 'rescoring');
+        await click('搜索');
+      }
       expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ pageNum: 1, status: 'rescoring' }));
       expect(vi.mocked(list).mock.lastCall![0]).not.toHaveProperty('pendingReturn');
     }

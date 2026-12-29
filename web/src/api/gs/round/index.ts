@@ -24,7 +24,7 @@ export function getRound(roundId: string | number): AxiosPromise<RoundVO> {
 
 // 新增轮次
 export function addRound(data: RoundForm) {
-  return request({ url: '/gs/round', method: 'post', data });
+  return request<unknown, { data: string | number }>({ url: '/gs/round', method: 'post', data });
 }
 
 // 修改轮次（仅草稿）

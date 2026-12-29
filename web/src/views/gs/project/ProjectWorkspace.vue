@@ -225,7 +225,7 @@
                           >确认承接人</el-button
                         >
                         <el-button v-else-if="row.status === 'unassigned' && canInvite" type="primary" link @click="openTaskAction('invite', row)">
-                          {{ row.dispatchStage === 'awaiting_reply' || row.dispatchStage === 'awaiting_selection' ? '继续邀请' : '派店' }}
+                          {{ row.dispatchStage === 'awaiting_reply' || row.dispatchStage === 'awaiting_selection' ? '继续邀请' : '发送邀请' }}
                         </el-button>
                         <el-button v-if="canAdmit && row.canAdmit && row.status === 'gated' && row.visitorId" type="primary" link @click="admit(row)"
                           >准入</el-button
@@ -249,9 +249,9 @@
       <div v-if="workspaceTab === 'questionnaires'" class="project-tab-content"><Questionnaires :project="project" /></div>
       <SurfaceCard v-else-if="workspaceTab === 'exams'" class="project-tab-content"><ProjectPapers ref="papersRef" :project="project" /></SurfaceCard>
 
-      <Rounds v-if="canRounds" ref="roundActions" :project="project" embedded-actions-only @changed="loadOverview" />
+      <Rounds v-if="canRounds" ref="roundActions" :project="project" embedded-actions-only @created="selectCreatedRound" @changed="loadOverview" />
       <el-drawer v-model="panelVisible" size="94%" append-to-body destroy-on-close :title="panelTitle" @closed="loadOverview">
-        <Rounds v-if="panel === 'rounds'" :project="project" @changed="loadOverview">
+        <Rounds v-if="panel === 'rounds'" :project="project" @created="selectCreatedRound" @changed="loadOverview">
           <template #actions="{ round }">
             <el-button v-if="round.status !== 'draft' && canTasks" link type="primary" @click="openRoundPanel('tasks', round)">调价</el-button>
             <el-button v-if="round.status === 'running' && canDispatch" link type="primary" @click="openRoundPanel('dispatch', round)"
@@ -488,6 +488,12 @@ function chooseRound(round: RoundVO, tab?: Panel) {
     path: workspacePath,
     query: { projectId: props.projectId, questionnaireId: String(round.questionnaireId), roundId: String(round.roundId), tab }
   });
+}
+
+function selectCreatedRound(round: RoundVO) {
+  // 名单由创建轮次的子组件打开。保留管理抽屉，避免切换路由时销毁名单。
+  if (disposed || route.path !== workspacePath || String(route.query.projectId) !== props.projectId) return;
+  chooseRound(round, panel.value === 'rounds' ? 'rounds' : undefined);
 }
 
 function openRoundPanel(name: 'tasks' | 'dispatch', round = selectedRound.value) {

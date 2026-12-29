@@ -4,6 +4,7 @@
     <template v-else-if="paper">
       <div class="editor-bar">
         <div class="editor-title">
+          <el-button v-if="!hideClose" link @click="handleClose"><span class="i-solar-alt-arrow-left-linear" aria-hidden="true" /> {{ scope === 'global' ? '返回考试记录' : '返回试卷列表' }}</el-button>
           <strong>{{ form.paperName || '未命名试卷' }}</strong>
           <el-tag size="small" :type="paper.status === '0' ? 'success' : 'info'">{{ paper.status === '0' ? '启用' : '停用' }}</el-tag>
           <el-tag size="small" type="info">
@@ -14,15 +15,25 @@
         </div>
         <div class="editor-actions">
           <el-button v-if="canEdit" type="primary" :loading="saving" :disabled="!dirty" @click="saveDraft()">保存草稿</el-button>
-          <el-button v-if="canPublish" type="success" :loading="publishing" @click="handlePublish">发布</el-button>
           <el-button @click="previewVisible = true">预览</el-button>
+          <el-button v-if="canPublish" :loading="publishing" @click="handlePublish">发布</el-button>
           <el-button v-if="paper.latestVersionNo > 0" @click="openVersions">历史版本</el-button>
-          <el-button v-if="!hideClose" @click="handleClose">关闭</el-button>
+
+        </div>
+      </div>
+      <div class="editor-summary">
+        <span><strong>{{ scope === 'project' ? '项目考试' : '通识考试' }}</strong><template v-if="projectName"> · {{ projectName }}</template></span>
+        <span>{{ form.questions.length }} 题</span><span>总分 <strong>{{ totalScore }}</strong></span>
+        <span>及格线 <strong>{{ form.passRate }}%</strong></span><span>{{ form.maxAttempts ? '最多 ' + form.maxAttempts + ' 次' : '次数不限' }}</span>
+        <span v-if="scope === 'project'">{{ form.reusePassed ? '同版本通过可免考' : '不免考' }} · 已绑定轮次沿用原版本</span>
+        <div class="summary-actions">
+          <el-button link type="primary" :aria-expanded="settingsVisible" @click="settingsVisible = !settingsVisible"><span class="i-solar-settings-linear" aria-hidden="true" /> 考试设置</el-button>
+          <el-button link type="primary" :aria-expanded="materialsVisible" @click="materialsVisible = !materialsVisible"><span class="i-solar-paperclip-linear" aria-hidden="true" /> 培训材料（{{ form.materials.length }}）<template v-if="uploads.some((u) => !u.error)"> · 上传中</template></el-button>
         </div>
       </div>
       <el-alert v-if="!canEdit" type="info" show-icon :closable="false" class="mb-2" title="当前只能查看，不能修改试卷" />
 
-      <SurfaceCard tier="low" class="section">
+      <SurfaceCard v-show="settingsVisible" tier="low" class="section">
         <h3>基本设置</h3>
         <el-form label-width="110px" :disabled="!canEdit">
           <el-form-item label="试卷名称" required>
@@ -47,7 +58,7 @@
         </el-form>
       </SurfaceCard>
 
-      <SurfaceCard tier="low" class="section">
+      <SurfaceCard v-show="materialsVisible" tier="low" class="section">
         <div class="section-head">
           <h3>培训材料（{{ form.materials.length }}/{{ MAX_MATERIALS }}）</h3>
           <el-upload
@@ -58,7 +69,7 @@
             :http-request="() => undefined"
             :before-upload="startUpload"
           >
-            <el-button icon="Upload" :disabled="form.materials.length + uploads.length >= MAX_MATERIALS">上传材料</el-button>
+            <el-button :disabled="form.materials.length + uploads.length >= MAX_MATERIALS"><span class="i-solar-upload-linear" aria-hidden="true" /> 上传材料</el-button>
           </el-upload>
         </div>
         <p class="hint block">支持 PDF（不超过 100MB）和 MP4 视频（不超过 1GB）。访问员每份都打开过才能开考，重考不用再看。上传后需要保存草稿才会挂到试卷上。</p>
@@ -94,68 +105,88 @@
         <p v-else-if="!uploads.length" class="hint block">还没有培训材料，可以不传。</p>
       </SurfaceCard>
 
-      <SurfaceCard tier="low" class="section">
-        <div class="section-head">
-          <h3>题目（{{ form.questions.length }}/{{ MAX_QUESTIONS }}，总分 {{ totalScore }}）</h3>
-          <div v-if="canEdit" class="head-actions">
-            <el-button icon="Download" @click="downloadTemplate">下载导题模板</el-button>
+      <div class="question-workspace">
+        <SurfaceCard tier="lowest" class="question-outline">
+          <div class="section-head">
+            <h3>题目大纲</h3>
+            <template v-if="canEdit">
+              <el-dropdown @command="(k: QuestionKind) => addQuestion(k)">
+                <el-button link type="primary"><span class="i-solar-add-circle-linear" aria-hidden="true" /> 新增题目</el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="single">单选题</el-dropdown-item>
+                    <el-dropdown-item command="multi">多选题</el-dropdown-item>
+                    <el-dropdown-item command="judge">判断题</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+            </template>
+          </div>
+          <el-input v-model="questionSearch" placeholder="搜索题号或题干" clearable aria-label="搜索题号或题干">
+            <template #prefix><span class="i-solar-magnifer-linear" aria-hidden="true" /></template>
+          </el-input>
+          <div class="question-list">
+            <el-empty v-if="!filteredQuestions.length" :description="form.questions.length ? '没有匹配的题目' : '暂无题目'" :image-size="48" />
+            <button v-for="item in filteredQuestions" :key="item.q.key" type="button" class="outline-item" :class="{ selected: item.q.key === selectedQuestion?.key }" :aria-pressed="item.q.key === selectedQuestion?.key" @click="selectedKey = item.q.key">
+              <span class="outline-no">{{ String(item.i + 1).padStart(2, '0') }}</span>
+              <span>{{ item.q.title || '未填写题干' }}</span>
+            </button>
+          </div>
+          <div v-if="canEdit" class="outline-footer">
             <el-upload :show-file-list="false" accept=".xlsx,.xls" :http-request="() => undefined" :before-upload="importExcel">
-              <el-button icon="Upload" :loading="importing">Excel 导题</el-button>
+              <el-button link type="primary" :loading="importing"><span class="i-solar-upload-linear" aria-hidden="true" /> Excel 导题</el-button>
             </el-upload>
-            <el-dropdown @command="(k: QuestionKind) => addQuestion(k)">
-              <el-button type="primary" icon="Plus">新增题目</el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="single">单选题</el-dropdown-item>
-                  <el-dropdown-item command="multi">多选题</el-dropdown-item>
-                  <el-dropdown-item command="judge">判断题</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <el-button link @click="downloadTemplate"><span class="i-solar-download-linear" aria-hidden="true" /> 下载模板</el-button>
           </div>
-        </div>
-        <el-empty v-if="!form.questions.length" description="还没有题目，可以新增或用 Excel 导入" :image-size="80" />
-        <div v-for="(q, i) in form.questions" :key="q.key" class="question">
-          <div class="question-head">
-            <span class="question-no">第 {{ i + 1 }} 题 · {{ KIND_LABEL[q.kind] }}</span>
-            <span v-if="canEdit" class="question-tools">
-              <el-button link type="primary" :disabled="i === 0" @click="moveQuestion(form.questions, i, -1)">上移</el-button>
-              <el-button link type="primary" :disabled="i === form.questions.length - 1" @click="moveQuestion(form.questions, i, 1)">下移</el-button>
-              <el-button link type="primary" @click="copyQuestion(i)">复制</el-button>
-              <el-button link type="danger" @click="form.questions.splice(i, 1)">删除</el-button>
-            </span>
-          </div>
-          <el-input v-model="q.title" type="textarea" :rows="2" maxlength="1000" show-word-limit placeholder="题干" :disabled="!canEdit" />
-          <div class="options">
-            <div v-for="(o, oi) in q.options" :key="o.value" class="option-row">
-              <el-checkbox
-                v-if="q.kind === 'multi'"
-                :model-value="q.answer.includes(o.value)"
-                :disabled="!canEdit"
-                @change="(v: any) => toggleAnswer(q, o.value, !!v)"
-              />
-              <el-radio
-                v-else
-                :model-value="q.answer[0]"
-                :value="o.value"
-                :disabled="!canEdit"
-                class="option-radio"
-                @change="toggleAnswer(q, o.value, true)"
-              ><span /></el-radio>
-              <span class="option-letter">{{ optionLetter(oi) }}</span>
-              <el-input v-model="o.label" maxlength="500" placeholder="选项内容" :disabled="!canEdit || q.kind === 'judge'" />
-              <el-button v-if="canEdit && q.kind !== 'judge'" link type="danger" :disabled="q.options.length <= 2" @click="removeOption(q, oi)">删除</el-button>
+        </SurfaceCard>
+        <SurfaceCard tier="lowest" class="question-panel">
+          <el-empty v-if="!selectedQuestion" description="还没有题目，可以新增或用 Excel 导入" :image-size="80" />
+          <template v-for="{ q, i } in activeQuestions" :key="q.key">
+            <div class="question-head">
+              <div class="question-title">
+                <strong>第 {{ i + 1 }} 题 · {{ KIND_LABEL[q.kind] }}题</strong>
+                <span>分值</span>
+                <el-input-number v-model="q.score" :min="1" :max="100" :precision="0" :disabled="!canEdit" />
+              </div>
+              <span v-if="canEdit" class="question-tools">
+                <el-button link type="primary" :disabled="i === 0" @click="moveQuestion(form.questions, i, -1)">上移</el-button>
+                <el-button link type="primary" :disabled="i === form.questions.length - 1" @click="moveQuestion(form.questions, i, 1)">下移</el-button>
+                <el-button link type="primary" @click="copyQuestion(i)">复制</el-button>
+                <el-button link type="danger" @click="deleteQuestion(i)">删除</el-button>
+              </span>
             </div>
-            <el-button v-if="canEdit && q.kind !== 'judge'" link type="primary" icon="Plus" :disabled="q.options.length >= MAX_OPTIONS" @click="addOption(q)">添加选项</el-button>
-            <span class="hint block">{{ q.kind === 'multi' ? '勾选所有正确选项，必须全部选对才得分' : '选中正确选项' }}</span>
-          </div>
-          <div class="question-foot">
-            <span>分值</span>
-            <el-input-number v-model="q.score" :min="1" :max="100" :precision="0" size="small" :disabled="!canEdit" />
-            <el-input v-model="q.analysis" maxlength="2000" placeholder="解析（访问员通过后可见，可不填）" :disabled="!canEdit" />
-          </div>
-        </div>
-      </SurfaceCard>
+            <label class="field-label">题干</label>
+            <el-input v-model="q.title" type="textarea" :rows="2" maxlength="1000" show-word-limit placeholder="题干" :disabled="!canEdit" />
+            <div class="field-label answer-label"><span>选项与答案</span><span class="hint">{{ q.kind === 'multi' ? '勾选所有正确选项，全部选对才得分' : '选中正确选项' }}</span><strong v-if="q.answer.length">正确答案 {{ q.options.map((o, index) => q.answer.includes(o.value) ? optionLetter(index) : '').filter(Boolean).join('、') }}</strong></div>
+            <div class="options">
+              <div v-for="(o, oi) in q.options" :key="o.value" class="option-row">
+                <el-checkbox
+                  v-if="q.kind === 'multi'"
+                  :model-value="q.answer.includes(o.value)"
+                  :disabled="!canEdit"
+                  @change="(v: any) => toggleAnswer(q, o.value, !!v)"
+                />
+                <el-radio
+                  v-else
+                  :model-value="q.answer[0]"
+                  :value="o.value"
+                  :disabled="!canEdit"
+                  class="option-radio"
+                  @change="toggleAnswer(q, o.value, true)"
+                ><span /></el-radio>
+                <span class="option-letter">{{ optionLetter(oi) }}</span>
+                <el-input v-model="o.label" maxlength="500" placeholder="选项内容" :disabled="!canEdit || q.kind === 'judge'" />
+                <el-button v-if="canEdit && q.kind !== 'judge'" link type="danger" :disabled="q.options.length <= 2" @click="removeOption(q, oi)">删除</el-button>
+              </div>
+              <el-button v-if="canEdit && q.kind !== 'judge'" link type="primary" :disabled="q.options.length >= MAX_OPTIONS" @click="addOption(q)"><span class="i-solar-add-circle-linear" aria-hidden="true" /> 添加选项</el-button>
+
+            </div>
+            <div class="field-label">答案解析 <span class="hint">选填，访问员通过考试后可见</span></div>
+            <el-input v-model="q.analysis" type="textarea" :rows="2" maxlength="2000" show-word-limit placeholder="答案解析" :disabled="!canEdit" />
+
+          </template>
+        </SurfaceCard>
+      </div>
     </template>
 
     <!-- 预览：访问员视角，不显示答案 -->
@@ -217,12 +248,16 @@ import {
 } from './questions';
 import { checkMaterialFile, uploadMaterial } from './materialUpload';
 
-const props = defineProps<{ scope: ExamScope; paperId: number | string; readonly?: boolean; hideClose?: boolean }>();
+const props = defineProps<{ scope: ExamScope; paperId: number | string; readonly?: boolean; hideClose?: boolean; projectName?: string }>();
 const emit = defineEmits<{ close: []; changed: [] }>();
 
 const canEdit = computed(() => !props.readonly && checkPermi([examPerm(props.scope, 'edit')]));
 const canPublish = computed(() => !props.readonly && checkPermi([examPerm(props.scope, 'publish')]));
 
+const settingsVisible = ref(false);
+const materialsVisible = ref(false);
+const questionSearch = ref('');
+const selectedKey = ref('');
 const loading = ref(false);
 const saving = ref(false);
 const publishing = ref(false);
@@ -236,6 +271,15 @@ const form = reactive({
   reusePassed: false,
   questions: [] as ExamQuestion[],
   materials: [] as ExamMaterialVO[]
+});
+
+const selectedQuestion = computed(() => form.questions.find((q) => q.key === selectedKey.value) ?? form.questions[0]);
+const activeQuestions = computed(() => selectedQuestion.value ? [{ q: selectedQuestion.value, i: form.questions.indexOf(selectedQuestion.value) }] : []);
+const filteredQuestions = computed(() => {
+  const keyword = questionSearch.value.trim().toLowerCase();
+  return form.questions.map((q, i) => ({ q, i })).filter(({ q, i }) =>
+    !keyword || q.title.toLowerCase().includes(keyword) || String(i + 1) === keyword || String(i + 1).padStart(2, '0') === keyword
+  );
 });
 
 const snapshot = () => JSON.stringify([
@@ -261,6 +305,7 @@ const load = async () => {
       materials: JSON.parse(JSON.stringify(res.data.materials ?? []))
     });
     saved.value = snapshot();
+    if (!form.questions.some((q) => q.key === selectedKey.value)) selectedKey.value = form.questions[0]?.key ?? '';
   } finally {
     loading.value = false;
   }
@@ -269,11 +314,21 @@ const load = async () => {
 // ---- 题目
 const addQuestion = (kind: QuestionKind) => {
   if (form.questions.length >= MAX_QUESTIONS) return modal.msgWarning('一份试卷最多 ' + MAX_QUESTIONS + ' 题');
-  form.questions.push(newQuestion(kind, form.questions));
+  const q = newQuestion(kind, form.questions);
+  form.questions.push(q);
+  selectedKey.value = q.key;
+  questionSearch.value = '';
 };
 const copyQuestion = (i: number) => {
   if (form.questions.length >= MAX_QUESTIONS) return modal.msgWarning('一份试卷最多 ' + MAX_QUESTIONS + ' 题');
   duplicateQuestion(form.questions, i);
+  selectedKey.value = form.questions[i + 1].key;
+  questionSearch.value = '';
+};
+
+const deleteQuestion = (i: number) => {
+  form.questions.splice(i, 1);
+  selectedKey.value = (form.questions[i] ?? form.questions[i - 1])?.key ?? '';
 };
 
 const problem = reactive({ visible: false, title: '', hint: '', lines: [] as string[] });
@@ -295,6 +350,10 @@ const importExcel = async (file: File) => {
     if (!appendImported(form.questions, list)) {
       showProblems('无法导入', '导入后超过题数上限，未追加任何题目', '一份试卷最多 ' + MAX_QUESTIONS + ' 题，当前 ' + form.questions.length + ' 题，导入文件有 ' + list.length + ' 题');
     } else {
+      if (list.length) {
+        selectedKey.value = form.questions[form.questions.length - list.length].key;
+        questionSearch.value = '';
+      }
       modal.msgSuccess('已追加 ' + list.length + ' 题到末尾，确认后请保存草稿');
     }
   } catch (e: any) {
@@ -476,29 +535,54 @@ defineExpose({ confirmLeave, dirty, reload: load });
 </script>
 
 <style scoped>
-.paper-editor { min-height: 200px; }
-.editor-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-.editor-title { display: flex; align-items: center; gap: 8px; font-size: 16px; }
-.editor-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.paper-editor { min-height: 200px; container-type: inline-size; }
+.editor-bar { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-3); }
+.editor-title { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); font-size: var(--fs-section); min-width: 0; }
+.editor-title strong { overflow-wrap: anywhere; min-width: 0; }
+.editor-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-inline-start: auto; }
 .section { padding: var(--space-4); margin-bottom: var(--space-3); }
 .section h3 { margin: 0 0 12px; font-size: 15px; }
 .section-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .section-head h3 { margin: 0; }
-.head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .hint { margin-left: 12px; color: var(--text-muted); font-size: 12px; }
 .hint.block { display: block; margin: 0 0 8px; }
 .upload-row { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
 .upload-name { width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .upload-bar { flex: 1; }
 .upload-error { color: var(--el-color-danger); font-size: 12px; }
-.question { border: 1px solid var(--el-border-color-lighter); border-radius: 8px; padding: 12px; margin-bottom: 12px; background: var(--surface-container-lowest); }
-.question-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-.question-no { font-weight: 600; }
+.editor-summary { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-3) 0; margin-bottom: var(--space-3); border-block: 1px solid var(--el-border-color-lighter); color: var(--text-muted); font-size: var(--fs-meta); }
+.editor-summary strong { color: var(--text-primary); }
+.summary-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-inline-start: auto; }
+.editor-actions :deep(.el-button + .el-button), .summary-actions :deep(.el-button + .el-button) { margin-left: 0; }
+.question-workspace { display: grid; grid-template-columns: minmax(200px, 280px) minmax(0, 1fr); gap: var(--space-3); align-items: start; }
+.question-outline, .question-panel { min-width: 0; padding: var(--space-4); }
+.question-outline { display: flex; flex-direction: column; gap: var(--space-3); position: sticky; top: var(--space-2); }
+.question-outline h3 { margin: 0; font-size: var(--fs-section); }
+.question-list { min-height: 160px; max-height: 48vh; overflow-y: auto; }
+.outline-item { display: flex; align-items: flex-start; gap: var(--space-3); text-align: left; width: 100%; padding: var(--space-3); border: 0; border-radius: var(--radius-sm); color: var(--text-primary); background: transparent; cursor: pointer; overflow-wrap: anywhere; }
+.outline-item:hover { background: var(--surface-container-low); }
+.outline-item.selected { background: var(--el-color-primary-light-9); color: var(--el-color-primary); font-weight: 600; box-shadow: inset 3px 0 var(--el-color-primary); }
+.outline-no { color: var(--text-muted); flex: none; font-variant-numeric: tabular-nums; }
+.outline-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); border-top: 1px solid var(--el-border-color-lighter); padding-top: var(--space-2); }
+.question-panel { min-height: 320px; }
+.question-title, .question-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.question-tools :deep(.el-button + .el-button) { margin-left: 0; }
+.field-label { display: block; font-weight: 600; margin: var(--space-4) 0 var(--space-2); }
+.field-label .hint { font-weight: 400; }
+.answer-label { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.answer-label strong { color: var(--el-color-primary); margin-inline-start: auto; }
+@container (max-width: 760px) {
+  .question-workspace { grid-template-columns: minmax(0, 1fr); }
+  .question-outline { position: static; }
+  .question-list { min-height: 0; max-height: 24vh; }
+  .question-head { flex-wrap: wrap; gap: var(--space-2); }
+}
+
+.question-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
 .options { margin: 10px 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .option-row { display: flex; align-items: center; gap: 8px; width: 100%; }
 .option-radio { margin-right: 0; }
 .option-letter { width: 18px; text-align: center; color: var(--text-muted); }
-.question-foot { display: flex; align-items: center; gap: 8px; }
 .preview-q { margin-bottom: 16px; }
 .preview-title { font-weight: 600; margin-bottom: 6px; white-space: pre-wrap; }
 .preview-o { margin-left: 16px; line-height: 1.8; white-space: pre-wrap; }

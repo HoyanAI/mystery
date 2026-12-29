@@ -1,39 +1,65 @@
 <template>
   <div class="project-papers">
     <el-alert v-if="readonly" type="info" show-icon :closable="false" class="mb-2" title="项目已归档，试卷只能查看" />
-    <PageHeader title="试卷列表" :total="papers.length" unit="份">
-      <template #actions>
-        <el-button v-if="canEdit" v-hasPermi="['gs:exam:edit']" type="primary" icon="Plus" @click="openCreate">新建试卷</el-button>
-        <el-button icon="Refresh" @click="getList">刷新</el-button>
-      </template>
-    </PageHeader>
-    <el-table v-loading="loading" border :data="papers" empty-text="还没有试卷，可以先新建一份">
-      <el-table-column label="试卷名称" prop="paperName" min-width="170" show-overflow-tooltip />
-      <el-table-column label="状态" width="80" align="center">
-        <template #default="{ row }"><el-tag :type="row.status === '0' ? 'success' : 'info'">{{ row.status === '0' ? '启用' : '停用' }}</el-tag></template>
-      </el-table-column>
-      <el-table-column label="版本" width="150" align="center">
-        <template #default="{ row }">
-          <span>{{ row.latestVersionNo > 0 ? 'v' + row.latestVersionNo : '未发布' }}</span>
-          <el-tag v-if="row.latestVersionNo > 0 && row.changed" size="small" type="warning" class="ml-1">有未发布修改</el-tag>
+    <template v-if="editor.visible">
+      <PaperEditor ref="editorRef" scope="project" :paper-id="editor.paperId" :project-name="project.projectName" :readonly="readonly" @close="editor.visible = false" @changed="getList" />
+    </template>
+    <template v-else-if="records.visible">
+      <div class="records-header">
+        <el-button link @click="records.visible = false"><span class="i-solar-alt-arrow-left-linear" aria-hidden="true" /> 返回试卷列表</el-button>
+        <h2>{{ records.name }}</h2>
+        <span class="hint">{{ records.latestVersionNo > 0 ? '最新发布 v' + records.latestVersionNo : '未发布' }}</span>
+        <span class="project-name">{{ project.projectName }}</span>
+      </div>
+      <PaperRecords scope="project" :paper-id="records.paperId" :project-id="project.projectId" :latest-version-no="records.latestVersionNo" :readonly="readonly" />
+    </template>
+    <template v-else>
+      <PageHeader title="项目试卷" :total="papers.length" unit="份" subtitle="已选用试卷的轮次沿用原版本，发布新版或停用均不影响。">
+        <template #actions>
+          <el-button @click="getList"><span class="i-solar-refresh-linear" aria-hidden="true" /> 刷新</el-button>
+          <el-button v-if="canEdit" v-hasPermi="['gs:exam:edit']" type="primary" @click="openCreate"><span class="i-solar-add-circle-linear" aria-hidden="true" /> 新建试卷</el-button>
         </template>
-      </el-table-column>
-      <el-table-column label="及格线" width="80" align="center"><template #default="{ row }">{{ row.passRate }}%</template></el-table-column>
-      <el-table-column label="次数" width="80" align="center"><template #default="{ row }">{{ row.maxAttempts || '不限' }}</template></el-table-column>
-      <el-table-column label="免考" width="70" align="center"><template #default="{ row }">{{ row.reusePassed ? '是' : '否' }}</template></el-table-column>
-      <el-table-column label="更新时间" width="170" align="center"><template #default="{ row }">{{ parseTime(row.updateTime) }}</template></el-table-column>
-      <el-table-column label="操作" width="330" align="center" fixed="right">
-        <template #default="{ row }">
-          <el-button link type="primary" @click="openEditor(row)">{{ canEdit ? '编辑' : '查看' }}</el-button>
-          <el-button link type="primary" @click="openRecords(row)">记录与统计</el-button>
-          <el-button v-if="canEdit" v-hasPermi="['gs:exam:edit']" link type="primary" @click="openCopy(row)">复制</el-button>
-          <el-button v-if="canPublish" v-hasPermi="['gs:exam:publish']" link :type="row.status === '0' ? 'warning' : 'success'" @click="toggleStatus(row)">
-            {{ row.status === '0' ? '停用' : '启用' }}
-          </el-button>
-          <el-button v-if="canEdit && row.latestVersionNo <= 0" v-hasPermi="['gs:exam:edit']" link type="danger" @click="handleDelete(row)">删除</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+      </PageHeader>
+      <el-table v-loading="loading" :data="papers" empty-text="还没有试卷，可以先新建一份">
+        <el-table-column label="试卷名称" min-width="260">
+          <template #default="{ row }">
+            <strong class="paper-name">{{ row.paperName }}</strong>
+            <div class="hint">
+              <template v-if="row.latestVersionNo <= 0">草稿 · </template>
+              及格线 {{ row.passRate }}% · {{ row.maxAttempts ? '最多 ' + row.maxAttempts + ' 次' : '次数不限' }} · {{ row.reusePassed ? '同版本通过可免考' : '不免考' }}
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="启用状态" width="100">
+          <template #default="{ row }"><el-tag :type="row.status === '0' ? 'success' : 'info'">{{ row.status === '0' ? '已启用' : '已停用' }}</el-tag></template>
+        </el-table-column>
+        <el-table-column label="最新发布" min-width="150">
+          <template #default="{ row }">
+            <span>{{ row.latestVersionNo > 0 ? 'v' + row.latestVersionNo : '未发布' }}</span>
+            <div v-if="row.latestVersionNo > 0 && row.changed" class="unpublished">有未发布修改</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="更新时间" width="170"><template #default="{ row }">{{ parseTime(row.updateTime) }}</template></el-table-column>
+        <el-table-column label="操作" width="210" fixed="right">
+          <template #default="{ row }">
+            <div class="row-actions">
+              <el-button link type="primary" @click="openEditor(row)">{{ canEdit ? '编辑' : '查看' }}</el-button>
+              <el-button link type="primary" @click="openRecords(row)">记录与统计</el-button>
+              <el-dropdown v-if="canEdit || canPublish">
+                <el-button link type="primary">更多 <span class="i-solar-alt-arrow-down-linear" aria-hidden="true" /></el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item v-if="canEdit" @click="openCopy(row)">复制</el-dropdown-item>
+                    <el-dropdown-item v-if="canPublish" @click="toggleStatus(row)">{{ row.status === '0' ? '停用' : '启用' }}</el-dropdown-item>
+                    <el-dropdown-item v-if="canEdit && row.latestVersionNo <= 0" divided class="danger-action" @click="handleDelete(row)">删除</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+            </div>
+          </template>
+        </el-table-column>
+      </el-table>
+    </template>
 
     <el-dialog v-model="createVisible" title="新建试卷" width="460px" append-to-body>
       <el-input v-model="createName" maxlength="100" show-word-limit placeholder="请输入试卷名称" @keyup.enter="submitCreate" />
@@ -68,13 +94,6 @@
       </template>
     </el-dialog>
 
-    <el-drawer v-model="editor.visible" size="88%" append-to-body destroy-on-close :title="'试卷：' + editor.name" :before-close="beforeCloseEditor">
-      <PaperEditor v-if="editor.paperId" ref="editorRef" scope="project" :paper-id="editor.paperId" :readonly="readonly" @close="editor.visible = false" @changed="getList" />
-    </el-drawer>
-
-    <el-drawer v-model="records.visible" size="80%" append-to-body destroy-on-close :title="'记录与统计：' + records.name">
-      <PaperRecords v-if="records.paperId" scope="project" :paper-id="records.paperId" :project-id="project.projectId" :latest-version-no="records.latestVersionNo" :readonly="readonly" />
-    </el-drawer>
   </div>
 </template>
 
@@ -197,12 +216,9 @@ const handleDelete = async (row: ExamPaperVO) => {
 
 // ---- 编辑与记录
 const editorRef = ref<InstanceType<typeof PaperEditor>>();
-const editor = reactive({ visible: false, paperId: '' as number | string, name: '' });
+const editor = reactive({ visible: false, paperId: '' as number | string });
 const openEditor = (row: ExamPaperVO) => {
-  Object.assign(editor, { visible: true, paperId: row.paperId, name: row.paperName });
-};
-const beforeCloseEditor = async (done: () => void) => {
-  if (!editorRef.value || (await editorRef.value.confirmLeave())) done();
+  Object.assign(editor, { visible: true, paperId: row.paperId });
 };
 
 const records = reactive({ visible: false, paperId: '' as number | string, name: '', latestVersionNo: 0 });
@@ -216,6 +232,13 @@ defineExpose({ confirmLeave: async () => !editor.visible || !editorRef.value || 
 </script>
 
 <style scoped>
-.hint { color: var(--text-muted); font-size: 12px; line-height: 1.5; margin-top: 4px; }
-.ml-1 { margin-left: 4px; }
+.hint { color: var(--text-muted); font-size: var(--fs-meta); line-height: var(--lh-meta); margin-top: var(--space-1); }
+.records-header { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--el-border-color-lighter); }
+.records-header h2 { margin: 0; font-size: var(--fs-page-title); overflow-wrap: anywhere; }
+.project-name { margin-inline-start: auto; color: var(--text-muted); font-size: var(--fs-meta); }
+.paper-name { overflow-wrap: anywhere; }
+.unpublished { color: var(--el-color-warning); font-size: var(--fs-meta); }
+.row-actions { display: flex; align-items: center; gap: var(--space-2); }
+.row-actions :deep(.el-button + .el-button) { margin-inline-start: 0; }
+.danger-action { color: var(--el-color-danger); }
 </style>

@@ -1,10 +1,10 @@
 <template>
-  <el-drawer v-model="visible" size="min(1100px, 100vw)" append-to-body :before-close="closeDrawer" @closed="emit('closed')">
+  <el-drawer v-model="visible" size="1100px" class="round-roster-drawer" append-to-body :before-close="closeDrawer" @closed="emit('closed')">
     <template #header="{ titleId }">
       <div class="roster-heading">
         <el-button v-if="step !== 'list'" text icon="Back" aria-label="返回当轮名单" :disabled="busy" @click="returnToList" />
         <h2 :id="titleId">{{ step === 'list' ? '当轮名单' : running ? '增补待测门店' : '添加待测门店' }}</h2>
-        <span>{{ round.roundName }}</span>
+        <div class="roster-identity"><strong>{{ round.roundName }}</strong><span class="muted">{{ round.projectName }}</span></div>
         <el-tag :type="roundStatus.type">轮次状态：{{ roundStatus.label }}</el-tag>
       </div>
     </template>
@@ -15,7 +15,7 @@
         <el-step title="填写基准价" />
       </el-steps>
       <template v-if="step === 'pick'">
-        <el-form :model="filters" label-width="74px" class="roster-filters" @submit.prevent="search">
+        <el-form :model="filters" label-position="left" label-width="74px" class="roster-filters" @submit.prevent="search">
           <el-form-item v-for="filter in filterFields" :key="filter.key" :label="filter.label">
             <el-input v-model="filters[filter.key]" :placeholder="'请输入' + filter.label" clearable />
           </el-form-item>
@@ -25,7 +25,8 @@
           </div>
         </el-form>
         <div class="roster-bar">
-          <span>可选门店 {{ candidateTotal }} 家</span>
+          <strong>可选门店 {{ candidateTotal }} 家</strong>
+          <span class="muted">已选 {{ selected.size }} 家 · 本页 {{ pickedOnPage }} 家 · 其他页 {{ selected.size - pickedOnPage }} 家</span>
           <el-button link type="primary" :disabled="!candidateTotal || candidateLoading" :loading="selectingAll" @click="selectAllResults">全选筛选结果</el-button>
           <el-button link :disabled="!selected.size || selectingAll" @click="clearSelection">清空选择</el-button>
           <el-button v-hasPermi="['gs:store:add']" class="push" plain type="primary" icon="Plus" :disabled="selectingAll" @click="storeEditorOpen = true">新增门店</el-button>
@@ -48,6 +49,9 @@
         </div>
       </div>
 
+      <el-alert v-if="step === 'list' && rosterLoadFailed" type="error" :closable="false" show-icon>
+        <template #title>名单加载失败，请重试。<el-button link type="primary" @click="loadRoster">重新加载</el-button></template>
+      </el-alert>
       <div class="roster-table">
         <el-table
           v-loading="step === 'list' ? rosterLoading : step === 'pick' && candidateLoading"
@@ -65,8 +69,14 @@
               <el-checkbox :aria-label="'选择' + row.storeName" :model-value="selected.has(String(row.storeId))" :disabled="selectingAll" @change="toggleStore(row, !!$event)" />
             </template>
           </el-table-column>
-          <el-table-column label="门店编码" prop="storeCode" min-width="120" show-overflow-tooltip />
-          <el-table-column label="门店名称" prop="storeName" min-width="160" show-overflow-tooltip />
+          <el-table-column label="门店" min-width="160">
+            <template #default="{ row }">
+              <div class="roster-identity">
+                <strong :title="row.storeName">{{ row.storeName }}</strong>
+                <span class="muted" :title="row.storeCode">{{ row.storeCode }}</span>
+              </div>
+            </template>
+          </el-table-column>
           <el-table-column label="城市" prop="city" min-width="95" show-overflow-tooltip />
           <el-table-column label="大区" prop="region" min-width="95" show-overflow-tooltip />
           <el-table-column v-if="step === 'pick'" label="小区" prop="subRegion" min-width="95" show-overflow-tooltip />
@@ -103,7 +113,7 @@
               </template>
               <template v-else>
                 <el-button link type="primary" :disabled="busy || !!editing" @click="editRow(row)">修改</el-button>
-                <el-button link type="danger" :disabled="busy || !!editing" @click="removeRow(row)">删除</el-button>
+                <el-button link type="danger" :disabled="busy || !!editing" @click="removeRow(row)">移出名单</el-button>
               </template>
             </template>
           </el-table-column>
@@ -126,8 +136,8 @@
     <template #footer>
       <div class="roster-footer">
         <span v-if="step === 'pick'" aria-live="polite">已选择 {{ selected.size }} 家门店</span>
-        <span v-else-if="step === 'price'" aria-live="polite">已填写 {{ filledCount }} / {{ selected.size }} 家</span>
-        <span v-else class="muted">{{ editableDraft ? '草稿可添加、删除门店和修改基准价' : canAdd ? '执行中仅可增补门店' : '名单仅供查看' }}</span>
+        <span v-else-if="step === 'price'" aria-live="polite">已填写 {{ filledCount }} / {{ selected.size }} 家 · 待填写 {{ selected.size - filledCount }} 家<template v-if="running"> · 将生成 {{ selected.size }} 条待分配任务</template></span>
+        <span v-else class="muted">{{ editableDraft ? '草稿可添加、移出门店和修改基准价' : canAdd ? '执行中仅可增补门店' : '名单仅供查看' }}</span>
         <div v-if="step === 'pick'">
           <el-button :disabled="selectingAll" @click="returnToList">取消</el-button>
           <el-button type="primary" :disabled="!selected.size || selectingAll" @click="step = 'price'; pricePage = 1">下一步</el-button>
@@ -145,7 +155,7 @@
 
   <StoreEditor v-model="storeEditorOpen" title="新增门店" @saved="afterStoreCreated" />
 
-  <el-dialog v-model="batchOpen" title="批量修改基准价" width="min(480px, 96vw)" append-to-body :before-close="closeBatch">
+  <el-dialog v-model="batchOpen" title="批量修改基准价" class="round-roster-dialog" width="480px" append-to-body :before-close="closeBatch">
     <el-form label-width="106px" @submit.prevent="saveBatch">
       <el-form-item label="改价范围">
         <el-radio-group v-model="batchScope">
@@ -194,6 +204,7 @@ const roundId = props.round.roundId;
 const step = ref<'list' | 'pick' | 'price'>('list');
 const busy = ref(false);
 const rosterLoading = ref(true);
+const rosterLoadFailed = ref(false);
 const roster = ref<RoundStoreVO[]>([]);
 const listPage = ref(1);
 const listRows = computed(() => pageRows(roster.value, listPage.value));
@@ -206,8 +217,8 @@ const batchRows = computed(() => batchScope.value === 'all' ? roster.value : lis
 const roundStatus = computed(() => statusMeta(ROUND_STATUS, round.value.status));
 const canEdit = computed(() => checkPermi(['gs:round:edit']));
 const running = computed(() => round.value.status === 'running');
-const editableDraft = computed(() => !rosterLoading.value && canEdit.value && round.value.status === 'draft');
-const canAdd = computed(() => editableDraft.value || (!rosterLoading.value && canEdit.value && running.value));
+const editableDraft = computed(() => !rosterLoading.value && !rosterLoadFailed.value && canEdit.value && round.value.status === 'draft');
+const canAdd = computed(() => editableDraft.value || (!rosterLoading.value && !rosterLoadFailed.value && canEdit.value && running.value));
 
 type StoreFilters = Pick<StoreQuery, 'storeCode' | 'storeName' | 'city' | 'region' | 'subRegion'>;
 const emptyFilters: StoreFilters = { storeCode: '', storeName: '', city: '', region: '', subRegion: '' };
@@ -243,7 +254,7 @@ const page = computed(() => step.value === 'list' ? listPage.value : step.value 
 const pickedOnPage = computed(() => candidates.value.filter((row) => selected.has(String(row.storeId))).length);
 const allOnPage = computed(() => candidates.value.length > 0 && pickedOnPage.value === candidates.value.length);
 const someOnPage = computed(() => pickedOnPage.value > 0 && !allOnPage.value);
-const filledCount = computed(() => [...prices.values()].filter(validPrice).length);
+const filledCount = computed(() => selectedRows.value.filter((row) => validPrice(prices.get(String(row.storeId)))).length);
 
 function pageRows<T>(rows: T[], currentPage: number) {
   return rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -263,9 +274,10 @@ function formatPrice(value: string) {
 
 async function loadRoster() {
   rosterLoading.value = true;
+  rosterLoadFailed.value = false;
   try {
     const info = (await getRound(roundId)).data;
-    if (!info || String(info.projectId) !== String(props.round.projectId)) {
+    if (!info || String(info.roundId) !== String(roundId) || String(info.projectId) !== String(props.round.projectId)) {
       modal.msgError('轮次所属项目已变化，请关闭名单后刷新');
       visible.value = false;
       return;
@@ -273,6 +285,8 @@ async function loadRoster() {
     round.value = info;
     roster.value = (await listRoundStores(roundId)).data ?? [];
     listPage.value = Math.min(listPage.value, lastPage(roster.value.length));
+  } catch {
+    rosterLoadFailed.value = true;
   } finally {
     rosterLoading.value = false;
   }
@@ -480,9 +494,9 @@ function saveBatch() {
 async function removeRow(row: RoundStoreVO) {
   busy.value = true;
   try {
-    if (!(await ask(modal.confirm('确认从本轮名单中删除“' + (row.storeName || row.storeCode || row.storeId) + '”？门店库资料会保留。')))) return;
+    if (!(await ask(modal.confirm('确认从本轮名单中移出“' + (row.storeName || row.storeCode || row.storeId) + '”？门店库资料会保留。')))) return;
     await delRoundStores(roundId, row.id);
-    modal.msgSuccess('已从本轮名单删除');
+    modal.msgSuccess('已从本轮名单移出');
     emit('changed');
     await loadRoster();
   } finally {
@@ -492,6 +506,29 @@ async function removeRow(row: RoundStoreVO) {
 </script>
 
 <style scoped>
+:global(.round-roster-drawer.el-drawer) {
+  max-width: 100vw;
+  min-width: 0;
+}
+:global(.round-roster-drawer .el-drawer__body) {
+  min-width: 0;
+  overflow: auto;
+}
+:global(.round-roster-drawer .el-drawer__header) {
+  flex-shrink: 0;
+  min-width: 0;
+}
+:global(.round-roster-dialog.el-dialog) {
+  max-width: calc(100vw - var(--space-4));
+  min-width: 0;
+}
+.roster-heading,
+.roster-content,
+.roster-table,
+.roster-footer {
+  min-width: 0;
+  max-width: 100%;
+}
 .roster-heading,
 .roster-bar,
 .roster-footer {
@@ -518,10 +555,24 @@ async function removeRow(row: RoundStoreVO) {
   align-items: center;
   gap: var(--space-2, 8px) var(--space-3, 12px);
 }
+.roster-identity {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.roster-identity > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.roster-filters :deep(.el-form-item__label) {
+  justify-content: flex-start;
+}
 .roster-filters .el-form-item {
   margin: 0;
 }
 .roster-table {
+  width: 100%;
   flex: 1;
   min-height: 120px;
 }
@@ -545,21 +596,61 @@ async function removeRow(row: RoundStoreVO) {
 .push {
   margin-left: auto;
 }
+@media (max-width: 1100px) {
+  :global(.round-roster-drawer.el-drawer) {
+    width: 100% !important;
+  }
+}
 @media (max-width: 760px) {
   .roster-filters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+@media (max-height: 500px) {
+  .roster-content {
+    height: auto;
+    min-height: 0;
+  }
+  .roster-table {
+    flex: none;
+    height: 42vh;
+  }
+}
 @media (max-width: 480px) {
+  :global(.round-roster-drawer .el-drawer__header),
+  :global(.round-roster-drawer .el-drawer__body),
+  :global(.round-roster-drawer .el-drawer__footer) {
+    padding: var(--space-3);
+  }
+  :global(.round-roster-drawer .el-drawer__header) {
+    margin-bottom: 0;
+  }
+  .roster-heading .roster-identity {
+    flex-basis: 100%;
+  }
+  .roster-bar .push {
+    margin-left: 0;
+  }
+  .roster-content :deep(.el-steps--simple) {
+    padding: var(--space-2);
+  }
+  .roster-content :deep(.el-step.is-simple .el-step__title) {
+    font-size: var(--el-font-size-small);
+  }
   .roster-filters {
     grid-template-columns: 1fr;
   }
   .roster-content {
     height: auto;
+    min-height: 0;
   }
   .roster-table {
     flex: none;
     height: 42vh;
+  }
+  .roster-pages {
+    overflow-x: auto;
+    justify-content: flex-start;
   }
   .roster-footer > div {
     margin-left: auto;

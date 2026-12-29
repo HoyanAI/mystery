@@ -23,6 +23,7 @@ import org.dromara.gs.round.mapper.GsRoundMapper;
 import org.dromara.gs.settlement.GsSettlementRules;
 import org.dromara.gs.settlement.domain.GsSettlementBatch;
 import org.dromara.gs.settlement.domain.bo.GsBatchBo;
+import org.dromara.gs.settlement.domain.bo.GsBatchQueryBo;
 import org.dromara.gs.settlement.domain.bo.GsCompensationBo;
 import org.dromara.gs.settlement.domain.bo.GsSettlementQueryBo;
 import org.dromara.gs.settlement.domain.vo.GsSettlementBatchDetailVo;
@@ -384,9 +385,13 @@ public class GsSettlementService {
     }
 
     /** 批次分页 */
-    public TableDataInfo<GsSettlementBatchVo> batches(PageQuery pageQuery) {
+    public TableDataInfo<GsSettlementBatchVo> batches(GsBatchQueryBo bo, PageQuery pageQuery) {
         GsTenantGuard.requireBrandTenant();
         Page<GsSettlementBatch> page = batchMapper.selectPage(pageQuery.build(), new LambdaQueryWrapper<GsSettlementBatch>()
+            .like(StrUtil.isNotBlank(bo.getBatchNo()), GsSettlementBatch::getBatchNo, StrUtil.trim(bo.getBatchNo()))
+            .eq(bo.getRoundId() != null, GsSettlementBatch::getRoundId, bo.getRoundId())
+            .ge(bo.getBeginTime() != null, GsSettlementBatch::getCreateTime, bo.getBeginTime())
+            .le(bo.getEndTime() != null, GsSettlementBatch::getCreateTime, bo.getEndTime())
             .orderByDesc(GsSettlementBatch::getBatchId));
         Map<Long, GsRound> rounds = roundsOf(page.getRecords().stream().map(GsSettlementBatch::getRoundId).toList());
         List<GsSettlementBatchVo> rows = new ArrayList<>();

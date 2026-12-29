@@ -28,7 +28,9 @@
       </PageHeader>
       <el-table v-loading="loading" border :data="blacklistList">
         <el-table-column label="姓名" align="center" prop="realName" />
-        <el-table-column label="身份证号" align="center" prop="idCard" width="190" />
+        <el-table-column label="身份证号" align="center" prop="idCard" width="190">
+          <template #default="{ row }">{{ maskIdCard(row.idCard) }}</template>
+        </el-table-column>
         <el-table-column label="关联访问员编号" align="center" prop="visitorId" width="170" />
         <el-table-column label="原因" align="center" prop="reason" show-overflow-tooltip />
         <el-table-column label="状态" align="center" width="100">
@@ -115,7 +117,7 @@ import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import { listBlacklist, addBlacklist, releaseBlacklist } from '@/api/gs/blacklist';
 import { BlacklistForm, BlacklistQuery, BlacklistVO } from '@/api/gs/blacklist/types';
-import { BLACKLIST_STATUS, isIdCard, reasonRule, statusMeta, toOptions } from '../visitor/status';
+import { BLACKLIST_STATUS, isIdCard, maskIdCard, reasonRule, statusMeta, toOptions } from '../visitor/status';
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 

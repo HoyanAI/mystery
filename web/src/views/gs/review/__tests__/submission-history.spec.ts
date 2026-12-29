@@ -290,6 +290,41 @@ describe('审核详情提交历史', () => {
     expect(wrapper.emitted('done')).toHaveLength(1);
   });
 
+  it('大纲筛选仅定位题目，判定与题目保持同行且补正记录默认显示此前版本', async () => {
+    const q = { moduleKey: 'arrival', kind: 'text', score: 10, scoreSource: 'ck', needsJudge: true, skipped: false };
+    vi.mocked(getReviewTask).mockResolvedValueOnce({
+      data: {
+        ...detail, currentStep: 'ck', task: { ...detail.task, status: 'rescoring' },
+        modules: [{ moduleKey: 'arrival', title: '到店' }],
+        questions: [
+          { ...q, questionKey: 'first', title: '迎宾话术', visitor: { value: '欢迎' }, ck: { judged: 8 } },
+          { ...q, questionKey: 'second', title: '门头照片', changedByVisitor: true }
+        ],
+        missing: ['second']
+      }
+    } as any);
+    vi.mocked(listReviewSubmissions).mockResolvedValue({
+      data: [
+        submission({ answers: [{ questionKey: 'second', title: '门头照片', value: '此前作答' }] }),
+        submission({ submitNo: 2, submittedAt: '2026-12-15 11:00:00', answers: [{ questionKey: 'second', title: '门头照片', value: '补正作答' }] })
+      ]
+    } as any);
+    const wrapper = await openDetail();
+    const row = wrapper.get('#review-second');
+    expect(row.find('.evidence').text()).toContain('门头照片');
+    expect(row.find('.judgement').text()).toContain('CK 判定');
+    await wrapper.get('.review-outline input').setValue('门头');
+    expect(wrapper.findAll('.outline-question')).toHaveLength(1);
+    expect(wrapper.findAll('.qrow')).toHaveLength(2);
+    await wrapper.get('.outline-question').trigger('click');
+    expect(wrapper.get('#review-second').classes()).toContain('selected');
+    await wrapper.findAll('button').find((button) => button.text() === '查看此前提交')!.trigger('click');
+    await flushPromises();
+    expect(wrapper.get('.test-dialog').text()).toContain('此前作答');
+    expect(wrapper.get('.focused-question').text()).toContain('门头照片');
+    expect(saveJudgements).not.toHaveBeenCalled();
+  });
+
   it('草稿详情不显示历史入口，也不发历史查询', async () => {
     const wrapper = await openDetail(true);
     expect(wrapper.text()).not.toContain('提交历史');

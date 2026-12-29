@@ -43,7 +43,9 @@
         <el-table-column label="手机号" align="center" prop="mobile" width="130" />
         <el-table-column label="昵称" align="center" prop="nickName" show-overflow-tooltip />
         <el-table-column label="姓名" align="center" prop="realName" />
-        <el-table-column label="身份证号" align="center" prop="idCard" width="190" />
+        <el-table-column label="身份证号" align="center" prop="idCard" width="190">
+          <template #default="{ row }">{{ maskIdCard(row.idCard) }}</template>
+        </el-table-column>
         <el-table-column label="城市" align="center" prop="city" />
         <el-table-column label="认证状态" align="center" width="100">
           <template #default="scope">
@@ -124,7 +126,7 @@
         <el-descriptions-item label="手机号">{{ detail.mobile }}</el-descriptions-item>
         <el-descriptions-item label="昵称">{{ detail.nickName }}</el-descriptions-item>
         <el-descriptions-item label="姓名">{{ detail.realName }}</el-descriptions-item>
-        <el-descriptions-item label="身份证号">{{ detail.idCard }}</el-descriptions-item>
+        <el-descriptions-item label="身份证号">{{ maskIdCard(detail.idCard) }}</el-descriptions-item>
         <el-descriptions-item label="城市">{{ detail.city }}</el-descriptions-item>
         <el-descriptions-item label="认证状态">
           <el-tag :type="statusMeta(AUTH_STATUS, detail.authStatus).type">{{ statusMeta(AUTH_STATUS, detail.authStatus).label }}</el-tag>
@@ -173,7 +175,7 @@ import { listVisitor, getVisitor, approveVisitor, rejectVisitor, changeVisitorSt
 import { VisitorQuery, VisitorReasonForm, VisitorVO } from '@/api/gs/visitor/types';
 import { addBlacklist } from '@/api/gs/blacklist';
 import { ElMessageBox } from 'element-plus';
-import { ACCOUNT_STATUS, AUTH_STATUS, reasonRule, statusMeta, toOptions } from './status';
+import { ACCOUNT_STATUS, AUTH_STATUS, maskIdCard, reasonRule, statusMeta, toOptions } from './status';
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 

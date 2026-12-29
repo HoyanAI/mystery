@@ -1,5 +1,15 @@
 import request from '@/utils/request';
-import type { AdmissionForm, AdmissionVO, BatchInviteForm, BatchInviteResult, CandidateQuery, CandidateVO, InvitationVO, InviteForm, InviteResult } from './types';
+import type {
+  AdmissionForm,
+  AdmissionVO,
+  BatchInviteForm,
+  BatchInviteResult,
+  CandidateQuery,
+  CandidateVO,
+  InvitationVO,
+  InviteForm,
+  InviteResult
+} from './types';
 import { AxiosPromise } from 'axios';
 import type { OptionPage, OptionQuery, RoundOptionVO } from '../round/types';
 import type { TaskVO } from '../task/types';
@@ -8,8 +18,14 @@ export function listDispatchRoundOptions(params: OptionQuery) {
   return request<unknown, OptionPage<RoundOptionVO>>({ url: '/gs/dispatch/round-options', method: 'get', params });
 }
 
-export function listDispatchTasks(params: PageQuery & { roundId: string | number; onlyUnassigned: boolean; city?: string; keyword?: string }) {
-  return request<unknown, { rows: TaskVO[]; total: number }>({ url: '/gs/dispatch/tasks', method: 'get', params });
+export function listDispatchTasks(
+  params: PageQuery & { roundId: string | number; onlyUnassigned?: boolean; stage?: string; city?: string; keyword?: string }
+) {
+  return request<unknown, { rows: TaskVO[]; total: number; stageCounts?: Record<string, number> }>({
+    url: '/gs/dispatch/tasks',
+    method: 'get',
+    params
+  });
 }
 
 // 候选访问员（分页）

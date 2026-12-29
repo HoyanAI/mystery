@@ -5,7 +5,7 @@
     <template v-else>
       <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
         <SurfaceCard v-show="showSearch" class="filter-card">
-          <el-form ref="queryFormRef" :model="queryParams" :inline="true">
+          <el-form :model="queryParams" :inline="true">
             <el-form-item label="轮次" prop="roundId">
               <el-select v-model="queryParams.roundId" placeholder="全部轮次" clearable filterable remote :remote-method="itemRounds.search"
                 :loading="itemRounds.state.loading" @change="handleFilterRoundChange">
@@ -55,23 +55,23 @@
       <SurfaceCard class="table-card">
         <PageHeader title="结算条目" :total="total" subtitle="放行后自动生成任务结算，待结算条目可生成工资表">
           <template #actions>
-            <el-button v-hasPermi="['gs:settlement:add']" type="primary" icon="Plus" @click="handleAdd">新增补偿</el-button>
-            <el-button v-hasPermi="['gs:settlement:export']" icon="Document" @click="handleGenerate">生成工资表</el-button>
+            <el-button v-hasPermi="['gs:settlement:add']" icon="Plus" @click="handleAdd">新增补偿</el-button>
+            <el-button v-hasPermi="['gs:settlement:export']" type="primary" icon="Document" @click="handleGenerate">生成工资表</el-button>
             <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
           </template>
         </PageHeader>
         <el-table v-loading="loading" border :data="itemList">
+          <el-table-column label="访问员" min-width="140">
+            <template #default="scope">{{ scope.row.visitorName || '—' }}<br /><span class="meta">{{ scope.row.mobile || '—' }}</span></template>
+          </el-table-column>
+          <el-table-column label="轮次" prop="roundName" min-width="140" show-overflow-tooltip />
+          <el-table-column label="门店" min-width="160">
+            <template #default="scope">{{ scope.row.storeName || '—' }}<br /><span class="meta">{{ scope.row.storeCode || '—' }}</span></template>
+          </el-table-column>
           <el-table-column label="类型" align="center" width="100">
             <template #default="scope">
               <el-tag :type="statusMeta(SETTLEMENT_KIND, scope.row.kind).type">{{ statusMeta(SETTLEMENT_KIND, scope.row.kind).label }}</el-tag>
             </template>
-          </el-table-column>
-          <el-table-column label="轮次" align="center" prop="roundName" show-overflow-tooltip />
-          <el-table-column label="门店" align="center" show-overflow-tooltip>
-            <template #default="scope">{{ scope.row.storeCode }} {{ scope.row.storeName }}</template>
-          </el-table-column>
-          <el-table-column label="访问员" align="center" width="140">
-            <template #default="scope">{{ scope.row.visitorName }}<br /><span class="mobile">{{ scope.row.mobile }}</span></template>
           </el-table-column>
           <el-table-column label="金额（元）" align="right" width="110">
             <template #default="scope">{{ formatAmount(scope.row.amount) }}</template>
@@ -114,7 +114,7 @@
     </template>
 
     <!-- 新增补偿 -->
-    <el-dialog v-model="dialog.visible" title="新增补偿" width="560px" append-to-body>
+    <el-dialog v-model="dialog.visible" title="新增补偿" width="min(560px, 94vw)" append-to-body>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
         <el-form-item label="轮次" prop="roundId">
           <el-select v-model="form.roundId" placeholder="搜索轮次" filterable remote :remote-method="compensationRounds.search"
@@ -161,7 +161,7 @@
     </el-dialog>
 
     <!-- 生成工资表 -->
-    <el-dialog v-model="gen.visible" title="生成工资表" width="520px" append-to-body>
+    <el-dialog v-model="gen.visible" title="生成工资表" width="min(560px, 94vw)" append-to-body>
       <el-form label-width="80px">
         <el-form-item label="范围">
           <el-select v-model="gen.roundId" placeholder="全部轮次" clearable filterable remote :remote-method="itemRounds.search"
@@ -176,18 +176,20 @@
           <el-input v-model="gen.remark" maxlength="200" show-word-limit placeholder="选填" />
         </el-form-item>
       </el-form>
-      <el-alert v-loading="gen.loading" :type="gen.summary && Number(gen.summary.itemCount) > 0 ? 'info' : 'warning'" show-icon :closable="false">
-        <template #title>
-          <template v-if="gen.summary">
-            将纳入 {{ gen.summary.itemCount }} 条待结算条目，涉及 {{ gen.summary.visitorCount }} 位访问员，合计 {{ formatAmount(gen.summary.totalAmount) }} 元
-          </template>
-          <template v-else>正在统计……</template>
-        </template>
-      </el-alert>
+      <div v-loading="gen.loading" class="generation-summary">
+        <div class="summary-scope">生成范围：{{ generationScope }}</div>
+        <div v-if="gen.summary" class="summary-metrics">
+          <div><span>待结算条目数</span><strong>{{ gen.summary.itemCount }}</strong></div>
+          <div><span>涉及访问员数</span><strong>{{ gen.summary.visitorCount }}</strong></div>
+          <div><span>合计（元）</span><strong>{{ formatAmount(gen.summary.totalAmount) }}</strong></div>
+        </div>
+        <el-empty v-else-if="!gen.loading" description="暂未取得统计，请重新选择范围" />
+      </div>
+      <el-alert class="generation-tip" title="访问员和条目类型筛选仅用于列表查询；本次生成涵盖所选轮次全部待结算条目。" type="info" show-icon :closable="false" />
       <template #footer>
         <div class="dialog-footer">
           <el-button @click="gen.visible = false">取 消</el-button>
-          <el-button type="primary" :loading="gen.submitting" :disabled="!gen.summary || Number(gen.summary.itemCount) <= 0" @click="submitGenerate">生成</el-button>
+          <el-button type="primary" :loading="gen.submitting" :disabled="gen.loading || !gen.summary || Number(gen.summary.itemCount) <= 0" @click="submitGenerate">生成</el-button>
         </div>
       </template>
     </el-dialog>
@@ -230,10 +232,9 @@ const showActions = computed(() => checkPermi(removePermission) && itemList.valu
 const loading = ref(false);
 const showSearch = ref(true);
 const total = ref(0);
-const queryFormRef = ref<ElFormInstance>();
 const formRef = ref<ElFormInstance>();
 
-const initialQuery = (): SettlementItemQuery => ({ pageNum: 1, pageSize: 10, roundId: undefined, visitorId: undefined, status: '', kind: '' });
+const initialQuery = (): SettlementItemQuery => ({ pageNum: 1, pageSize: 10, roundId: undefined, visitorId: undefined, status: 'pending', kind: '' });
 const queryParams = ref(initialQuery());
 
 // ---- 轮次、访问员选项
@@ -271,7 +272,7 @@ const handleQuery = () => {
   getList();
 };
 const resetQuery = () => {
-  queryFormRef.value?.resetFields();
+  queryParams.value = { ...initialQuery(), pageSize: queryParams.value.pageSize };
   handleFilterRoundChange();
   handleQuery();
 };
@@ -368,16 +369,20 @@ const handleDelete = async (row: SettlementItemVO) => {
 // ---- 生成工资表
 const gen = reactive({ visible: false, loading: false, submitting: false, roundId: undefined as number | string | undefined, remark: '', summary: null as SettlementPending | null });
 
+const generationScope = computed(() => gen.roundId == null || gen.roundId === '' ? '全部轮次' :
+  itemRounds.state.rows.find((r) => String(r.roundId) === String(gen.roundId))?.roundName || String(gen.roundId));
+let summaryRequest = 0;
 const loadSummary = async () => {
+  const requestId = ++summaryRequest;
   const roundId = gen.roundId;
   const tenantId = tenant.tenantId;
   gen.summary = null;
   gen.loading = true;
   try {
     const res = await getSettlementPending(roundId);
-    if (gen.visible && roundId === gen.roundId && tenantId === tenant.tenantId) gen.summary = res.data;
+    if (requestId === summaryRequest && gen.visible && roundId === gen.roundId && tenantId === tenant.tenantId) gen.summary = res.data;
   } finally {
-    gen.loading = false;
+    if (requestId === summaryRequest) gen.loading = false;
   }
 };
 
@@ -390,7 +395,7 @@ const handleGenerate = () => {
 
 const submitGenerate = async () => {
   if (!gen.summary) return;
-  const roundName = itemRounds.state.rows.find((r) => String(r.roundId) === String(gen.roundId))?.roundName;
+  const roundName = gen.roundId == null || gen.roundId === '' ? undefined : generationScope.value;
   if (!(await ask(proxy?.$modal.confirm(batchConfirmText(Number(gen.summary.itemCount), gen.summary.totalAmount, roundName, Number(gen.summary.visitorCount)))))) return;
   gen.submitting = true;
   try {
@@ -398,6 +403,7 @@ const submitGenerate = async () => {
     proxy?.$modal.msgSuccess('已生成工资表 ' + res.data.batchNo);
     gen.visible = false;
     gotoBatch(res.data.batchId);
+    void getList();
   } finally {
     gen.submitting = false;
   }
@@ -424,5 +430,12 @@ watch(() => tenant.tenantId, () => {
 </script>
 
 <style scoped>
-.mobile { color: var(--el-text-color-secondary); font-size: 12px; }
+.meta { color: var(--text-muted); font-size: var(--fs-meta); }
+.generation-summary { border-radius: var(--radius-sm); padding: var(--space-4); background: var(--surface-container-low); }
+.summary-scope { font-weight: 600; margin-bottom: var(--space-3); overflow-wrap: anywhere; }
+.summary-metrics { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.summary-metrics > div { flex: 1 1 max-content; display: flex; flex-direction: column; gap: var(--space-1); }
+.summary-metrics span { color: var(--text-secondary); font-size: var(--fs-meta); }
+.summary-metrics strong { font-size: var(--fs-page-title); font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.generation-tip { margin-top: var(--space-3); }
 </style>

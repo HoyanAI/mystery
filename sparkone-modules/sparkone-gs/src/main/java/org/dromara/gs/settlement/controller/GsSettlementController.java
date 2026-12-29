@@ -13,6 +13,7 @@ import org.dromara.common.mybatis.core.page.TableDataInfo;
 import org.dromara.common.web.core.BaseController;
 import org.dromara.gs.round.domain.vo.GsRoundOptionVo;
 import org.dromara.gs.settlement.domain.bo.GsBatchBo;
+import org.dromara.gs.settlement.domain.bo.GsBatchQueryBo;
 import org.dromara.gs.settlement.domain.bo.GsCompensationBo;
 import org.dromara.gs.settlement.domain.bo.GsSettlementQueryBo;
 import org.dromara.gs.settlement.domain.vo.GsCompensationTaskOptionVo;
@@ -149,8 +150,8 @@ public class GsSettlementController extends BaseController {
      */
     @SaCheckPermission("gs:settlement:list")
     @GetMapping("/batches")
-    public TableDataInfo<GsSettlementBatchVo> batches(PageQuery pageQuery) {
-        return settlementService.batches(pageQuery);
+    public TableDataInfo<GsSettlementBatchVo> batches(GsBatchQueryBo bo, PageQuery pageQuery) {
+        return settlementService.batches(bo, pageQuery);
     }
 
     /**

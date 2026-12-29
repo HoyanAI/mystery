@@ -60,7 +60,11 @@ public class GsDispatchController extends BaseController {
     @GetMapping("/tasks")
     public TableDataInfo<GsTaskVo> tasks(@RequestParam Long roundId, @RequestParam(defaultValue = "true") boolean onlyUnassigned,
                                          @RequestParam(required = false) String city, @RequestParam(required = false) String keyword,
+                                         @RequestParam(required = false) String stage,
                                          PageQuery pageQuery) {
+        if (stage != null) {
+            return taskService.selectDispatchStagePage(roundId, stage, city, keyword, pageQuery);
+        }
         return taskService.selectDispatchPage(roundId, onlyUnassigned, city, keyword, pageQuery);
     }
 

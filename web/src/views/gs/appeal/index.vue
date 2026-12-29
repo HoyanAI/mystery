@@ -4,20 +4,20 @@
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_REPORT" type="warning" show-icon :closable="false" class="mb-2" />
     <template v-else>
       <SurfaceCard class="filter-card">
-        <el-form ref="queryFormRef" :model="queryParams" :inline="true">
+        <el-form ref="queryFormRef" :model="queryParams" :inline="true" @submit.prevent="handleQuery">
           <el-form-item label="状态" prop="status">
-            <el-select v-model="queryParams.status" clearable placeholder="全部" style="width: 150px">
+            <el-select v-model="queryParams.status" clearable placeholder="全部">
               <el-option v-for="o in APPEAL_STATUS_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
             </el-select>
           </el-form-item>
           <el-form-item label="轮次" prop="roundId">
-            <el-select v-model="queryParams.roundId" clearable filterable remote :remote-method="loadRounds" :loading="roundLoading" placeholder="全部" style="width: 240px">
+            <el-select v-model="queryParams.roundId" clearable filterable remote :remote-method="loadRounds" :loading="roundLoading" placeholder="全部">
               <el-option v-for="r in rounds" :key="r.roundId" :label="r.roundName" :value="r.roundId" />
             </el-select>
           </el-form-item>
-          <el-form-item label="门店编码" prop="storeCode"><el-input v-model="queryParams.storeCode" clearable style="width: 150px" @keyup.enter="handleQuery" /></el-form-item>
+          <el-form-item label="门店编码" prop="storeCode"><el-input v-model="queryParams.storeCode" clearable /></el-form-item>
           <el-form-item>
-            <el-button icon="Search" @click="handleQuery">搜索</el-button>
+            <el-button icon="Search" native-type="submit">搜索</el-button>
             <el-button @click="resetQuery">重置</el-button>
           </el-form-item>
         </el-form>
@@ -51,50 +51,58 @@
       </SurfaceCard>
     </template>
 
-    <el-drawer v-model="drawer.visible" :title="drawer.title" size="75%" append-to-body destroy-on-close @closed="onClosed">
-      <div v-loading="detailLoading" class="detail">
+    <el-drawer v-model="drawer.visible" :title="drawer.title" size="min(100%, 1280px)" class="appeal-drawer" append-to-body destroy-on-close @closed="onClosed">
+      <div v-loading="detailLoading" class="detail" :class="{ adjusting: adjusting && detail?.adjustable }">
         <template v-if="detail">
-          <el-steps :active="stepIndex(detail.status)" finish-status="success" align-center class="steps">
+          <el-steps :active="stepIndex(detail.status)" finish-status="success" simple class="steps">
             <el-step v-for="s in APPEAL_STEPS" :key="s" :title="s" />
           </el-steps>
 
           <div class="bar">
             <el-tag :type="statusMeta(detail.status).type" size="large">{{ statusMeta(detail.status).label }}</el-tag>
             <span class="spacer" />
-            <el-button v-for="a in actions" :key="a" :type="a === 'adjust' ? 'primary' : a === 'reject' || a === 'close' ? 'danger' : 'default'" :plain="a !== 'adjust'" :loading="acting" @click="doAction(a)">
+            <el-button @click="historyVisible = true">处理记录</el-button>
+            <el-button v-for="a in actions" :key="a" :type="a === 'adjust' ? 'primary' : a === 'reject' || a === 'close' ? 'danger' : 'default'" :plain="a !== 'adjust'" :loading="acting" :disabled="a === 'adjust' && adjusting" @click="doAction(a)">
               {{ ACTION_LABEL[a] }}
             </el-button>
           </div>
 
-          <el-descriptions :column="2" border size="small">
+          <el-descriptions :column="detailColumns" border size="small" class="detail-meta">
             <el-descriptions-item label="轮次">{{ detail.roundName }}</el-descriptions-item>
             <el-descriptions-item label="门店">{{ detail.storeCode }} {{ detail.storeName }}</el-descriptions-item>
             <el-descriptions-item label="提交人">{{ detail.submitterName || '-' }}</el-descriptions-item>
             <el-descriptions-item label="提交时间">{{ proxy?.parseTime(detail.submitTime) }}</el-descriptions-item>
             <el-descriptions-item label="申诉时的报告版本">v{{ detail.reportVersionNo }}</el-descriptions-item>
             <el-descriptions-item label="改分后版本">{{ detail.newVersionNo ? 'v' + detail.newVersionNo : '-' }}</el-descriptions-item>
-            <el-descriptions-item label="申诉说明" :span="2"><div class="text">{{ detail.content }}</div></el-descriptions-item>
-            <el-descriptions-item v-if="detail.opsNote" label="营运核查说明" :span="2">
-              <div class="text">{{ detail.opsNote }}</div>
-              <div class="muted">{{ detail.opsByName }} {{ proxy?.parseTime(detail.opsTime) }}</div>
-            </el-descriptions-item>
-            <el-descriptions-item v-if="detail.decisionNote" label="裁定说明" :span="2">
-              <div class="text">{{ detail.decisionNote }}</div>
-              <div class="muted">{{ detail.decidedByName }} {{ proxy?.parseTime(detail.decidedTime) }}</div>
-            </el-descriptions-item>
-            <el-descriptions-item v-if="detail.closeReason" label="关闭原因" :span="2">
-              <div class="text">{{ detail.closeReason }}</div>
-              <div class="muted">{{ detail.closedByName }} {{ proxy?.parseTime(detail.closedTime) }}</div>
-            </el-descriptions-item>
           </el-descriptions>
 
-          <div v-if="adjusting && detail.adjustable" class="section">
-            <h4>改分</h4>
-            <AppealAdjust :appeal-id="detail.appealId" :questions="detail.adjustable" @done="onAdjusted" @cancel="adjusting = false" />
+          <div class="detail-body">
+            <section class="notes" aria-label="申诉与核查说明">
+              <article class="note">
+                <h4>申诉说明</h4>
+                <div class="text">{{ detail.content }}</div>
+              </article>
+              <article class="note">
+                <h4>营运核查说明</h4>
+                <div v-if="detail.opsNote" class="text">{{ detail.opsNote }}</div>
+                <div v-else class="muted">暂无核查说明</div>
+                <div v-if="detail.opsNote" class="muted">{{ detail.opsByName }} {{ proxy?.parseTime(detail.opsTime) }}</div>
+              </article>
+              <article v-if="detail.decisionNote" class="note">
+                <h4>裁定说明</h4>
+                <div class="text">{{ detail.decisionNote }}</div>
+                <div class="muted">{{ detail.decidedByName }} {{ proxy?.parseTime(detail.decidedTime) }}</div>
+              </article>
+              <article v-if="detail.closeReason" class="note">
+                <h4>关闭原因</h4>
+                <div class="text">{{ detail.closeReason }}</div>
+                <div class="muted">{{ detail.closedByName }} {{ proxy?.parseTime(detail.closedTime) }}</div>
+              </article>
+            </section>
+            <AppealAdjust v-if="adjusting && detail.adjustable" :appeal-id="detail.appealId" :questions="detail.adjustable" @done="onAdjusted" @cancel="adjusting = false" />
           </div>
 
-          <div class="section">
-            <h4>处理记录</h4>
+          <el-dialog v-model="historyVisible" title="处理记录" width="min(90%, 600px)" append-to-body destroy-on-close>
             <el-empty v-if="!detail.logs?.length" description="暂无记录" :image-size="40" />
             <el-timeline v-else>
               <el-timeline-item v-for="(l, i) in detail.logs" :key="i" :timestamp="proxy?.parseTime(l.operTime)" placement="top">
@@ -103,12 +111,12 @@
                 <div v-if="l.reason" class="text">{{ l.reason }}</div>
               </el-timeline-item>
             </el-timeline>
-          </div>
+          </el-dialog>
         </template>
       </div>
     </el-drawer>
 
-    <el-dialog v-model="noteDlg.visible" :title="noteDlg.title" width="480px" append-to-body destroy-on-close>
+    <el-dialog v-model="noteDlg.visible" :title="noteDlg.title" width="min(90%, 480px)" append-to-body destroy-on-close>
       <el-input v-model="noteDlg.text" type="textarea" :rows="4" maxlength="500" show-word-limit :placeholder="(noteDlg.required ? '请填写' : '可选：') + noteDlg.label" />
       <template #footer>
         <el-button @click="noteDlg.visible = false">取消</el-button>
@@ -119,6 +127,7 @@
 </template>
 
 <script setup name="GsAppeal" lang="ts">
+import { useWindowSize } from '@vueuse/core';
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import AppealAdjust from './components/AppealAdjust.vue';
@@ -134,6 +143,8 @@ import type { AppealAction } from './appeal';
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const route = useRoute();
 const defaultTenant = computed(() => isDefaultTenant());
+const { width } = useWindowSize();
+const detailColumns = computed(() => (width.value >= 992 ? 3 : width.value >= 768 ? 2 : 1));
 
 const list = ref<AppealRow[]>([]);
 const loading = ref(false);
@@ -148,6 +159,7 @@ const drawer = reactive<{ visible: boolean; title: string }>({ visible: false, t
 const detail = ref<AppealDetail>();
 const detailLoading = ref(false);
 const adjusting = ref(false);
+const historyVisible = ref(false);
 const acting = ref(false);
 const noteDlg = reactive<{ visible: boolean; title: string; label: string; text: string; required: boolean; action?: AppealAction }>({ visible: false, title: '', label: '', text: '', required: true });
 let seq = 0;
@@ -195,6 +207,7 @@ const openDetail = (row: { appealId: number | string }) => {
 };
 const onClosed = () => {
   seq++;
+  historyVisible.value = false;
   adjusting.value = false;
 };
 const refreshAll = async () => {
@@ -259,12 +272,52 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.steps { margin-bottom: 16px; }
-.bar { display: flex; align-items: center; margin-bottom: 12px; }
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  height: 100%;
+  min-height: 0;
+}
+:global(.appeal-drawer > .el-drawer__header) {
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  margin-bottom: 0;
+}
+:global(.appeal-drawer > .el-drawer__body) { padding: var(--space-3) var(--space-4); }
+.steps {
+  flex-shrink: 0;
+  padding: var(--space-2);
+}
+.steps :deep(.el-step__title) { font-size: var(--fs-meta); }
+.bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.bar :deep(.el-button + .el-button) { margin-left: 0; }
 .spacer { flex: 1; }
-.text { white-space: pre-wrap; word-break: break-all; }
-.muted { color: var(--el-text-color-secondary); font-size: 12px; }
-.ml-2 { margin-left: 8px; }
-.section { margin-top: 16px; }
-.section h4 { margin: 0 0 8px; }
+.detail-meta { flex-shrink: 0; }
+.detail-body { flex: 1; min-height: 0; overflow: auto; }
+.notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: var(--space-3); }
+.note {
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--radius-sm);
+}
+.note h4 { margin: 0 0 var(--space-2); font-size: var(--fs-section); }
+.text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.muted { color: var(--el-text-color-secondary); font-size: var(--fs-meta); }
+.ml-2 { margin-left: var(--space-2); }
+.adjusting .detail-body { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 7fr); gap: var(--space-3); overflow: hidden; }
+.adjusting .notes { grid-template-columns: minmax(0, 1fr); overflow: auto; }
+@media (max-width: 991px), (max-height: 600px) {
+  .detail { height: auto; }
+  .adjusting .detail-body { grid-template-columns: minmax(0, 1fr); overflow: visible; }
+  .adjusting .notes { overflow: visible; }
+}
+@media (max-width: 767px) {
+  .notes { grid-template-columns: minmax(0, 1fr); }
+  .steps :deep(.el-step__head) { display: none; }
+  .steps :deep(.el-step__title) { white-space: normal; }
+  .steps :deep(.el-step__arrow) { margin-inline: var(--space-1); }
+  .detail-meta :deep(.el-descriptions__label) { white-space: normal; }
+  .detail-meta :deep(.el-descriptions__content) { overflow-wrap: anywhere; }
+}
 </style>

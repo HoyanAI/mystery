@@ -42,7 +42,7 @@ export const ACTION_LABEL: Record<AppealAction, string> = {
   check: '核查完成',
   reject: '驳回',
   adjust: '改分',
-  close: '关闭'
+  close: '关闭工单'
 };
 
 const ACTION_PERM: Record<AppealAction, string> = {
@@ -176,4 +176,18 @@ export const valueText = (q: Pick<AppealQuestion, 'kind' | 'options' | 'maxRatin
   if (q.kind === 'rating' && q.maxRating) return `${v}/${q.maxRating}`;
   if (q.kind === 'single') return lab(v);
   return typeof v === 'object' ? JSON.stringify(v) : String(v);
+};
+
+/** 关键词只过滤题干，不修改完整题库或编辑状态。 */
+export const filterQuestions = (questions: AppealQuestion[], keyword: string): AppealQuestion[] => {
+  const term = keyword.trim().toLocaleLowerCase();
+  return term ? questions.filter((q) => q.title.toLocaleLowerCase().includes(term)) : questions;
+};
+
+/** 按原文拆分匹配片段，由模板安全渲染。 */
+export const highlightTitle = (title: string, keyword: string): Array<{ text: string; match: boolean }> => {
+  const term = keyword.trim();
+  if (!term) return [{ text: title, match: false }];
+  const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return title.split(new RegExp('(' + escaped + ')', 'gi')).map((text, i) => ({ text, match: i % 2 === 1 }));
 };

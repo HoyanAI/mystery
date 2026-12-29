@@ -40,50 +40,82 @@
       <SurfaceCard class="table-card">
         <PageHeader title="轮次" :total="total">
           <template #actions>
-            <el-button v-if="canChooseVersion" v-hasPermi="['gs:round:add']" type="primary" icon="Plus" @click="handleAdd()">{{ project ? '创建轮次' : '新增' }}</el-button>
+            <el-button v-if="canChooseVersion" v-hasPermi="['gs:round:add']" :disabled="submitting" type="primary" icon="Plus" @click="handleAdd()">{{ project ? '创建轮次' : '新增' }}</el-button>
             <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
           </template>
         </PageHeader>
-        <el-table v-loading="loading" border :data="roundList" :empty-text="project ? '当前项目下没有符合条件的轮次' : undefined">
-          <el-table-column v-if="!project" label="项目" align="center" prop="projectName" show-overflow-tooltip />
-          <el-table-column label="轮次名称" :min-width="project ? 140 : undefined" align="center" prop="roundName" show-overflow-tooltip />
-          <el-table-column label="问卷版本" :min-width="project ? 170 : undefined" align="center" show-overflow-tooltip>
-            <template #default="scope">{{ scope.row.questionnaireName }} v{{ scope.row.versionNo }} {{ scope.row.versionName }}</template>
-          </el-table-column>
-          <el-table-column v-if="project" label="门店与任务" align="center" width="156">
-            <template #default="{ row }">{{ row.storeCount }} 家店 · {{ row.taskCount }} 个任务</template>
-          </el-table-column>
-          <el-table-column label="起止日期" align="center" width="200">
-            <template #default="scope">{{ scope.row.startDate }} ~ {{ scope.row.endDate }}</template>
-          </el-table-column>
-          <el-table-column label="要求准入" align="center" min-width="110" show-overflow-tooltip>
-            <template #default="scope">
-              <template v-if="!scope.row.admissionRequired">否</template>
-              <template v-else>是<div v-if="scope.row.examPaperName" class="exam-name">{{ scope.row.examPaperName }} v{{ scope.row.examVersionNo }}</div></template>
+        <el-table v-loading="loading" :data="roundList" :empty-text="project ? '当前项目下没有符合条件的轮次' : undefined">
+          <el-table-column label="轮次" min-width="150">
+            <template #default="{ row }">
+              <div class="cell-stack">
+                <strong :title="row.roundName">{{ row.roundName }}</strong>
+                <span v-if="!project" class="cell-meta" :title="row.projectName">{{ row.projectName }}</span>
+              </div>
             </template>
           </el-table-column>
-          <el-table-column label="状态" align="center" width="90">
-            <template #default="scope">
-              <el-tag :type="statusMeta(ROUND_STATUS, scope.row.status).type">{{ statusMeta(ROUND_STATUS, scope.row.status).label }}</el-tag>
+          <el-table-column label="状态" align="center" width="84">
+            <template #default="{ row }">
+              <el-tag :type="statusMeta(ROUND_STATUS, row.status).type">{{ statusMeta(ROUND_STATUS, row.status).label }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column v-if="!project" label="名单店数" align="center" prop="storeCount" width="90" />
-          <el-table-column v-if="!project" label="任务数" align="center" prop="taskCount" width="80" />
-          <el-table-column label="发布时间" align="center" width="170">
-            <template #default="scope">{{ proxy?.parseTime(scope.row.publishedTime) }}</template>
+          <el-table-column label="问卷版本" min-width="145">
+            <template #default="{ row }">
+              <div class="cell-stack">
+                <span :title="row.questionnaireName">{{ row.questionnaireName }}</span>
+                <span class="cell-meta" :title="row.versionName">v{{ row.versionNo }} {{ row.versionName }}</span>
+              </div>
+            </template>
           </el-table-column>
-          <el-table-column label="操作" :width="project ? 360 : 420" align="center" class-name="small-padding fixed-width" fixed="right">
-            <template #default="scope">
-              <el-button v-hasPermi="['gs:round:query']" link type="primary" @click="handleStores(scope.row)">名单</el-button>
-              <slot name="actions" :round="scope.row" />
-              <template v-if="scope.row.status === 'draft'">
-                <el-button v-if="canChooseVersion" v-hasPermi="['gs:round:edit']" link type="primary" icon="Edit" @click="handleUpdate(scope.row)">修改</el-button>
-                <el-button v-if="!project || project.status === '0'" v-hasPermi="['gs:round:publish']" link type="success" @click="handlePublish(scope.row)">发布</el-button>
-                <el-button v-hasPermi="['gs:round:remove']" link type="danger" icon="Delete" @click="handleDelete(scope.row)">删除</el-button>
-              </template>
-              <el-button v-if="canChangeExam(scope.row)" v-hasPermi="['gs:round:edit']" link type="primary" @click="openChangeExam(scope.row)">换考试</el-button>
-              <el-button v-if="scope.row.status === 'running'" v-hasPermi="['gs:round:status']" link type="warning" @click="handleClosing(scope.row)">收尾</el-button>
-              <el-button v-if="scope.row.status === 'closing'" v-hasPermi="['gs:round:status']" link type="warning" @click="handleFinish(scope.row)">完结</el-button>
+          <el-table-column label="门店与任务" align="center" width="100">
+            <template #default="{ row }">
+              <div class="cell-stack">
+                <strong>{{ row.storeCount }} 家店</strong>
+                <span class="cell-meta">{{ row.taskCount }} 个任务</span>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="起止日期" align="center" width="126">
+            <template #default="{ row }">
+              <div class="cell-stack">
+                <span>{{ row.startDate }}</span>
+                <span class="cell-meta">至 {{ row.endDate }}</span>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="要求准入" min-width="105">
+            <template #default="{ row }">
+              <template v-if="!row.admissionRequired">否</template>
+              <div v-else class="cell-stack">
+                <span>是</span>
+                <span v-if="row.examPaperName" class="cell-meta" :title="row.examPaperName">{{ row.examPaperName }} v{{ row.examVersionNo }}</span>
+                <span v-else class="cell-meta">手工准入</span>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="发布时间" align="center" width="145">
+            <template #default="{ row }">{{ proxy?.parseTime(row.publishedTime) }}</template>
+          </el-table-column>
+          <el-table-column label="操作" :width="project ? 200 : 170">
+            <template #default="{ row }">
+              <div class="round-row-actions">
+                <el-button v-hasPermi="['gs:round:query']" link type="primary" @click="handleStores(row)">{{ rosterAction(row) }}</el-button>
+                <el-button v-if="row.status === 'draft' && (!project || project.status === '0')" v-hasPermi="['gs:round:publish']" link type="success" @click="handlePublish(row)">发布</el-button>
+                <el-button v-if="row.status === 'running'" v-hasPermi="['gs:round:status']" link type="warning" @click="handleClosing(row)">收尾</el-button>
+                <el-button v-if="row.status === 'closing'" v-hasPermi="['gs:round:status']" link type="warning" @click="handleFinish(row)">完结</el-button>
+                <slot name="actions" :round="row" />
+                <el-dropdown v-if="hasMoreActions(row)" trigger="click">
+                  <el-button link type="primary">更多<el-icon><ArrowDown /></el-icon></el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item v-if="row.status === 'draft' && canChooseVersion && checkPermi(['gs:round:edit'])" @click="handleUpdate(row)">修改</el-dropdown-item>
+                      <el-dropdown-item v-if="canChangeExam(row) && checkPermi(['gs:round:edit'])" @click="openChangeExam(row)">换考试</el-dropdown-item>
+                      <el-dropdown-item v-if="row.status === 'draft' && checkPermi(['gs:round:remove'])" @click="handleDelete(row)">
+                        <span class="danger-action">删除</span>
+                      </el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -101,8 +133,9 @@
     </template>
 
     <!-- 新增修改 -->
-    <el-dialog v-model="dialog.visible" :title="dialog.title" width="560px" append-to-body destroy-on-close>
-      <el-form ref="roundFormRef" :model="form" :rules="rules" label-width="100px">
+    <el-dialog v-model="dialog.visible" :title="dialog.title" class="round-edit-dialog" width="560px" append-to-body destroy-on-close :close-on-click-modal="!submitting" :close-on-press-escape="!submitting" :show-close="!submitting">
+      <el-form ref="roundFormRef" :model="form" :rules="rules" label-width="100px" :disabled="submitting">
+        <h3 class="form-section">基本信息</h3>
         <el-form-item label="项目" prop="projectId">
           <span v-if="project">{{ project.projectName }}</span>
           <el-select
@@ -120,6 +153,21 @@
             <el-option v-for="p in projects" :key="p.projectId" :label="p.projectName" :value="p.projectId" />
           </el-select>
         </el-form-item>
+        <el-form-item label="轮次名称" prop="roundName">
+          <el-input v-model="form.roundName" maxlength="100" placeholder="请输入轮次名称" />
+        </el-form-item>
+        <el-form-item label="起止日期" prop="startDate">
+          <el-date-picker
+            v-model="dateRange"
+            type="daterange"
+            value-format="YYYY-MM-DD"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <h3 class="form-section">问卷配置</h3>
         <el-form-item label="问卷" prop="questionnaireId">
           <el-select
             v-model="questionnaireId"
@@ -139,20 +187,7 @@
             <el-option v-for="v in versions" :key="v.versionId" :label="['v' + v.versionNo, v.versionName].filter(Boolean).join(' · ')" :value="v.versionId" />
           </el-select>
         </el-form-item>
-        <el-form-item label="轮次名称" prop="roundName">
-          <el-input v-model="form.roundName" maxlength="100" placeholder="请输入轮次名称" />
-        </el-form-item>
-        <el-form-item label="起止日期" prop="startDate">
-          <el-date-picker
-            v-model="dateRange"
-            type="daterange"
-            value-format="YYYY-MM-DD"
-            range-separator="至"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
-            style="width: 100%"
-          />
-        </el-form-item>
+        <h3 class="form-section">准入配置</h3>
         <el-form-item label="要求准入" prop="admissionRequired">
           <el-switch v-model="form.admissionRequired" @change="handleAdmissionChange" />
         </el-form-item>
@@ -165,14 +200,14 @@
       </el-form>
       <template #footer>
         <div class="dialog-footer">
-          <el-button @click="cancel">取 消</el-button>
-          <el-button type="primary" @click="submitForm">确 定</el-button>
+          <el-button :disabled="submitting" @click="cancel">取 消</el-button>
+          <el-button type="primary" :loading="submitting" @click="submitForm">确 定</el-button>
         </div>
       </template>
     </el-dialog>
 
     <!-- 换考试 -->
-    <el-dialog v-model="changeExam.visible" :title="'换考试：' + changeExam.roundName" width="520px" append-to-body destroy-on-close>
+    <el-dialog v-model="changeExam.visible" :title="'换考试：' + changeExam.roundName" class="round-edit-dialog" width="520px" append-to-body destroy-on-close>
       <el-select v-model="changeExam.versionId" placeholder="选择试卷版本，或不使用考试" clearable filterable :loading="changeExam.loading" style="width: 100%">
         <el-option v-for="o in changeExam.options" :key="String(o.versionId)" :label="o.paperName + ' v' + o.versionNo" :value="o.versionId" />
       </el-select>
@@ -184,7 +219,7 @@
     </el-dialog>
 
     <!-- 完结失败原因 -->
-    <el-dialog v-model="finishFail.visible" :title="'无法完结轮次：' + finishFail.roundName" width="560px" append-to-body>
+    <el-dialog v-model="finishFail.visible" :title="'无法完结轮次：' + finishFail.roundName" class="round-edit-dialog" width="560px" append-to-body>
       <el-alert title="以下原因需要先处理" type="warning" show-icon :closable="false" class="mb-2" />
       <ol class="finish-reasons">
         <li v-for="(line, i) in finishFail.lines" :key="i">{{ line }}</li>
@@ -206,10 +241,11 @@
 
 <script setup name="GsRound" lang="ts">
 import type { ProjectVO } from '@/api/gs/project/types';
+import { ArrowDown } from '@element-plus/icons-vue';
 import { checkPermi } from '@/utils/permission';
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
-import { listRound, listRoundProjectOptions, listRoundFormProjectOptions, addRound, updateRound, delRound, publishRound, closingRound, finishRound, listRoundExamOptions, changeRoundExam } from '@/api/gs/round';
+import { listRound, listRoundProjectOptions, listRoundFormProjectOptions, addRound, getRound, updateRound, delRound, publishRound, closingRound, finishRound, listRoundExamOptions, changeRoundExam } from '@/api/gs/round';
 import { RoundExamOptionVO, RoundForm, RoundQuery, RoundVO } from '@/api/gs/round/types';
 import { useRemoteOptions } from '../common/remoteOptions';
 import { listQuestionnaire, listQuestionnaireVersions } from '@/api/gs/questionnaire';
@@ -223,7 +259,7 @@ import { ROUND_STATUS, roundStatusOptions, statusMeta } from './status';
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 
 const props = defineProps<{ project?: ProjectVO; embeddedActionsOnly?: boolean }>();
-const emit = defineEmits<{ changed: [] }>();
+const emit = defineEmits<{ changed: []; created: [round: RoundVO] }>();
 const canChooseVersion = computed(() => !props.project || (
   props.project.status === '0' && checkPermi(['gs:questionnaire:list']) && checkPermi(['gs:questionnaire:query'])
 ));
@@ -237,6 +273,7 @@ const queryFormRef = ref<ElFormInstance>();
 const roundFormRef = ref<ElFormInstance>();
 
 const dialog = reactive<DialogOption>({ visible: false, title: '' });
+const submitting = ref(false);
 
 const initFormData: RoundForm = {
   roundId: undefined,
@@ -403,6 +440,7 @@ const resetQuery = () => {
 };
 
 const handleAdd = (paperId?: number | string) => {
+  if (submitting.value) return;
   reset();
   dialog.visible = true;
   dialog.title = '新增轮次';
@@ -414,6 +452,7 @@ const handleAdd = (paperId?: number | string) => {
 };
 
 const handleUpdate = async (row: RoundVO) => {
+  if (submitting.value) return;
   reset();
   Object.assign(form.value, {
     roundId: row.roundId,
@@ -435,26 +474,62 @@ const handleUpdate = async (row: RoundVO) => {
 };
 
 const submitForm = () => {
+  if (submitting.value) return;
   roundFormRef.value?.validate(async (valid: boolean) => {
-    if (!valid) return;
+    if (!valid || submitting.value) return;
     if (form.value.startDate > form.value.endDate) {
       proxy?.$modal.msgError('开始日期不能晚于结束日期');
       return;
     }
-    // 没开要求准入就不带考试；开了但没选，传 null 表示手工标记
     const payload: RoundForm = { ...form.value, examVersionId: form.value.admissionRequired ? form.value.examVersionId ?? null : null };
-    if (form.value.roundId) await updateRound(payload);
-    else await addRound(payload);
-    proxy?.$modal.msgSuccess('操作成功');
-    dialog.visible = false;
-    if (props.project && !form.value.roundId) {
-      queryParams.value.roundName = '';
-      queryParams.value.status = '';
-      queryParams.value.pageNum = 1;
+    submitting.value = true;
+    try {
+      if (payload.roundId) {
+        await updateRound(payload);
+        proxy?.$modal.msgSuccess('操作成功');
+        dialog.visible = false;
+      } else {
+        const { data: roundId } = await addRound(payload);
+        // 创建已经成功。关闭新建表单，避免详情请求失败时重复创建。
+        dialog.visible = false;
+        proxy?.$modal.msgSuccess('轮次已创建');
+        if (props.project) {
+          queryParams.value.roundName = '';
+          queryParams.value.status = '';
+          queryParams.value.pageNum = 1;
+        }
+        if (checkPermi(['gs:round:query'])) {
+          try {
+            if (roundId === undefined || roundId === null || roundId === '') throw new Error('创建结果缺少轮次编号');
+            const { data: round } = await getRound(roundId);
+            if (!round || String(round.roundId) !== String(roundId) || String(round.projectId) !== String(payload.projectId) || !belongsToProject(round)) {
+              throw new Error('创建结果与轮次详情不一致');
+            }
+            emit('created', round);
+            if (round.status === 'draft' && checkPermi(['gs:round:edit'])) handleStores(round);
+          } catch {
+            proxy?.$modal.msgWarning('轮次已创建，详情加载失败，请从轮次列表打开名单继续配置。');
+          }
+        }
+      }
+      await refreshAfterChange();
+    } finally {
+      submitting.value = false;
     }
-    await refreshAfterChange();
   });
 };
+
+const rosterAction = (row: RoundVO) => {
+  if (checkPermi(['gs:round:edit'])) {
+    if (row.status === 'draft') return '配置名单';
+    if (row.status === 'running') return '增补名单';
+  }
+  return '查看名单';
+};
+
+const hasMoreActions = (row: RoundVO) =>
+  (row.status === 'draft' && ((canChooseVersion.value && checkPermi(['gs:round:edit'])) || checkPermi(['gs:round:remove']))) ||
+  (canChangeExam(row) && checkPermi(['gs:round:edit']));
 
 const handleDelete = async (row: RoundVO) => {
   if (!(await ask(proxy?.$modal.confirm('是否确认删除轮次"' + row.roundName + '"？')))) return;
@@ -584,7 +659,46 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.exam-name { color: var(--text-muted); font-size: 12px; }
+:global(.round-edit-dialog.el-dialog) {
+  max-width: calc(100vw - var(--space-4));
+  min-width: 0;
+}
+.cell-stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cell-stack > * {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cell-meta {
+  color: var(--text-muted);
+  font-size: var(--el-font-size-small);
+}
+.round-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.round-row-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+.danger-action {
+  color: var(--el-color-danger);
+}
+.form-section {
+  margin: var(--space-4) 0 var(--space-3);
+  font-size: var(--el-font-size-base);
+  color: var(--text-primary);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.form-section:first-child {
+  margin-top: 0;
+}
 .form-tip { color: var(--text-muted); font-size: 12px; line-height: 1.5; margin-top: 4px; }
 .finish-reasons { margin: 0; padding-left: 20px; line-height: 1.8; }
 </style>

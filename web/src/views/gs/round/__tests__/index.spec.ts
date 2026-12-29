@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import * as Vue from 'vue';
 import ElementPlus, { ElSelect } from 'element-plus';
-import { addRound, finishRound, listRound, listRoundExamOptions, listRoundFormProjectOptions, listRoundProjectOptions, updateRound } from '@/api/gs/round';
+import { addRound, getRound, finishRound, listRound, listRoundExamOptions, listRoundFormProjectOptions, listRoundProjectOptions, updateRound } from '@/api/gs/round';
 import { listQuestionnaire, listQuestionnaireVersions } from '@/api/gs/questionnaire';
 import { listProject } from '@/api/gs/project';
 import { checkPermi } from '@/utils/permission';
@@ -10,7 +10,7 @@ import Round from '../index.vue';
 
 vi.mock('@/utils/permission', () => ({ checkPermi: vi.fn() }));
 vi.mock('@/api/gs/round', () => ({
-  listRound: vi.fn(), listRoundProjectOptions: vi.fn(), listRoundFormProjectOptions: vi.fn(), addRound: vi.fn(), updateRound: vi.fn(), finishRound: vi.fn(), listRoundExamOptions: vi.fn(), changeRoundExam: vi.fn()
+  listRound: vi.fn(), listRoundProjectOptions: vi.fn(), listRoundFormProjectOptions: vi.fn(), addRound: vi.fn(), getRound: vi.fn(), updateRound: vi.fn(), finishRound: vi.fn(), listRoundExamOptions: vi.fn(), changeRoundExam: vi.fn()
 }));
 vi.mock('@/api/gs/project', () => ({ listProject: vi.fn() }));
 vi.mock('@/api/gs/questionnaire', () => ({ listQuestionnaire: vi.fn(), listQuestionnaireVersions: vi.fn() }));
@@ -25,6 +25,7 @@ vi.mock('async-validator', async (original) => {
 enableAutoUnmount(afterEach);
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(checkPermi).mockReturnValue(true);
   vi.mocked(listRoundProjectOptions).mockResolvedValue({ rows: [{ projectId: 'A', projectName: '甲' }], total: 1 });
   vi.mocked(listRoundFormProjectOptions).mockResolvedValue({ rows: [{ projectId: 'A', projectName: '甲' }, { projectId: 'B', projectName: '乙' }], total: 2 });
   vi.mocked(listRoundExamOptions).mockResolvedValue({ data: [] } as any);
@@ -98,6 +99,10 @@ async function openRoundPage(permissions?: string[], currentProject?: typeof pro
           template: '<section v-if="modelValue" class="dialog"><slot /><slot name="footer" /></section>'
         },
         ElDrawer: true,
+        RoundRoster: { props: ['round'], template: '<div data-test="roster">{{ round.roundId }}</div>' },
+        ElDropdown: { template: '<div><slot /><slot name="dropdown" /></div>' },
+        ElDropdownMenu: { template: '<div><slot /></div>' },
+        ElDropdownItem: { template: '<button><slot /></button>' },
         'i-ep-upload-filled': true,
         RightToolbar: true,
         Pagination: true
@@ -146,6 +151,7 @@ describe('轮次问卷选版', () => {
     expect(selects()[2].props('modelValue')).toBeUndefined();
     await choose(2, 'v1');
     await click('确定');
+    expect(getRound).not.toHaveBeenCalled();
     expect(updateRound).toHaveBeenCalledWith(expect.objectContaining({ roundId: '1', projectId: 'A', versionId: 'v1' }));
   });
 
@@ -262,5 +268,47 @@ describe('项目内创建轮次', () => {
     const { wrapper } = await openRoundPage(reason === '缺新增权' ? [] : undefined, { ...project, status: reason === '归档' ? '1' : '0' });
     expect(wrapper.text()).not.toContain('创建轮次');
     expect(listQuestionnaire).not.toHaveBeenCalled();
+  });
+});
+
+describe('创建后按精确轮次打开名单', () => {
+  async function createRound(permissions = true, detailFails = false, wrongProject = false, canEdit = true) {
+    const { wrapper, click, choose } = await openDialog(1, '新增');
+    vi.mocked(checkPermi).mockImplementation((codes) => permissions && (canEdit || !(codes ?? []).includes('gs:round:edit')));
+    vi.mocked(addRound).mockResolvedValue({ data: '900000000000001' });
+    if (detailFails) vi.mocked(getRound).mockRejectedValue(new Error('详情加载失败'));
+    else vi.mocked(getRound).mockResolvedValue({ data: { ...draft, roundId: '900000000000001', projectId: wrongProject ? 'B' : 'A' } } as any);
+    await choose(0, 'A');
+    await choose(1, 'A1');
+    await wrapper.get('.dialog').get('input[placeholder="请输入轮次名称"]').setValue(draft.roundName);
+    wrapper.get('.dialog').getComponent({ name: 'ElDatePicker' }).vm.$emit('update:modelValue', [draft.startDate, draft.endDate]);
+    await flushPromises();
+    await click('确定');
+    return wrapper;
+  }
+
+  it('同名且新轮次不在列表时，使用新增返回的 ID 打开名单并通知项目', async () => {
+    const wrapper = await createRound();
+    expect(addRound).toHaveBeenCalledTimes(1);
+    expect(getRound).toHaveBeenCalledWith('900000000000001');
+    expect(wrapper.get('[data-test="roster"]').text()).toBe('900000000000001');
+    expect(wrapper.emitted('created')).toEqual([[expect.objectContaining({ roundId: '900000000000001', projectId: 'A' })]]);
+    expect(wrapper.emitted('changed')).toHaveLength(1);
+  });
+
+  it('只有名单查询权时仍通知项目，但不自动打开配置名单', async () => {
+    const wrapper = await createRound(true, false, false, false);
+    expect(wrapper.emitted('created')).toHaveLength(1);
+    expect(wrapper.find('[data-test="roster"]').exists()).toBe(false);
+    expect(wrapper.emitted('changed')).toHaveLength(1);
+  });
+
+  it.each(['加载失败', '项目不匹配', '缺查询权限'])('%s 时创建表单关闭，避免重复建轮', async (reason) => {
+    const wrapper = await createRound(reason !== '缺查询权限', reason === '加载失败', reason === '项目不匹配');
+    expect(addRound).toHaveBeenCalledTimes(1);
+    expect(wrapper.find('.dialog').exists()).toBe(false);
+    expect(wrapper.find('[data-test="roster"]').exists()).toBe(false);
+    expect(wrapper.emitted('created')).toBeUndefined();
+    expect(wrapper.emitted('changed')).toHaveLength(1);
   });
 });

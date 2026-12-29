@@ -11,7 +11,9 @@ import org.dromara.gs.review.domain.GsSettlementItem;
 import org.dromara.gs.review.mapper.GsSettlementItemMapper;
 import org.dromara.gs.round.domain.GsRound;
 import org.dromara.gs.round.mapper.GsRoundMapper;
+import org.dromara.gs.settlement.domain.GsSettlementBatch;
 import org.dromara.gs.settlement.domain.bo.GsBatchBo;
+import org.dromara.gs.settlement.domain.bo.GsBatchQueryBo;
 import org.dromara.gs.settlement.domain.bo.GsCompensationBo;
 import org.dromara.gs.settlement.mapper.GsSettlementBatchMapper;
 import org.dromara.gs.task.domain.GsTask;
@@ -68,10 +70,42 @@ class GsSettlementServiceTest {
         com.baomidou.mybatisplus.core.MybatisConfiguration cfg = new com.baomidou.mybatisplus.core.MybatisConfiguration();
         org.apache.ibatis.builder.MapperBuilderAssistant a = new org.apache.ibatis.builder.MapperBuilderAssistant(cfg, "");
         com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(a, GsSettlementItem.class);
+        com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(a, GsSettlementBatch.class);
         com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(a, GsAnswerSheet.class);
         com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(a, GsRound.class);
         com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(a, GsTask.class);
         com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(a, GsVisitor.class);
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void batchFiltersApplyBeforePagination() {
+        GsBatchQueryBo query = new GsBatchQueryBo();
+        query.setBatchNo(" 20261229 ");
+        query.setRoundId(5L);
+        java.util.Date begin = new java.util.Date(1000);
+        java.util.Date end = new java.util.Date(2000);
+        query.setBeginTime(begin);
+        query.setEndTime(end);
+        when(batchMapper.selectPage(any(Page.class), any(Wrapper.class))).thenAnswer(call -> {
+            Page<GsSettlementBatch> page = call.getArgument(0);
+            page.setTotal(21);
+            return page;
+        });
+
+        var result = service.batches(query, new PageQuery(10, 2));
+        ArgumentCaptor<Wrapper> wrapper = ArgumentCaptor.forClass(Wrapper.class);
+        ArgumentCaptor<Page> page = ArgumentCaptor.forClass(Page.class);
+        verify(batchMapper).selectPage(page.capture(), wrapper.capture());
+        assertEquals(2, page.getValue().getCurrent());
+        assertEquals(10, page.getValue().getSize());
+        assertEquals(21, result.getTotal());
+        assertTrue(params(wrapper.getValue()).containsAll(List.of("%20261229%", 5L, begin, end)));
+        String sql = wrapper.getValue().getSqlSegment();
+        assertTrue(sql.contains("batch_no LIKE"));
+        assertTrue(sql.contains("round_id ="));
+        assertTrue(sql.contains("create_time >="));
+        assertTrue(sql.contains("create_time <="));
     }
 
     @BeforeEach

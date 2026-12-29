@@ -10,6 +10,7 @@ import { markAdmission } from '@/api/gs/dispatch';
 import modal from '@/plugins/modal';
 import { checkPermi } from '@/utils/permission';
 import Workspace from '../ProjectWorkspace.vue';
+import Rounds from '../../round/index.vue';
 
 const { routeState, push, replace, openCreate, openRoster, identity, dynamicTenant } = vi.hoisted(() => ({
   routeState: { path: '/gs/project', query: {} as Record<string, string | undefined> },
@@ -441,6 +442,21 @@ describe('项目轮次导航与轮次详情', () => {
     await flushPromises();
     await wrapper.get('.round-list-heading [aria-label="创建审查轮次"]').trigger('click');
     expect(openCreate).toHaveBeenCalledWith('paper-two');
+  });
+
+  it('新建同名轮次后按返回的编号选中，名单由轮次组件打开一次', async () => {
+    const wrapper = await open();
+    const actions = wrapper.getComponent(Rounds);
+    const created = { ...rounds[3], roundId: '9123456789012345679', storeCount: 0 };
+    actions.vm.$emit('created', { ...created, projectId: 'other' });
+    expect(push).not.toHaveBeenCalled();
+    vi.mocked(listRound).mockResolvedValueOnce({ rows: [...rounds, created], total: rounds.length + 1 } as any);
+    actions.vm.$emit('created', created);
+    actions.vm.$emit('changed');
+    await flushPromises();
+    expect(route.query).toMatchObject({ projectId, questionnaireId: 'paper-two', roundId: created.roundId });
+    expect(listRoundStores).toHaveBeenLastCalledWith(created.roundId);
+    expect(openRoster).not.toHaveBeenCalled();
   });
 
   it('按名称或编码搜索门店时保留状态筛选，清空恢复本轮结果', async () => {

@@ -31,6 +31,13 @@ export const statusMeta = (map: Record<string, StatusMeta>, value?: string): Sta
 
 export const toOptions = (map: Record<string, StatusMeta>) => Object.entries(map).map(([value, m]) => ({ value, label: m.label }));
 
+/** 仅用于显示身份证号，保留前三后四位和原长度。 */
+export const maskIdCard = (value?: string | null): string => {
+  if (!value) return '-';
+  if (value.length <= 7) return '*'.repeat(value.length);
+  return `${value.slice(0, 3)}${'*'.repeat(value.length - 7)}${value.slice(-4)}`;
+};
+
 const ID_CARD_WEIGHTS = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
 const ID_CARD_CHECK_CODES = ['1', '0', 'X', '9', '8', '7', '6', '5', '4', '3', '2'];
 

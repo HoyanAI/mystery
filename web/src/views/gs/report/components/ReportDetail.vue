@@ -1,6 +1,32 @@
 <template>
   <div v-loading="loading" class="report-detail">
     <template v-if="detail">
+      <header class="report-overview">
+        <div class="report-identity">
+          <div>
+            <h2>{{ detail.storeName }}</h2>
+            <div class="identity-meta"><span>{{ detail.storeCode }}</span><span>{{ detail.roundName }}</span></div>
+          </div>
+          <div class="version-field">
+            <span class="muted">报告版本</span>
+            <el-select v-model="versionNo" size="small" aria-label="报告版本" @change="onVersionChange">
+              <el-option v-for="v in detail.versions" :key="v.versionNo" :label="versionLabel(v)" :value="v.versionNo" />
+            </el-select>
+          </div>
+        </div>
+        <div class="report-result">
+          <span class="muted">总分</span>
+          <b class="total">{{ scoreText(detail.total) }}</b>
+          <el-tag :type="passMeta(detail.passed).type">{{ passMeta(detail.passed).label }}</el-tag>
+          <span class="muted">合格线 {{ scoreText(detail.passLine) }}</span>
+        </div>
+      </header>
+      <dl class="report-meta">
+        <div><dt>大区 / 小区</dt><dd>{{ detail.region || '-' }} / {{ detail.subRegion || '-' }}</dd></div>
+        <div><dt>省 / 市</dt><dd>{{ detail.province || '-' }} / {{ detail.city || '-' }}</dd></div>
+        <div><dt>放行时间</dt><dd>{{ proxy?.parseTime(detail.releasedTime) }}</dd></div>
+        <div><dt>地址</dt><dd>{{ detail.address || '-' }}</dd></div>
+      </dl>
       <el-alert v-if="showAppeal" :type="appealAlertType" :closable="false" show-icon class="appeal-bar">
         <template #title>
           <span v-if="detail.appeal.openAppealId">
@@ -15,83 +41,67 @@
           <span v-else>不能申诉：{{ detail.appeal.reason || '—' }}</span>
         </template>
       </el-alert>
-      <el-descriptions :column="4" border size="small">
-        <el-descriptions-item label="轮次">{{ detail.roundName }}</el-descriptions-item>
-        <el-descriptions-item label="门店">{{ detail.storeCode }} {{ detail.storeName }}</el-descriptions-item>
-        <el-descriptions-item label="大区 / 小区">{{ detail.region || '-' }} / {{ detail.subRegion || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="省 / 市">{{ detail.province || '-' }} / {{ detail.city || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="放行时间">{{ proxy?.parseTime(detail.releasedTime) }}</el-descriptions-item>
-        <el-descriptions-item label="地址" :span="2">{{ detail.address || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="总分">
-          <b class="total">{{ scoreText(detail.total) }}</b>
-          <el-tag :type="passMeta(detail.passed).type" class="ml-2">{{ passMeta(detail.passed).label }}</el-tag>
-          <span class="muted ml-2">合格线 {{ scoreText(detail.passLine) }}</span>
-        </el-descriptions-item>
-        <el-descriptions-item label="报告版本">
-          <el-select v-model="versionNo" size="small" style="width: 150px" @change="onVersionChange">
-            <el-option v-for="v in detail.versions" :key="v.versionNo" :label="versionLabel(v)" :value="v.versionNo" />
-          </el-select>
-        </el-descriptions-item>
-      </el-descriptions>
-
-      <div class="modules">
-        <div v-for="m in detail.modules" :key="m.moduleKey" class="module-bar">
-          <span class="name">{{ m.title }}</span>
-          <el-progress :percentage="m.skipped ? 0 : moduleBarPercent(m.score)" :show-text="false" :stroke-width="10" class="bar" />
-          <span class="val">{{ m.skipped ? '已跳过' : scoreText(m.score) }}</span>
-        </div>
-      </div>
-
       <el-tabs v-model="tab">
         <el-tab-pane label="报告内容" name="content">
-          <el-collapse v-model="openModules">
-            <el-collapse-item v-for="g in detail.modules" :key="g.moduleKey" :name="g.moduleKey">
-              <template #title>
-                <b>{{ g.title }}</b>
-                <el-tag v-if="g.skipped" size="small" type="info" class="ml-2">已跳过</el-tag>
-                <span v-else class="muted ml-2">得分 {{ scoreText(g.score) }}</span>
-              </template>
-              <el-empty v-if="!g.questions?.length" description="没有题目" :image-size="40" />
-              <div v-for="q in g.questions" :key="q.questionKey" class="q" :class="{ skipped: q.skipped }">
-                <div class="q-head">
-                  <span class="q-title">{{ q.title }}</span>
-                  <el-tag v-if="q.hiddenFromClient" size="small" type="info" class="ml-2">客户不可见</el-tag>
-                  <el-tag v-if="q.skipped" size="small" type="info" class="ml-2">已跳过</el-tag>
-                  <span class="q-score">{{ questionScoreText(q.score, q.maxScore) }}</span>
-                </div>
-                <div v-if="q.answerText !== null && q.answerText !== undefined || q.skipped" class="q-answer">{{ q.skipped ? '—' : q.answerText || '未作答' }}</div>
-                <div v-if="q.attachments?.length" class="atts">
-                  <div v-for="a in q.attachments" :key="a.attachmentId" class="att">
-                    <template v-if="att[String(a.attachmentId)]?.url">
-                      <el-image
-                        v-if="kindOf(a) === 'image'"
-                        :src="att[String(a.attachmentId)].url"
-                        :preview-src-list="[att[String(a.attachmentId)].url]"
-                        fit="cover"
-                        class="thumb"
-                        preview-teleported
-                      />
-                      <audio v-else-if="kindOf(a) === 'audio'" :src="att[String(a.attachmentId)].url" controls preload="none" />
-                      <video v-else-if="kindOf(a) === 'video'" :src="att[String(a.attachmentId)].url" controls preload="none" class="video" />
-                      <el-link v-else type="primary" :href="att[String(a.attachmentId)].url" :download="a.fileName" target="_blank">下载 {{ a.fileName }}</el-link>
-                    </template>
-                    <template v-else-if="a.cleared">
-                      <el-button size="small" disabled>已清理（超过保存期限）</el-button>
-                    </template>
-                    <template v-else-if="a.allowed === false">
-                      <el-button size="small" disabled>无权限查看{{ a.audio ? '录音' : '附件' }}</el-button>
-                    </template>
-                    <template v-else>
-                      <el-button size="small" :loading="att[String(a.attachmentId)]?.loading" @click="loadAtt(a)">
-                        {{ a.audio ? '播放录音' : '查看' }}：{{ a.fileName }}
-                      </el-button>
-                      <span v-if="att[String(a.attachmentId)]?.error" class="err">{{ att[String(a.attachmentId)].error }}</span>
-                    </template>
+          <div class="content-layout">
+            <nav class="module-directory" aria-label="模块目录">
+              <h3>模块目录</h3>
+              <button v-for="m in detail.modules" :key="m.moduleKey" type="button" class="module-link" @click="goModule(m.moduleKey)">
+                <span class="module-label"><span>{{ m.title }}</span><strong>{{ m.skipped ? '已跳过' : scoreText(m.score) }}</strong></span>
+                <el-progress :percentage="m.skipped ? 0 : moduleBarPercent(m.score)" :show-text="false" />
+              </button>
+            </nav>
+            <div ref="contentRef" class="report-content">
+              <el-collapse v-model="openModules">
+                <el-collapse-item v-for="g in detail.modules" :key="g.moduleKey" :name="g.moduleKey" :data-module="g.moduleKey">
+                  <template #title>
+                    <b>{{ g.title }}</b>
+                    <el-tag v-if="g.skipped" size="small" type="info" class="ml-2">已跳过</el-tag>
+                    <span v-else class="muted ml-2">得分 {{ scoreText(g.score) }}</span>
+                  </template>
+                  <el-empty v-if="!g.questions?.length" description="没有题目" :image-size="40" />
+                  <div v-for="q in g.questions" :key="q.questionKey" class="q" :class="{ skipped: q.skipped }">
+                    <div class="q-head">
+                      <span class="q-title">{{ q.title }}</span>
+                      <el-tag v-if="q.hiddenFromClient" size="small" type="info" class="ml-2">客户不可见</el-tag>
+                      <el-tag v-if="q.skipped" size="small" type="info" class="ml-2">已跳过</el-tag>
+                      <span class="q-score">得分 {{ questionScoreText(q.score, q.maxScore) }}</span>
+                    </div>
+                    <div v-if="q.answerText !== null && q.answerText !== undefined || q.skipped" class="q-answer">{{ q.skipped ? '—' : q.answerText || '未作答' }}</div>
+                    <div v-if="q.attachments?.length" class="atts">
+                      <div v-for="a in q.attachments" :key="a.attachmentId" class="att">
+                        <template v-if="att[String(a.attachmentId)]?.url">
+                          <el-image
+                            v-if="kindOf(a) === 'image'"
+                            :src="att[String(a.attachmentId)].url"
+                            :preview-src-list="[att[String(a.attachmentId)].url]"
+                            fit="cover"
+                            class="thumb"
+                            preview-teleported
+                          />
+                          <audio v-else-if="kindOf(a) === 'audio'" :src="att[String(a.attachmentId)].url" controls preload="none" />
+                          <video v-else-if="kindOf(a) === 'video'" :src="att[String(a.attachmentId)].url" controls preload="none" class="video" />
+                          <el-link v-else type="primary" :href="att[String(a.attachmentId)].url" :download="a.fileName" target="_blank">下载 {{ a.fileName }}</el-link>
+                        </template>
+                        <template v-else-if="a.cleared">
+                          <el-button size="small" disabled>已清理（超过保存期限）</el-button>
+                        </template>
+                        <template v-else-if="a.allowed === false">
+                          <el-button size="small" disabled>无权限查看{{ a.audio ? '录音' : '附件' }}</el-button>
+                        </template>
+                        <template v-else>
+                          <el-button size="small" :loading="att[String(a.attachmentId)]?.loading" @click="loadAtt(a)">
+                            {{ a.audio ? '播放录音' : '查看' }}：{{ a.fileName }}
+                          </el-button>
+                          <span v-if="att[String(a.attachmentId)]?.error" class="err">{{ att[String(a.attachmentId)].error }}</span>
+                        </template>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
-            </el-collapse-item>
-          </el-collapse>
+                </el-collapse-item>
+              </el-collapse>
+            </div>
+          </div>
         </el-tab-pane>
 
         <el-tab-pane v-if="staff" :label="'上传的报告（' + detail.files.length + '）'" name="files">
@@ -136,6 +146,7 @@
 </template>
 
 <script setup lang="ts">
+import { nextTick } from 'vue';
 import { fetchReportBlob, getReportAttachmentUrl, getReportDetail, getReportFileUrl } from '@/api/gs/report';
 import type { ReportAttachment, ReportDetail, ReportVersion } from '@/api/gs/report/types';
 import { checkPermi } from '@/utils/permission';
@@ -145,7 +156,7 @@ import ReportFiles from './ReportFiles.vue';
 import { fileKind, mediaKindOf, moduleBarPercent, needsAuthFetch, passMeta, questionScoreText, scoreText } from '../report';
 
 const props = defineProps<{ taskId: number | string; staff: boolean }>();
-const emit = defineEmits<{ (e: 'loaded', d: ReportDetail): void }>();
+const emit = defineEmits<{ (e: 'loaded', d: ReportDetail): void; (e: 'open-appeal'): void }>();
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 
@@ -156,6 +167,14 @@ const detail = ref<ReportDetail>();
 const versionNo = ref<number>();
 const tab = ref('content');
 const openModules = ref<string[]>([]);
+const contentRef = ref<HTMLElement>();
+
+const goModule = async (key: string) => {
+  if (!openModules.value.includes(key)) openModules.value = [...openModules.value, key];
+  await nextTick();
+  const module = Array.from(contentRef.value?.querySelectorAll<HTMLElement>('[data-module]') ?? []).find((item) => item.dataset.module === key);
+  module?.scrollIntoView({ block: 'start' });
+};
 const att = reactive<Record<string, { url?: string; loading?: boolean; error?: string }>>({});
 const preview = reactive({ visible: false, title: '', url: '' });
 let blobUrls: string[] = [];
@@ -208,9 +227,11 @@ const submitAppealForm = async () => {
     appealDlg.loading = false;
   }
 };
-const goAppeal = () => {
+const goAppeal = async () => {
   const id = detail.value?.appeal?.openAppealId;
-  if (id) router.push({ path: '/gs-portal/appeal', query: { appealId: String(id) } });
+  if (!id) return;
+  const failure = await router.push({ path: '/gs-portal/appeal', query: { appealId: String(id) } });
+  if (!failure) emit('open-appeal');
 };
 
 const onVersionChange = (v: number) => load(v);
@@ -291,25 +312,59 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.total { font-size: 20px; }
-.appeal-bar { margin-bottom: 12px; }
-.muted { color: var(--el-text-color-secondary); font-size: 12px; }
-.ml-2 { margin-left: 8px; }
-.modules { margin: 12px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 6px 24px; }
-.module-bar { display: flex; align-items: center; gap: 8px; }
-.module-bar .name { width: 120px; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.module-bar .bar { flex: 1; }
-.module-bar .val { width: 56px; text-align: right; flex: none; }
-.q { padding: 8px 0; border-bottom: 1px solid var(--el-border-color-lighter); }
-.q.skipped { opacity: 0.5; }
-.q-head { display: flex; align-items: center; }
-.q-title { font-weight: 500; }
-.q-score { margin-left: auto; color: var(--el-text-color-secondary); }
-.q-answer { margin-top: 4px; white-space: pre-wrap; word-break: break-all; }
-.atts { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.att { display: flex; align-items: center; gap: 6px; }
-.thumb { width: 96px; height: 96px; border-radius: 4px; }
-.video { max-width: 320px; }
-.err { color: var(--el-color-danger); font-size: 12px; }
+.report-overview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  padding: var(--space-3) 0;
+}
+.report-identity { display: flex; flex: 1 1 auto; align-items: center; flex-wrap: wrap; gap: var(--space-4); min-width: 0; }
+.report-identity h2 { margin: 0; font-size: var(--fs-page-title); overflow-wrap: anywhere; }
+.identity-meta { color: var(--text-secondary); display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.version-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: min(12rem, 100%); }
+.report-result { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.total { font-size: var(--fs-page-title); color: var(--color-primary); }
+.appeal-bar { margin-bottom: var(--space-3); }
+.muted { color: var(--text-secondary); font-size: var(--fs-meta); }
+.ml-2 { margin-left: var(--space-2); }
+.report-meta { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); margin: var(--space-3) 0; }
+.report-meta div { min-width: 0; }
+.report-meta dt { color: var(--text-secondary); font-size: var(--fs-meta); }
+.report-meta dd { margin: 0; overflow-wrap: anywhere; }
+.content-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: var(--space-4); align-items: start; }
+.module-directory { display: grid; gap: var(--space-1); padding: var(--space-3); background: var(--surface-container-low); border-radius: var(--radius-sm); max-height: 58vh; overflow-y: auto; }
+.module-directory h3 { margin: 0 0 var(--space-2); font-size: var(--fs-section); }
+.module-link { display: grid; gap: var(--space-1); padding: var(--space-2); border: 0; border-radius: var(--radius-sm); background: transparent; font: inherit; color: var(--text-primary); cursor: pointer; text-align: left; }
+.module-link:hover, .module-link:focus-visible { background: var(--color-primary-soft); }
+.module-label { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
+.module-label span { overflow-wrap: anywhere; }
+.module-label strong { flex: none; }
+.report-content { min-width: 0; max-height: 58vh; overflow-y: auto; }
+.report-content :deep(.el-collapse-item__header) { min-height: var(--row-min-height); height: auto; line-height: var(--lh-body); padding-block: var(--space-2); }
+.q { padding: var(--space-3) 0; border-bottom: 1px solid var(--el-border-color-lighter); }
+.q:last-child { border-bottom: 0; }
+.q.skipped { color: var(--text-secondary); }
+.q-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); }
+.q-head .ml-2 { margin-left: 0; }
+.q-title { flex: 1 1 60%; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.q-score { margin-left: auto; font-weight: 600; color: var(--text-primary); }
+.q-answer { margin-top: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--surface-container-low); border-radius: var(--radius-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+.atts { margin-top: var(--space-2); display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.att { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; max-width: 100%; }
+.att :deep(.el-button) { height: auto; min-height: var(--control-height-sm); max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.att :deep(.el-button > span) { min-width: 0; }
+.att audio, .att :deep(.el-link) { max-width: 100%; overflow-wrap: anywhere; }
+.thumb { width: 96px; height: 96px; border-radius: var(--radius-sm); }
+.video { max-width: min(100%, 320px); }
+.err { color: var(--el-color-danger); font-size: var(--fs-meta); }
 .pdf { width: 100%; height: 78vh; border: 0; }
+@media (max-width: 767px) {
+  .content-layout { grid-template-columns: minmax(0, 1fr); }
+  .module-directory { max-height: none; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+  .report-content { max-height: none; overflow: visible; }
+  .module-directory h3 { grid-column: 1 / -1; }
+}
 </style>

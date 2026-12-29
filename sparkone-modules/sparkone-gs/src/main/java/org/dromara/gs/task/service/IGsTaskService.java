@@ -7,6 +7,7 @@ import org.dromara.gs.task.domain.bo.GsTaskBo;
 import org.dromara.gs.task.domain.vo.GsPriceResultVo;
 import org.dromara.gs.task.domain.vo.GsTaskDetailVo;
 import org.dromara.gs.task.domain.vo.GsTaskVo;
+import org.dromara.gs.task.domain.vo.GsDispatchPageVo;
 
 import java.util.Map;
 
@@ -28,6 +29,8 @@ public interface IGsTaskService {
 
     /** 派店工作台的执行中轮次任务。 */
     TableDataInfo<GsTaskVo> selectDispatchPage(Long roundId, boolean onlyUnassigned, String city, String keyword, PageQuery pageQuery);
+
+    GsDispatchPageVo selectDispatchStagePage(Long roundId, String stage, String city, String keyword, PageQuery pageQuery);
 
     /** 任务详情（含调价记录与审计日志） */
     GsTaskDetailVo selectById(Long taskId);

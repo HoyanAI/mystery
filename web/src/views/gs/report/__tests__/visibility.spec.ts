@@ -17,7 +17,10 @@ vi.mock('@/api/gs/report', () => ({
   listReportRounds: async () => ({ data: [{ roundId: 1, roundName: '十二月巡检' }] }),
   listReportTasks: async () => ({ rows: [{ taskId: 2, storeName: '长宁店', publishedFileCount: 1 }], total: 1 }),
   getReportDetail: async () => ({ data: {
-    storeName: '长宁店', versionNo: 1, versions: [{ versionNo: 1 }], modules: [],
+    storeName: '长宁店', versionNo: 1, versions: [{ versionNo: 1 }], modules: [
+      { moduleKey: 'a', title: '环境', score: 80, questions: [{ questionKey: '1', title: '门店清洁', answerText: '清洁', score: 8, maxScore: 10 }] },
+      { moduleKey: 'b', title: '服务', skipped: true, questions: [{ questionKey: '2', title: '服务问候', skipped: true }] }
+    ],
     files: [{ fileName: '内部报告.pdf', versionNo: 1 }], appeal: { canAppeal: true }
   } })
 }));
@@ -56,5 +59,14 @@ it.each([
   await flushPromises();
   expect(wrapper.findAll('[role="tab"]').map(tab => tab.text())).toEqual(tabs);
   expect(wrapper.get('.report-detail').text()).toContain('发起申诉');
+  expect(wrapper.get('.module-directory').text()).toContain('环境');
+  expect(wrapper.get('.report-content').text()).toContain('得分 8 / 10');
+  const skippedModule = wrapper.get('[data-module="b"]');
+  const scrollIntoView = vi.fn();
+  Object.defineProperty(skippedModule.element, 'scrollIntoView', { value: scrollIntoView });
+  await wrapper.findAll('.module-link')[1].trigger('click');
+  await flushPromises();
+  expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+  expect(skippedModule.get('[role="button"]').attributes('aria-expanded')).toBe('true');
   if (tenantId !== '000000') expect(wrapper.text()).not.toContain('内部报告.pdf');
 });
