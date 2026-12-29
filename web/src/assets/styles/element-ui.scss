@@ -90,6 +90,10 @@
 
 .el-overlay-message-box .el-message-box {
   padding-inline: var(--space-4);
+
+  .el-message-box__status.el-message-box-icon--warning {
+    display: none;
+  }
 }
 
 .el-dropdown-menu {
