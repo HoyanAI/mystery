@@ -1,8 +1,7 @@
 <template>
-  <div class="app-container p-2">
-    <PageHeader title="平台黑名单" subtitle="管理被平台拉黑的身份证号" />
+  <div class="list-page">
     <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
-      <SurfaceCard v-show="showSearch" tier="lowest" class="filter-card">
+      <SurfaceCard v-show="showSearch" class="filter-card">
         <el-form ref="queryFormRef" :model="queryParams" :inline="true">
           <el-form-item label="姓名" prop="realName">
             <el-input v-model="queryParams.realName" placeholder="请输入姓名" clearable @keyup.enter="handleQuery" />
@@ -13,22 +12,20 @@
             </el-select>
           </el-form-item>
           <el-form-item>
-            <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+            <el-button icon="Search" @click="handleQuery">搜索</el-button>
+            <el-button @click="resetQuery">重置</el-button>
           </el-form-item>
         </el-form>
       </SurfaceCard>
     </transition>
 
-    <SurfaceCard tier="lowest" no-pad class="table-card">
-      <div class="table-actions">
-        <el-row class="mb8 list-toolbar">
-          <el-col :span="1.5">
-            <el-button v-hasPermi="['gs:blacklist:add']" type="primary" icon="Plus" @click="handleAdd">按身份证号拉黑</el-button>
-          </el-col>
+    <SurfaceCard class="table-card">
+      <PageHeader title="平台黑名单" :total="total">
+        <template #actions>
+          <el-button v-hasPermi="['gs:blacklist:add']" type="primary" icon="Plus" @click="handleAdd">按身份证号拉黑</el-button>
           <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
-        </el-row>
-      </div>
+        </template>
+      </PageHeader>
       <el-table v-loading="loading" border :data="blacklistList">
         <el-table-column label="姓名" align="center" prop="realName" />
         <el-table-column label="身份证号" align="center" prop="idCard" width="190" />
@@ -250,10 +247,3 @@ onMounted(() => {
   getList();
 });
 </script>
-
-<style scoped>
-.filter-card { margin-bottom: var(--space-4, 16px); }
-.table-card :deep(.el-table) { border-radius: var(--radius-lg, 16px) var(--radius-lg, 16px) 0 0; }
-.table-actions { padding: 16px 16px 0; }
-.table-pagination { padding: 0 16px 16px; display: flex; justify-content: flex-end; }
-</style>

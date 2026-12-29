@@ -1,6 +1,5 @@
 <template>
-  <div :class="{ 'app-container p-2': !round }">
-    <PageHeader v-if="!round" title="派店" subtitle="给待分配的单店任务邀请访问员、确认承接人，并维护本轮准入记录" />
+  <div :class="{ 'list-page': !round }">
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_ROUND" type="warning" show-icon :closable="false" class="mb-2" />
     <template v-else-if="!initialTask">
       <SurfaceCard v-if="!round" tier="lowest" class="filter-card">
@@ -24,7 +23,7 @@
         </el-form>
       </SurfaceCard>
 
-      <SurfaceCard tier="lowest" class="table-card">
+      <SurfaceCard tier="lowest" :class="round ? 'dispatch-card' : 'table-card'">
         <el-tabs v-model="activeTab" @tab-change="handleTabChange">
           <el-tab-pane label="派店" name="dispatch">
             <el-form :inline="true" class="task-filters" @submit.prevent="handleTaskQuery">
@@ -47,12 +46,14 @@
             </el-form>
             <el-empty v-if="!roundId" description="请先选择轮次" />
             <template v-else>
-              <div v-if="canInviteVisitors" class="batch-toolbar">
-                <el-button type="primary" :disabled="!selectedTasks.length || taskLoading" @click="openBatch">批量派店</el-button>
-                <span aria-live="polite">已选 {{ selectedTasks.length }} 家门店</span>
-                <el-button v-if="selectedTasks.length" link type="primary" @click="taskTable?.clearSelection()">清空选择</el-button>
-                <span class="batch-hint">可跨页选择待分配门店，向同一访问员发送邀请</span>
-              </div>
+              <PageHeader title="单店任务" :total="taskTotal">
+                <template v-if="canInviteVisitors" #actions>
+                  <span class="batch-hint">可跨页选择待分配门店，向同一访问员发送邀请</span>
+                  <span aria-live="polite">已选 {{ selectedTasks.length }} 家门店</span>
+                  <el-button v-if="selectedTasks.length" link type="primary" @click="taskTable?.clearSelection()">清空选择</el-button>
+                  <el-button type="primary" :disabled="!selectedTasks.length || taskLoading" @click="openBatch">批量派店</el-button>
+                </template>
+              </PageHeader>
               <el-table
                 ref="taskTable"
                 class="dispatch-tasks"
@@ -530,10 +531,13 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.task-filters :deep(.el-form-item) {
-  margin: 0 16px 12px 0;
+.dispatch-card {
+  padding: var(--space-4);
 }
-.batch-toolbar,
+.task-filters :deep(.el-form-item) {
+  margin: 0 var(--space-4) var(--space-3) 0;
+}
+
 .batch-stores {
   display: flex;
   flex-wrap: wrap;
@@ -542,6 +546,7 @@ onMounted(() => {
   margin-bottom: 12px;
 }
 .batch-hint {
+  align-self: center;
   color: var(--text-muted);
   font-size: 13px;
 }

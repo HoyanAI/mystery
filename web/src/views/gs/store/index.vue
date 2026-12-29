@@ -1,71 +1,54 @@
 <template>
-  <div class="store-page">
-    <PageHeader title="门店库">
-      <template v-if="!defaultTenant" #actions>
-        <el-button v-hasPermi="['gs:store:import']" icon="Upload" @click="handleImport">导入</el-button>
-        <el-button v-hasPermi="['gs:store:export']" icon="Download" @click="handleExport">导出</el-button>
-        <el-button v-hasPermi="['gs:store:add']" type="primary" icon="Plus" @click="handleAdd">新增门店</el-button>
-      </template>
-    </PageHeader>
+  <div class="list-page store-page">
+    <PageHeader v-if="defaultTenant" title="门店库" />
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP" type="warning" show-icon :closable="false" />
     <template v-else>
       <SurfaceCard class="filter-card">
-        <el-form :model="queryParams" class="store-filter" @submit.prevent="handleQuery">
-          <div class="filter-row">
-            <el-form-item label="门店编码" prop="storeCode">
-              <el-input v-model="queryParams.storeCode" placeholder="请输入门店编码" clearable />
-            </el-form-item>
-            <el-form-item label="门店名称" prop="storeName">
-              <el-input v-model="queryParams.storeName" placeholder="请输入门店名称" clearable />
-            </el-form-item>
-            <el-form-item label="城市" prop="city">
-              <el-input v-model="queryParams.city" placeholder="请输入城市" clearable />
-            </el-form-item>
-            <div class="filter-actions">
-              <el-button
-                :type="showMoreFilters ? 'primary' : 'default'"
-                :plain="showMoreFilters"
-                :aria-expanded="showMoreFilters"
-                aria-controls="store-more-filters"
-                @click="showMoreFilters = !showMoreFilters"
-              >
-                更多筛选{{ appliedMoreCount ? '（' + appliedMoreCount + '）' : '' }}
-                <el-icon><ArrowUp v-if="showMoreFilters" /><ArrowDown v-else /></el-icon>
-              </el-button>
-              <el-button icon="Search" native-type="submit">搜索</el-button>
-              <el-button @click="resetQuery">重置</el-button>
-              <el-button icon="Refresh" @click="getList">刷新</el-button>
-            </div>
-          </div>
-          <div v-show="showMoreFilters" id="store-more-filters" class="filter-row more-filters">
-            <el-form-item label="大区" prop="region">
-              <el-input v-model="queryParams.region" placeholder="请输入大区" clearable />
-            </el-form-item>
-            <el-form-item label="小区" prop="subRegion">
-              <el-input v-model="queryParams.subRegion" placeholder="请输入小区" clearable />
-            </el-form-item>
-            <el-form-item label="状态" prop="status">
-              <el-select v-model="queryParams.status" placeholder="门店状态" clearable>
-                <el-option v-for="opt in statusOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
-              </el-select>
-            </el-form-item>
-          </div>
+        <el-form :model="queryParams" :inline="true" @submit.prevent="handleQuery">
+          <el-form-item label="门店编码" prop="storeCode">
+            <el-input v-model="queryParams.storeCode" placeholder="请输入门店编码" clearable />
+          </el-form-item>
+          <el-form-item label="门店名称" prop="storeName">
+            <el-input v-model="queryParams.storeName" placeholder="请输入门店名称" clearable />
+          </el-form-item>
+          <el-form-item label="城市" prop="city">
+            <el-input v-model="queryParams.city" placeholder="请输入城市" clearable />
+          </el-form-item>
+          <ListFilterActions :applied-count="appliedMoreCount">
+            <el-button icon="Search" native-type="submit">搜索</el-button>
+            <el-button @click="resetQuery">重置</el-button>
+            <el-button icon="Refresh" @click="getList">刷新</el-button>
+            <template #more>
+              <el-form-item label="大区" prop="region">
+                <el-input v-model="queryParams.region" placeholder="请输入大区" clearable />
+              </el-form-item>
+              <el-form-item label="小区" prop="subRegion">
+                <el-input v-model="queryParams.subRegion" placeholder="请输入小区" clearable />
+              </el-form-item>
+              <el-form-item label="状态" prop="status">
+                <el-select v-model="queryParams.status" placeholder="门店状态" clearable>
+                  <el-option v-for="opt in statusOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+                </el-select>
+              </el-form-item>
+            </template>
+          </ListFilterActions>
         </el-form>
       </SurfaceCard>
 
       <SurfaceCard class="table-card">
         <div ref="tableContainer" class="table-content">
-          <div class="table-toolbar">
-            <div class="table-summary">
-              <strong>门店列表</strong>
-              <span>共 {{ total }} 家</span>
-            </div>
-            <div v-if="ids.length" class="selection-actions">
-              <span>已选 {{ ids.length }} 家</span>
-              <el-button link type="primary" @click="tableRef?.clearSelection()">清空选择</el-button>
-              <el-button v-hasPermi="['gs:store:remove']" type="danger" plain icon="Delete" @click="handleDelete()">批量删除</el-button>
-            </div>
-          </div>
+          <PageHeader title="门店库" :total="total" unit="家">
+            <template #actions>
+              <div v-if="ids.length" class="selection-actions">
+                <span>已选 {{ ids.length }} 家</span>
+                <el-button link type="primary" @click="tableRef?.clearSelection()">清空选择</el-button>
+                <el-button v-hasPermi="['gs:store:remove']" type="danger" plain icon="Delete" @click="handleDelete()">批量删除</el-button>
+              </div>
+              <el-button v-hasPermi="['gs:store:import']" icon="Upload" @click="handleImport">导入</el-button>
+              <el-button v-hasPermi="['gs:store:export']" icon="Download" @click="handleExport">导出</el-button>
+              <el-button v-hasPermi="['gs:store:add']" type="primary" icon="Plus" @click="handleAdd">新增门店</el-button>
+            </template>
+          </PageHeader>
           <el-alert v-if="loadFailed" type="error" :closable="false" show-icon>
             <template #title>门店加载失败，请重试。<el-button link type="primary" @click="getList">重新加载</el-button></template>
           </el-alert>
@@ -197,9 +180,10 @@
 </template>
 
 <script setup name="GsStore" lang="ts">
-import { ArrowDown, ArrowUp } from '@element-plus/icons-vue';
+import { ArrowDown } from '@element-plus/icons-vue';
 import { useElementSize } from '@vueuse/core';
 import type { TableInstance } from 'element-plus';
+import ListFilterActions from '@/components/common/ListFilterActions.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import StoreEditor from './StoreEditor.vue';
@@ -217,7 +201,6 @@ const defaultTenant = computed(() => isDefaultTenant());
 const storeList = ref<StoreVO[]>([]);
 const loading = ref(false);
 const loadFailed = ref(false);
-const showMoreFilters = ref(false);
 const ids = ref<Array<number | string>>([]);
 const detailStore = ref<StoreVO>();
 const canEdit = computed(() => checkPermi(['gs:store:edit']));
@@ -383,46 +366,6 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.store-page :deep(.page-header) {
-  margin-bottom: var(--space-3);
-}
-.store-page :deep(.page-header h1) {
-  font-size: var(--fs-page-title);
-  line-height: var(--lh-page-title);
-}
-.store-page :deep(.surface-card) {
-  padding: var(--space-4);
-}
-.store-page {
-  min-width: 0;
-}
-.filter-card {
-  margin-bottom: var(--space-3);
-  container-type: inline-size;
-}
-.store-filter {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 280px)) minmax(max-content, 1fr);
-  column-gap: var(--space-3);
-}
-.filter-row {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: subgrid;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-}
-.filter-row :deep(.el-form-item) {
-  min-width: 0;
-  margin: 0;
-}
-.filter-row :deep(.el-form-item__label) {
-  min-width: 5em;
-}
-.filter-row :deep(.el-select) {
-  width: 100%;
-}
-.filter-actions,
 .row-actions,
 .selection-actions {
   display: flex;
@@ -430,38 +373,9 @@ onMounted(() => {
   align-items: center;
   gap: var(--space-2);
 }
-.filter-actions :deep(.el-button + .el-button),
 .row-actions :deep(.el-button + .el-button),
 .selection-actions :deep(.el-button + .el-button) {
   margin-left: 0;
-}
-.filter-actions {
-  margin-inline-start: auto;
-}
-.more-filters {
-  margin-top: var(--space-3);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--el-border-color-lighter);
-}
-.table-card {
-  min-width: 0;
-}
-.table-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-bottom: var(--space-3);
-}
-.table-summary {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  color: var(--text-secondary);
-}
-.table-summary strong {
-  color: var(--text-primary);
 }
 .selection-actions {
   color: var(--color-primary);
@@ -484,12 +398,6 @@ onMounted(() => {
   color: var(--text-muted);
   font-size: var(--fs-meta);
   line-height: var(--lh-meta);
-}
-.table-card :deep(.el-table) {
-  --el-table-header-bg-color: var(--surface-container-low);
-}
-.table-card :deep(.el-table__cell) {
-  padding-block: var(--space-1);
 }
 .row-actions {
   flex-wrap: nowrap;
@@ -516,38 +424,10 @@ onMounted(() => {
   display: grid;
   gap: var(--space-1);
 }
-@media (max-height: 450px) {
-  .table-toolbar:not(:has(.selection-actions)) {
-    display: none;
-  }
-}
-/* 三个带标签的输入框和一组操作按钮放不下时，先将操作移到下一行。 */
-@container (max-width: 960px) {
-  .store-filter {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .filter-actions {
-    grid-column: 1 / -1;
-  }
-}
-@container (max-width: 599px) {
-  .store-filter {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 @media (max-width: 600px) {
   .cell-line {
     white-space: normal;
     overflow-wrap: anywhere;
-  }
-  .store-page :deep(.page-header) {
-    gap: var(--space-2);
-  }
-  .filter-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    width: 100%;
-    margin-inline-start: 0;
   }
   .table-pagination :deep(.el-pagination) {
     float: none;

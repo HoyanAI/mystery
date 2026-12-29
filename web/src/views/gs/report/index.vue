@@ -1,32 +1,34 @@
 <template>
-  <div class="app-container p-2">
-    <PageHeader title="门店报告" subtitle="已放行的单店报告：得分、模块分、答案与附件" />
+  <div class="list-page">
+    <PageHeader v-if="defaultTenant" title="门店报告" />
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_REPORT" type="warning" show-icon :closable="false" class="mb-2" />
     <template v-else>
-      <SurfaceCard tier="lowest" class="filter-card">
+      <SurfaceCard class="filter-card">
         <el-form ref="queryFormRef" :model="queryParams" :inline="true">
           <el-form-item label="轮次" prop="roundId">
-            <el-select v-model="queryParams.roundId" placeholder="请选择轮次" filterable style="width: 260px" @change="handleQuery">
+            <el-select v-model="queryParams.roundId" placeholder="请选择轮次" filterable @change="handleQuery">
               <el-option v-for="r in rounds" :key="r.roundId" :label="roundLabel(r)" :value="r.roundId" />
             </el-select>
           </el-form-item>
-          <el-form-item label="大区" prop="region"><el-input v-model="queryParams.region" clearable style="width: 120px" @keyup.enter="handleQuery" /></el-form-item>
-          <el-form-item label="小区" prop="subRegion"><el-input v-model="queryParams.subRegion" clearable style="width: 120px" @keyup.enter="handleQuery" /></el-form-item>
-          <el-form-item label="城市" prop="city"><el-input v-model="queryParams.city" clearable style="width: 120px" @keyup.enter="handleQuery" /></el-form-item>
-          <el-form-item label="门店编码" prop="storeCode"><el-input v-model="queryParams.storeCode" clearable style="width: 150px" @keyup.enter="handleQuery" /></el-form-item>
-          <el-form-item>
-            <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-          </el-form-item>
+          <el-form-item label="城市" prop="city"><el-input v-model="queryParams.city" clearable @keyup.enter="handleQuery" /></el-form-item>
+          <el-form-item label="门店编码" prop="storeCode"><el-input v-model="queryParams.storeCode" clearable @keyup.enter="handleQuery" /></el-form-item>
+          <ListFilterActions :values="[queryParams.region, queryParams.subRegion]" :loading="loading">
+            <el-button icon="Search" @click="handleQuery">搜索</el-button>
+            <el-button @click="resetQuery">重置</el-button>
+            <template #more>
+              <el-form-item label="大区" prop="region"><el-input v-model="queryParams.region" clearable @keyup.enter="handleQuery" /></el-form-item>
+              <el-form-item label="小区" prop="subRegion"><el-input v-model="queryParams.subRegion" clearable @keyup.enter="handleQuery" /></el-form-item>
+            </template>
+          </ListFilterActions>
         </el-form>
       </SurfaceCard>
 
-      <SurfaceCard tier="lowest" no-pad class="table-card">
-        <div v-hasPermi="['gs:report:export']" class="table-actions">
-          <div class="list-toolbar mb8">
+      <SurfaceCard class="table-card">
+        <PageHeader title="门店报告" :total="total">
+          <template #actions>
             <el-button v-hasPermi="['gs:report:export']" plain icon="Download" :disabled="!queryParams.roundId" @click="handleExport">导出明细</el-button>
-          </div>
-        </div>
+          </template>
+        </PageHeader>
         <el-table v-loading="loading" border :data="list" @row-click="openDetail">
           <el-table-column label="门店编码" align="center" prop="storeCode" width="130" />
           <el-table-column label="门店名称" prop="storeName" show-overflow-tooltip />
@@ -64,6 +66,7 @@
 </template>
 
 <script setup name="GsReport" lang="ts">
+import ListFilterActions from '@/components/common/ListFilterActions.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import ReportDetail from './components/ReportDetail.vue';

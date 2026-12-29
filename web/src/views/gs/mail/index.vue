@@ -1,10 +1,10 @@
 <template>
-  <div class="app-container p-2">
-    <PageHeader title="邮件记录" subtitle="系统发出的邀请、通知与提醒邮件" />
+  <div class="list-page">
+    <PageHeader v-if="defaultTenant" title="邮件记录" />
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_MAIL" type="warning" show-icon :closable="false" class="mb-2" />
     <template v-else>
       <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
-        <SurfaceCard v-show="showSearch" tier="lowest" class="filter-card">
+        <SurfaceCard v-show="showSearch" class="filter-card">
           <el-form ref="queryFormRef" :model="queryParams" :inline="true">
             <el-form-item label="收件地址" prop="toAddress">
               <el-input v-model="queryParams.toAddress" placeholder="请输入收件地址" clearable @keyup.enter="handleQuery" />
@@ -20,19 +20,19 @@
               </el-select>
             </el-form-item>
             <el-form-item>
-              <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-              <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+              <el-button icon="Search" @click="handleQuery">搜索</el-button>
+              <el-button @click="resetQuery">重置</el-button>
             </el-form-item>
           </el-form>
         </SurfaceCard>
       </transition>
 
-      <SurfaceCard tier="lowest" no-pad class="table-card">
-        <div class="table-actions">
-          <el-row class="mb8 list-toolbar">
+      <SurfaceCard class="table-card">
+        <PageHeader title="邮件记录" :total="total">
+          <template #actions>
             <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
-          </el-row>
-        </div>
+          </template>
+        </PageHeader>
         <el-table v-loading="loading" border :data="mailList">
           <el-table-column label="收件地址" align="center" prop="toAddress" show-overflow-tooltip />
           <el-table-column label="主题" align="center" prop="subject" show-overflow-tooltip />

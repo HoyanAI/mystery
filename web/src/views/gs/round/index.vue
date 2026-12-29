@@ -1,10 +1,10 @@
 <template>
-  <div :class="{ 'app-container p-2': !project }">
-    <PageHeader v-if="!project" title="轮次" subtitle="按项目创建轮次，维护当轮门店名单，发布后按名单生成单店任务" />
+  <div class="list-page">
+    <PageHeader v-if="defaultTenant" title="轮次" />
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_ROUND" type="warning" show-icon :closable="false" class="mb-2" />
     <template v-else-if="!embeddedActionsOnly">
       <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
-        <SurfaceCard v-show="showSearch" tier="lowest" class="filter-card">
+        <SurfaceCard v-show="showSearch" class="filter-card">
           <el-form ref="queryFormRef" :model="queryParams" :inline="true">
             <el-form-item v-if="!project" label="项目" prop="projectId">
               <el-select
@@ -30,22 +30,20 @@
               </el-select>
             </el-form-item>
             <el-form-item>
-              <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-              <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+              <el-button icon="Search" @click="handleQuery">搜索</el-button>
+              <el-button @click="resetQuery">重置</el-button>
             </el-form-item>
           </el-form>
         </SurfaceCard>
       </transition>
 
-      <SurfaceCard tier="lowest" no-pad class="table-card">
-        <div class="table-actions">
-          <el-row class="mb8 list-toolbar">
-            <el-col :span="1.5">
-              <el-button v-if="canChooseVersion" v-hasPermi="['gs:round:add']" type="primary" icon="Plus" @click="handleAdd()">{{ project ? '创建轮次' : '新增' }}</el-button>
-            </el-col>
+      <SurfaceCard class="table-card">
+        <PageHeader title="轮次" :total="total">
+          <template #actions>
+            <el-button v-if="canChooseVersion" v-hasPermi="['gs:round:add']" type="primary" icon="Plus" @click="handleAdd()">{{ project ? '创建轮次' : '新增' }}</el-button>
             <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
-          </el-row>
-        </div>
+          </template>
+        </PageHeader>
         <el-table v-loading="loading" border :data="roundList" :empty-text="project ? '当前项目下没有符合条件的轮次' : undefined">
           <el-table-column v-if="!project" label="项目" align="center" prop="projectName" show-overflow-tooltip />
           <el-table-column label="轮次名称" :min-width="project ? 140 : undefined" align="center" prop="roundName" show-overflow-tooltip />
@@ -563,10 +561,6 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.filter-card { margin-bottom: var(--space-4, 16px); }
-.table-card :deep(.el-table) { border-radius: var(--radius-lg, 16px) var(--radius-lg, 16px) 0 0; }
-.table-actions { padding: 16px 16px 0; }
-.table-pagination { padding: 0 16px 16px; display: flex; justify-content: flex-end; }
 .exam-name { color: var(--text-muted); font-size: 12px; }
 .form-tip { color: var(--text-muted); font-size: 12px; line-height: 1.5; margin-top: 4px; }
 .finish-reasons { margin: 0; padding-left: 20px; line-height: 1.8; }

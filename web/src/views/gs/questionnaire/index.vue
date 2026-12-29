@@ -1,10 +1,10 @@
 <template>
-  <div :class="{ 'app-container p-2': !project }">
-    <PageHeader v-if="!project" title="问卷" subtitle="按项目管理问卷：新建、设计、克隆、发布版本与批量导入题目" />
+  <div class="list-page">
+    <PageHeader v-if="defaultTenant" title="问卷" />
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_QUESTIONNAIRE" type="warning" show-icon :closable="false" class="mb-2" />
     <template v-else>
       <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
-        <SurfaceCard v-show="showSearch" tier="lowest" class="filter-card">
+        <SurfaceCard v-show="showSearch" class="filter-card">
           <el-form ref="queryFormRef" :model="queryParams" :inline="true">
             <el-form-item v-if="!project" label="项目" prop="projectId">
               <el-select
@@ -30,28 +30,22 @@
               </el-select>
             </el-form-item>
             <el-form-item>
-              <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-              <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+              <el-button icon="Search" @click="handleQuery">搜索</el-button>
+              <el-button @click="resetQuery">重置</el-button>
             </el-form-item>
           </el-form>
         </SurfaceCard>
       </transition>
 
-      <SurfaceCard tier="lowest" no-pad class="table-card">
-        <div class="table-actions">
-          <el-row class="mb8 list-toolbar">
-            <el-col :span="1.5">
-              <el-button v-hasPermi="['gs:questionnaire:add']" type="primary" icon="Plus" :disabled="project?.status === '1'" @click="handleAdd">新增</el-button>
-            </el-col>
-            <el-col :span="1.5">
-              <el-button v-hasPermi="['gs:questionnaire:remove']" type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete()">删除</el-button>
-            </el-col>
-            <el-col :span="1.5">
-              <el-button v-hasPermi="['gs:questionnaire:edit']" icon="Download" @click="downloadTemplate">下载导题模板</el-button>
-            </el-col>
+      <SurfaceCard class="table-card">
+        <PageHeader title="问卷" :total="total">
+          <template #actions>
+            <el-button v-hasPermi="['gs:questionnaire:add']" type="primary" icon="Plus" :disabled="project?.status === '1'" @click="handleAdd">新增</el-button>
+            <el-button v-hasPermi="['gs:questionnaire:remove']" type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete()">删除</el-button>
+            <el-button v-hasPermi="['gs:questionnaire:edit']" icon="Download" @click="downloadTemplate">下载导题模板</el-button>
             <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
-          </el-row>
-        </div>
+          </template>
+        </PageHeader>
         <el-table v-loading="loading" border :data="questionnaireList" :empty-text="project ? '当前项目下没有符合条件的问卷' : undefined" @selection-change="handleSelectionChange">
           <el-table-column type="selection" width="55" align="center" />
           <el-table-column label="问卷名称" align="center" prop="questionnaireName" show-overflow-tooltip />
@@ -632,10 +626,3 @@ onActivated(() => {
   active = true;
 });
 </script>
-
-<style scoped>
-.filter-card { margin-bottom: var(--space-4, 16px); }
-.table-card :deep(.el-table) { border-radius: var(--radius-lg, 16px) var(--radius-lg, 16px) 0 0; }
-.table-actions { padding: 16px 16px 0; }
-.table-pagination { padding: 0 16px 16px; display: flex; justify-content: flex-end; }
-</style>

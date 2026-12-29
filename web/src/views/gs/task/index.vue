@@ -1,10 +1,10 @@
 <template>
-  <div :class="{ 'app-container p-2': !round }">
-    <PageHeader v-if="!round" title="单店任务" subtitle="查看各轮次生成的单店任务，调价、审批价格、取消与撤回" />
+  <div class="list-page">
+    <PageHeader v-if="defaultTenant" title="单店任务" />
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_ROUND" type="warning" show-icon :closable="false" class="mb-2" />
     <template v-else-if="!initialDetail">
       <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
-        <SurfaceCard v-show="showSearch" tier="lowest" class="filter-card">
+        <SurfaceCard v-show="showSearch" class="filter-card">
           <el-form ref="queryFormRef" :model="queryParams" :inline="true">
             <el-form-item v-if="!round" label="轮次" prop="roundId">
               <el-select
@@ -16,36 +16,37 @@
                 reserve-keyword
                 :remote-method="searchRounds"
                 :loading="roundLoading"
-                style="width: 240px"
               >
                 <el-option v-for="r in rounds" :key="r.roundId" :label="r.roundName" :value="r.roundId" />
               </el-select>
             </el-form-item>
             <el-form-item label="状态" prop="status">
-              <el-select v-model="queryParams.status" placeholder="任务状态" clearable style="width: 140px">
+              <el-select v-model="queryParams.status" placeholder="任务状态" clearable>
                 <el-option v-for="opt in taskStatusOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
               </el-select>
-            </el-form-item>
-            <el-form-item label="城市" prop="city">
-              <el-input v-model="queryParams.city" placeholder="请输入城市" clearable @keyup.enter="handleQuery" />
-            </el-form-item>
-            <el-form-item label="大区" prop="region">
-              <el-input v-model="queryParams.region" placeholder="请输入大区" clearable @keyup.enter="handleQuery" />
             </el-form-item>
             <el-form-item label="门店编码" prop="storeCode">
               <el-input v-model="queryParams.storeCode" placeholder="请输入门店编码" clearable @keyup.enter="handleQuery" />
             </el-form-item>
-            <el-form-item>
-              <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-              <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-            </el-form-item>
+            <ListFilterActions :values="[queryParams.city, queryParams.region]" :loading="loading">
+              <el-button icon="Search" @click="handleQuery">搜索</el-button>
+              <el-button @click="resetQuery">重置</el-button>
+              <template #more>
+                <el-form-item label="城市" prop="city">
+                  <el-input v-model="queryParams.city" placeholder="请输入城市" clearable @keyup.enter="handleQuery" />
+                </el-form-item>
+                <el-form-item label="大区" prop="region">
+                  <el-input v-model="queryParams.region" placeholder="请输入大区" clearable @keyup.enter="handleQuery" />
+                </el-form-item>
+              </template>
+            </ListFilterActions>
           </el-form>
         </SurfaceCard>
       </transition>
 
-      <SurfaceCard tier="lowest" no-pad class="table-card">
-        <div class="table-actions">
-          <el-row class="mb8 list-toolbar list-toolbar--filter">
+      <SurfaceCard class="table-card">
+        <PageHeader title="单店任务" :total="total">
+          <template #actions>
             <el-button
               v-if="canApprovePrice"
               :type="pendingOnly ? 'primary' : pendingCount ? 'warning' : 'default'"
@@ -56,8 +57,8 @@
               待调价审批 {{ pendingCount ?? '—' }}
             </el-button>
             <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
-          </el-row>
-        </div>
+          </template>
+        </PageHeader>
         <el-table v-loading="loading" border :data="taskList" :empty-text="pendingOnly ? '暂无符合条件的待审批调价申请' : undefined">
           <el-table-column v-if="!round" label="轮次" align="center" prop="roundName" show-overflow-tooltip />
           <el-table-column label="门店编码" align="center" prop="storeCode" width="130" />
@@ -225,6 +226,7 @@
 </template>
 
 <script setup name="GsTask" lang="ts">
+import ListFilterActions from '@/components/common/ListFilterActions.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import { onActivated } from 'vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
@@ -470,10 +472,6 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.filter-card { margin-bottom: var(--space-4, 16px); }
-.table-card :deep(.el-table) { border-radius: var(--radius-lg, 16px) var(--radius-lg, 16px) 0 0; }
-.table-actions { padding: 16px 16px 0; }
-.table-pagination { padding: 0 16px 16px; display: flex; justify-content: flex-end; }
 .section-title { margin: 20px 0 8px; font-weight: 600; }
 .ratio-text { margin-left: 12px; color: var(--el-text-color-secondary); }
 .ratio-text.up { color: var(--el-color-warning); }

@@ -1,9 +1,9 @@
 <template>
-  <div class="app-container p-2">
-    <PageHeader title="全国汇总" subtitle="按全国、大区、小区、门店维度查看完成率、得分与通过率" />
+  <div class="list-page">
+    <PageHeader v-if="defaultTenant" title="全国汇总" />
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_REPORT" type="warning" show-icon :closable="false" class="mb-2" />
     <template v-else>
-      <SurfaceCard tier="lowest" class="filter-card">
+      <SurfaceCard class="filter-card">
         <el-form :inline="true">
           <el-form-item label="轮次">
             <el-select v-model="roundId" placeholder="请选择轮次" filterable style="width: 260px" @change="load">
@@ -19,13 +19,13 @@
         <div v-if="summary" class="muted">合格线：{{ scoreText(summary.passLine) }} 分</div>
       </SurfaceCard>
 
-      <SurfaceCard tier="lowest" no-pad class="table-card">
-        <div v-hasPermi="['gs:report:export']" class="table-actions">
-          <div class="list-toolbar mb8">
+      <SurfaceCard class="table-card">
+        <PageHeader title="全国汇总">
+          <template #actions>
             <el-button v-hasPermi="['gs:report:export']" plain icon="Download" :disabled="!roundId" @click="exportSummary">导出汇总</el-button>
             <el-button v-hasPermi="['gs:report:export']" plain icon="Download" :disabled="!roundId" @click="exportTasks">导出明细</el-button>
-          </div>
-        </div>
+          </template>
+        </PageHeader>
         <el-table v-loading="loading" border :data="summary?.rows ?? []" empty-text="暂无数据">
           <el-table-column :label="dimLabel" prop="label" min-width="160" show-overflow-tooltip />
           <el-table-column label="任务数" prop="taskCount" align="right" width="90" />

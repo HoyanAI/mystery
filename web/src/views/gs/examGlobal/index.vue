@@ -1,5 +1,5 @@
 <template>
-  <div class="app-container p-2">
+  <div class="exam-global-page">
     <PageHeader title="通识考试" subtitle="访问员注册后必须先通过的平台级考试，全平台只有一份试卷" />
     <el-alert
       type="info"
@@ -24,7 +24,7 @@
         </el-button>
       </SurfaceCard>
 
-      <SurfaceCard tier="lowest">
+      <SurfaceCard tier="lowest" class="paper-card">
         <el-tabs v-model="tab">
           <el-tab-pane label="试卷设置" name="paper">
             <PaperEditor ref="editorRef" scope="global" :paper-id="paper.paperId" hide-close @changed="load" />
@@ -89,7 +89,9 @@ onMounted(load);
 </script>
 
 <style scoped>
-.status-card { margin-bottom: 16px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.status-card,
+.paper-card { padding: var(--space-4); }
+.status-card { margin-bottom: var(--space-3); display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
 .status-main { display: flex; align-items: center; gap: 8px; font-size: 16px; }
 .status-desc { flex: 1; min-width: 240px; color: var(--text-muted); font-size: 13px; }
 </style>

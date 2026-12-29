@@ -1,9 +1,9 @@
 <template>
-  <div class="app-container p-2">
-    <PageHeader title="申诉" subtitle="门店报告申诉：提交、核查、裁定与结案" />
+  <div class="list-page">
+    <PageHeader v-if="defaultTenant" title="申诉" />
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_REPORT" type="warning" show-icon :closable="false" class="mb-2" />
     <template v-else>
-      <SurfaceCard tier="lowest" class="filter-card">
+      <SurfaceCard class="filter-card">
         <el-form ref="queryFormRef" :model="queryParams" :inline="true">
           <el-form-item label="状态" prop="status">
             <el-select v-model="queryParams.status" clearable placeholder="全部" style="width: 150px">
@@ -17,13 +17,14 @@
           </el-form-item>
           <el-form-item label="门店编码" prop="storeCode"><el-input v-model="queryParams.storeCode" clearable style="width: 150px" @keyup.enter="handleQuery" /></el-form-item>
           <el-form-item>
-            <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+            <el-button icon="Search" @click="handleQuery">搜索</el-button>
+            <el-button @click="resetQuery">重置</el-button>
           </el-form-item>
         </el-form>
       </SurfaceCard>
 
-      <SurfaceCard tier="lowest" no-pad class="table-card">
+      <SurfaceCard class="table-card">
+        <PageHeader title="申诉" :total="total" />
         <el-table v-loading="loading" border :data="list" @row-click="openDetail">
           <el-table-column label="轮次" prop="roundName" show-overflow-tooltip />
           <el-table-column label="门店编码" align="center" prop="storeCode" width="130" />

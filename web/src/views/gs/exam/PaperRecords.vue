@@ -2,7 +2,7 @@
   <div class="paper-records">
     <el-tabs v-model="tab">
       <el-tab-pane label="考试记录" name="attempts">
-        <el-form :inline="true" :model="query" @submit.prevent>
+        <el-form :inline="true" :model="query" class="attempt-filters" @submit.prevent>
           <el-form-item label="访问员">
             <el-input v-model="query.keyword" placeholder="昵称、手机号或姓名" clearable style="width: 180px" @keyup.enter="handleQuery" />
           </el-form-item>
@@ -185,6 +185,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.attempt-filters :deep(.el-form-item) { margin: 0 var(--space-4) var(--space-3) 0; }
 .pager { display: flex; justify-content: flex-end; margin-top: 8px; }
 .stats-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .stats-tiles { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }

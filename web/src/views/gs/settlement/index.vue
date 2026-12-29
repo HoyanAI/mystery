@@ -1,14 +1,14 @@
 <template>
-  <div class="app-container p-2">
-    <PageHeader title="结算条目" subtitle="放行后自动生成的任务结算与手工补偿；待结算条目可生成工资表" />
+  <div class="list-page">
+    <PageHeader v-if="defaultTenant" title="结算条目" />
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_SETTLEMENT" type="warning" show-icon :closable="false" class="mb-2" />
     <template v-else>
       <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
-        <SurfaceCard v-show="showSearch" tier="lowest" class="filter-card">
+        <SurfaceCard v-show="showSearch" class="filter-card">
           <el-form ref="queryFormRef" :model="queryParams" :inline="true">
             <el-form-item label="轮次" prop="roundId">
               <el-select v-model="queryParams.roundId" placeholder="全部轮次" clearable filterable remote :remote-method="itemRounds.search"
-                :loading="itemRounds.state.loading" style="width: 220px" @change="handleFilterRoundChange">
+                :loading="itemRounds.state.loading" @change="handleFilterRoundChange">
                 <el-option v-for="r in itemRounds.state.rows" :key="r.roundId" :label="r.roundName" :value="r.roundId" />
                 <template v-if="itemRounds.state.hasMore" #footer>
                   <el-button link type="primary" @click="itemRounds.more">加载更多轮次</el-button>
@@ -25,7 +25,6 @@
                 reserve-keyword
                 :remote-method="itemVisitors.search"
                 :loading="itemVisitors.state.loading"
-                style="width: 180px"
               >
                 <el-option v-for="v in itemVisitors.state.rows" :key="v.visitorId" :label="v.visitorName" :value="v.visitorId" />
                 <template v-if="itemVisitors.state.hasMore" #footer>
@@ -34,35 +33,33 @@
               </el-select>
             </el-form-item>
             <el-form-item label="状态" prop="status">
-              <el-select v-model="queryParams.status" placeholder="全部" clearable style="width: 120px">
+              <el-select v-model="queryParams.status" placeholder="全部" clearable>
                 <el-option v-for="opt in statusOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
               </el-select>
             </el-form-item>
-            <el-form-item label="类型" prop="kind">
-              <el-select v-model="queryParams.kind" placeholder="全部" clearable style="width: 120px">
-                <el-option v-for="opt in kindOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
-              </el-select>
-            </el-form-item>
-            <el-form-item>
-              <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-              <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-            </el-form-item>
+            <ListFilterActions :values="[queryParams.kind]" :loading="loading">
+              <el-button icon="Search" @click="handleQuery">搜索</el-button>
+              <el-button @click="resetQuery">重置</el-button>
+              <template #more>
+                <el-form-item label="类型" prop="kind">
+                  <el-select v-model="queryParams.kind" placeholder="全部" clearable>
+                    <el-option v-for="opt in kindOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+                  </el-select>
+                </el-form-item>
+              </template>
+            </ListFilterActions>
           </el-form>
         </SurfaceCard>
       </transition>
 
-      <SurfaceCard tier="lowest" no-pad class="table-card">
-        <div class="table-actions">
-          <el-row class="mb8 list-toolbar">
-            <el-col :span="1.5">
-              <el-button v-hasPermi="['gs:settlement:add']" type="primary" icon="Plus" @click="handleAdd">新增补偿</el-button>
-            </el-col>
-            <el-col :span="1.5">
-              <el-button v-hasPermi="['gs:settlement:export']" icon="Document" @click="handleGenerate">生成工资表</el-button>
-            </el-col>
+      <SurfaceCard class="table-card">
+        <PageHeader title="结算条目" :total="total" subtitle="放行后自动生成任务结算，待结算条目可生成工资表">
+          <template #actions>
+            <el-button v-hasPermi="['gs:settlement:add']" type="primary" icon="Plus" @click="handleAdd">新增补偿</el-button>
+            <el-button v-hasPermi="['gs:settlement:export']" icon="Document" @click="handleGenerate">生成工资表</el-button>
             <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
-          </el-row>
-        </div>
+          </template>
+        </PageHeader>
         <el-table v-loading="loading" border :data="itemList">
           <el-table-column label="类型" align="center" width="100">
             <template #default="scope">
@@ -198,6 +195,7 @@
 </template>
 
 <script setup name="GsSettlement" lang="ts">
+import ListFilterActions from '@/components/common/ListFilterActions.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import {
@@ -426,9 +424,5 @@ watch(() => tenant.tenantId, () => {
 </script>
 
 <style scoped>
-.filter-card { margin-bottom: var(--space-4, 16px); }
-.table-card :deep(.el-table) { border-radius: var(--radius-lg, 16px) var(--radius-lg, 16px) 0 0; }
-.table-actions { padding: 16px 16px 0; }
-.table-pagination { padding: 0 16px 16px; display: flex; justify-content: flex-end; }
 .mobile { color: var(--el-text-color-secondary); font-size: 12px; }
 </style>

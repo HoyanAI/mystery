@@ -1,10 +1,12 @@
 <template>
   <div class="project-papers">
     <el-alert v-if="readonly" type="info" show-icon :closable="false" class="mb-2" title="项目已归档，试卷只能查看" />
-    <div class="toolbar">
-      <el-button v-if="canEdit" v-hasPermi="['gs:exam:edit']" type="primary" icon="Plus" @click="openCreate">新建试卷</el-button>
-      <el-button icon="Refresh" @click="getList">刷新</el-button>
-    </div>
+    <PageHeader title="试卷列表" :total="papers.length" unit="份">
+      <template #actions>
+        <el-button v-if="canEdit" v-hasPermi="['gs:exam:edit']" type="primary" icon="Plus" @click="openCreate">新建试卷</el-button>
+        <el-button icon="Refresh" @click="getList">刷新</el-button>
+      </template>
+    </PageHeader>
     <el-table v-loading="loading" border :data="papers" empty-text="还没有试卷，可以先新建一份">
       <el-table-column label="试卷名称" prop="paperName" min-width="170" show-overflow-tooltip />
       <el-table-column label="状态" width="80" align="center">
@@ -79,6 +81,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import modal from '@/plugins/modal';
+import PageHeader from '@/components/common/PageHeader.vue';
 import { parseTime } from '@/utils/ruoyi';
 import { checkPermi } from '@/utils/permission';
 import { addExamPaper, copyExamPaper, delExamPaper, listExamPapers, updateExamPaperStatus } from '@/api/gs/exam';
@@ -213,7 +216,6 @@ defineExpose({ confirmLeave: async () => !editor.visible || !editorRef.value || 
 </script>
 
 <style scoped>
-.toolbar { display: flex; gap: 8px; margin-bottom: 12px; }
 .hint { color: var(--text-muted); font-size: 12px; line-height: 1.5; margin-top: 4px; }
 .ml-1 { margin-left: 4px; }
 </style>

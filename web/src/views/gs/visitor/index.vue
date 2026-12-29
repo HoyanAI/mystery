@@ -1,8 +1,7 @@
 <template>
-  <div class="app-container p-2">
-    <PageHeader title="访问员管理" subtitle="管理访问员的认证审核、停用启用与拉黑" />
+  <div class="list-page">
     <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
-      <SurfaceCard v-show="showSearch" tier="lowest" class="filter-card">
+      <SurfaceCard v-show="showSearch" class="filter-card">
         <el-form ref="queryFormRef" :model="queryParams" :inline="true">
           <el-form-item label="手机号" prop="mobile">
             <el-input v-model="queryParams.mobile" placeholder="请输入手机号" clearable @keyup.enter="handleQuery" />
@@ -13,33 +12,33 @@
           <el-form-item label="城市" prop="city">
             <el-input v-model="queryParams.city" placeholder="请输入城市" clearable @keyup.enter="handleQuery" />
           </el-form-item>
-          <el-form-item label="认证状态" prop="authStatus">
-            <el-select v-model="queryParams.authStatus" placeholder="认证状态" clearable style="width: 160px">
-              <el-option v-for="opt in authOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="账号状态" prop="status">
-            <el-select v-model="queryParams.status" placeholder="账号状态" clearable style="width: 160px">
-              <el-option v-for="opt in accountOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
-            </el-select>
-          </el-form-item>
-          <el-form-item>
-            <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-          </el-form-item>
+          <ListFilterActions :values="[queryParams.authStatus, queryParams.status]" :loading="loading">
+            <el-button icon="Search" @click="handleQuery">搜索</el-button>
+            <el-button @click="resetQuery">重置</el-button>
+            <template #more>
+              <el-form-item label="认证状态" prop="authStatus">
+                <el-select v-model="queryParams.authStatus" placeholder="认证状态" clearable>
+                  <el-option v-for="opt in authOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="账号状态" prop="status">
+                <el-select v-model="queryParams.status" placeholder="账号状态" clearable>
+                  <el-option v-for="opt in accountOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+                </el-select>
+              </el-form-item>
+            </template>
+          </ListFilterActions>
         </el-form>
       </SurfaceCard>
     </transition>
 
-    <SurfaceCard tier="lowest" no-pad class="table-card">
-      <div class="table-actions">
-        <el-row class="mb8 list-toolbar">
-          <el-col :span="1.5">
-            <el-button v-hasPermi="['gs:visitor:export']" icon="Download" @click="handleExport">导出</el-button>
-          </el-col>
+    <SurfaceCard class="table-card">
+      <PageHeader title="访问员管理" :total="total">
+        <template #actions>
+          <el-button v-hasPermi="['gs:visitor:export']" icon="Download" @click="handleExport">导出</el-button>
           <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
-        </el-row>
-      </div>
+        </template>
+      </PageHeader>
       <el-table v-loading="loading" border :data="visitorList">
         <el-table-column label="手机号" align="center" prop="mobile" width="130" />
         <el-table-column label="昵称" align="center" prop="nickName" show-overflow-tooltip />
@@ -167,6 +166,7 @@
 </template>
 
 <script setup name="GsVisitor" lang="ts">
+import ListFilterActions from '@/components/common/ListFilterActions.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import { listVisitor, getVisitor, approveVisitor, rejectVisitor, changeVisitorStatus } from '@/api/gs/visitor';
@@ -370,10 +370,3 @@ onMounted(() => {
   getList();
 });
 </script>
-
-<style scoped>
-.filter-card { margin-bottom: var(--space-4, 16px); }
-.table-card :deep(.el-table) { border-radius: var(--radius-lg, 16px) var(--radius-lg, 16px) 0 0; }
-.table-actions { padding: 16px 16px 0; }
-.table-pagination { padding: 0 16px 16px; display: flex; justify-content: flex-end; }
-</style>

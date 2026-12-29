@@ -1,22 +1,24 @@
 <template>
-  <div class="app-container p-2">
-    <PageHeader title="QC 放行" subtitle="抽中的任务逐个审核后放行，未抽中的可批量放行" />
+  <div class="list-page">
+    <PageHeader v-if="defaultTenant" title="QC 放行" />
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_ROUND" type="warning" show-icon :closable="false" class="mb-2" />
     <template v-else>
-      <SurfaceCard tier="lowest" class="filter-card">
+      <SurfaceCard class="filter-card">
         <el-form :inline="true">
           <el-form-item label="轮次">
             <el-select v-model="roundId" placeholder="请选择轮次" clearable filterable remote :remote-method="loadRounds" :loading="roundLoading" style="width: 260px" @change="handleQuery">
               <el-option v-for="r in rounds" :key="r.roundId" :label="r.roundName" :value="r.roundId" />
             </el-select>
           </el-form-item>
-          <el-form-item>
-            <el-button v-hasPermi="['gs:review:release']" type="success" icon="Select" :disabled="!roundId" :loading="batching" @click="handleBatch">批量放行未抽中</el-button>
-          </el-form-item>
         </el-form>
       </SurfaceCard>
 
-      <SurfaceCard tier="lowest" no-pad class="table-card">
+      <SurfaceCard class="table-card">
+        <PageHeader title="QC 放行" :total="total" subtitle="抽中的任务逐个审核后放行，未抽中的可批量放行">
+          <template #actions>
+            <el-button v-hasPermi="['gs:review:release']" type="success" icon="Select" :disabled="!roundId" :loading="batching" @click="handleBatch">批量放行未抽中</el-button>
+          </template>
+        </PageHeader>
         <el-table v-loading="loading" border :data="list" empty-text="请选择轮次，或该轮暂无处在 QC 步骤的任务" @row-click="openDetail">
           <el-table-column label="门店编码" align="center" prop="storeCode" width="130" />
           <el-table-column label="门店名称" prop="storeName" show-overflow-tooltip />
@@ -141,9 +143,3 @@ onMounted(() => {
   if (!defaultTenant.value) loadRounds();
 });
 </script>
-
-<style scoped>
-.filter-card { margin-bottom: var(--space-4, 16px); }
-.table-card :deep(.el-table) { border-radius: var(--radius-lg, 16px) var(--radius-lg, 16px) 0 0; }
-.table-pagination { padding: 0 16px 16px; display: flex; justify-content: flex-end; }
-</style>

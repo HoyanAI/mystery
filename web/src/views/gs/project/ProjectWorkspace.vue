@@ -29,7 +29,7 @@
         <el-button link type="primary" @click="loadOverview">重新加载</el-button>
       </el-alert>
       <div class="project-panels">
-        <SurfaceCard class="panel">
+        <SurfaceCard class="workspace-panel">
           <div class="panel-heading">
             <h2>项目问卷</h2>
             <el-button v-if="canRounds" link type="primary" @click="setPanel('rounds')">管理轮次</el-button>
@@ -65,7 +65,7 @@
           </div>
         </SurfaceCard>
 
-        <SurfaceCard class="panel">
+        <SurfaceCard class="workspace-panel">
           <el-empty v-if="!selectedRound" class="detail-empty" :image-size="90" :description="emptyDetail" />
           <template v-else>
             <div class="panel-heading round-header">
@@ -547,10 +547,15 @@ onMounted(async () => {
 
 <style scoped>
 .project-workspace {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
   min-width: 0;
   container-type: inline-size;
 }
 .project-workspace .project-header {
+  flex-shrink: 0;
   align-items: center;
   gap: var(--space-3, 12px);
   margin-bottom: var(--space-4, 16px);
@@ -623,16 +628,18 @@ onMounted(async () => {
 .project-panels {
   display: grid;
   grid-template-columns: minmax(240px, 29%) minmax(0, 1fr);
-  gap: var(--space-4, 16px);
-  height: max(380px, calc(100dvh - 220px));
+  gap: var(--space-3);
+  flex: 1;
+  min-height: 380px;
 }
-.panel {
+.workspace-panel {
+  padding: var(--space-4);
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
 }
-.panel h2 {
+.workspace-panel h2 {
   margin: 0;
   font-size: 16px;
   font-weight: 600;
@@ -757,7 +764,8 @@ onMounted(async () => {
 }
 @media (max-width: 920px) {
   .project-panels {
-    height: auto;
+    flex: none;
+    min-height: 0;
   }
   .panel-scroll {
     max-height: 50vh;
@@ -767,7 +775,7 @@ onMounted(async () => {
   .project-panels {
     grid-template-columns: minmax(0, 1fr);
   }
-  .panel:not(:last-child) .panel-scroll {
+  .workspace-panel:not(:last-child) .panel-scroll {
     max-height: 35vh;
   }
 }

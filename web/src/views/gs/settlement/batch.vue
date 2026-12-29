@@ -1,13 +1,13 @@
 <template>
-  <div class="app-container p-2">
-    <PageHeader title="工资表批次" subtitle="每次生成工资表形成一个批次，可重复下载，内容不变" />
+  <div class="list-page">
+    <PageHeader v-if="defaultTenant" title="工资表批次" />
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_SETTLEMENT" type="warning" show-icon :closable="false" class="mb-2" />
-    <SurfaceCard v-else tier="lowest" no-pad class="table-card">
-      <div class="table-actions">
-        <el-row class="mb8 list-toolbar">
+    <SurfaceCard v-else class="table-card">
+      <PageHeader title="工资表批次" :total="total" subtitle="每次生成工资表形成一个批次，可重复下载，内容不变">
+        <template #actions>
           <right-toolbar :search="false" @query-table="getList"></right-toolbar>
-        </el-row>
-      </div>
+        </template>
+      </PageHeader>
       <el-table v-loading="loading" border :data="batchList">
         <el-table-column label="批次号" align="center" prop="batchNo" width="140" />
         <el-table-column label="轮次" align="center" show-overflow-tooltip>
@@ -137,9 +137,3 @@ onMounted(() => {
   if (!defaultTenant.value && typeof id === 'string' && id) openDetail(id);
 });
 </script>
-
-<style scoped>
-.table-card :deep(.el-table) { border-radius: var(--radius-lg, 16px) var(--radius-lg, 16px) 0 0; }
-.table-actions { padding: 16px 16px 0; }
-.table-pagination { padding: 0 16px 16px; display: flex; justify-content: flex-end; }
-</style>

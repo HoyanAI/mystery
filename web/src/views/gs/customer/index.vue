@@ -1,10 +1,10 @@
 <template>
-  <div class="app-container p-2">
-    <PageHeader title="客户账号" subtitle="管理品牌租户的客户账号、权限开关与门店授权" />
+  <div class="list-page">
+    <PageHeader v-if="defaultTenant" title="客户账号" />
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP" type="warning" show-icon :closable="false" class="mb-2" />
     <template v-else>
       <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
-        <SurfaceCard v-show="showSearch" tier="lowest" class="filter-card">
+        <SurfaceCard v-show="showSearch" class="filter-card">
           <el-form ref="queryFormRef" :model="queryParams" :inline="true">
             <el-form-item label="用户名" prop="userName">
               <el-input v-model="queryParams.userName" placeholder="请输入用户名" clearable @keyup.enter="handleQuery" />
@@ -15,33 +15,31 @@
             <el-form-item label="手机号" prop="phonenumber">
               <el-input v-model="queryParams.phonenumber" placeholder="请输入手机号" clearable @keyup.enter="handleQuery" />
             </el-form-item>
-            <el-form-item label="状态" prop="status">
-              <el-select v-model="queryParams.status" placeholder="账号状态" clearable style="width: 160px">
-                <el-option v-for="opt in statusOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
-              </el-select>
-            </el-form-item>
-            <el-form-item>
-              <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-              <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-            </el-form-item>
+            <ListFilterActions :values="[queryParams.status]" :loading="loading">
+              <el-button icon="Search" @click="handleQuery">搜索</el-button>
+              <el-button @click="resetQuery">重置</el-button>
+              <template #more>
+                <el-form-item label="状态" prop="status">
+                  <el-select v-model="queryParams.status" placeholder="账号状态" clearable>
+                    <el-option v-for="opt in statusOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+                  </el-select>
+                </el-form-item>
+              </template>
+            </ListFilterActions>
           </el-form>
         </SurfaceCard>
       </transition>
 
-      <SurfaceCard tier="lowest" no-pad class="table-card">
-        <div class="table-actions">
-          <el-row class="mb8 list-toolbar">
-            <el-col :span="1.5">
-              <el-button v-hasPermi="['gs:customer:add']" type="primary" icon="Plus" @click="handleAdd">新增</el-button>
-            </el-col>
-            <el-col :span="1.5">
-              <el-button v-hasPermi="['gs:customer:auth']" icon="Shop" :disabled="multiple" @click="handleAuthorize()">
-                批量授权
-              </el-button>
-            </el-col>
+      <SurfaceCard class="table-card">
+        <PageHeader title="客户账号" :total="total">
+          <template #actions>
+            <el-button v-hasPermi="['gs:customer:add']" type="primary" icon="Plus" @click="handleAdd">新增</el-button>
+            <el-button v-hasPermi="['gs:customer:auth']" icon="Shop" :disabled="multiple" @click="handleAuthorize()">
+              批量授权
+            </el-button>
             <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
-          </el-row>
-        </div>
+          </template>
+        </PageHeader>
         <el-table v-loading="loading" border :data="customerList" @selection-change="handleSelectionChange">
           <el-table-column type="selection" width="55" align="center" />
           <el-table-column label="用户名" align="center" prop="userName" show-overflow-tooltip />
@@ -188,6 +186,7 @@
 </template>
 
 <script setup name="GsCustomer" lang="ts">
+import ListFilterActions from '@/components/common/ListFilterActions.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import {
@@ -455,10 +454,3 @@ onMounted(() => {
   getList();
 });
 </script>
-
-<style scoped>
-.filter-card { margin-bottom: var(--space-4, 16px); }
-.table-card :deep(.el-table) { border-radius: var(--radius-lg, 16px) var(--radius-lg, 16px) 0 0; }
-.table-actions { padding: 16px 16px 0; }
-.table-pagination { padding: 0 16px 16px; display: flex; justify-content: flex-end; }
-</style>

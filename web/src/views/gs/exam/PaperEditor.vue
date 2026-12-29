@@ -480,7 +480,7 @@ defineExpose({ confirmLeave, dirty, reload: load });
 .editor-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .editor-title { display: flex; align-items: center; gap: 8px; font-size: 16px; }
 .editor-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.section { margin-bottom: 16px; }
+.section { padding: var(--space-4); margin-bottom: var(--space-3); }
 .section h3 { margin: 0 0 12px; font-size: 15px; }
 .section-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .section-head h3 { margin: 0; }

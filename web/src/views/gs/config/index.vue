@@ -1,10 +1,10 @@
 <template>
-  <div class="app-container p-2">
+  <div class="config-page">
     <PageHeader title="执行配置" subtitle="审核步骤、提醒、抽检与调价规则" />
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_ROUND" type="warning" show-icon :closable="false" class="mb-2" />
     <template v-else>
       <el-alert title="配置只影响之后发布的轮次，已发布的轮次沿用发布时的配置" type="info" show-icon :closable="false" class="mb-2" />
-      <SurfaceCard v-loading="loading" tier="lowest">
+      <SurfaceCard v-loading="loading" tier="lowest" class="config-card">
         <el-form v-if="config" label-width="150px">
           <div class="section-title">审核步骤</div>
           <el-table border :data="config.auditSteps" empty-text="暂无步骤">
@@ -169,6 +169,7 @@ onMounted(load);
 </script>
 
 <style scoped>
+.config-card { padding: var(--space-4); }
 .section-title { margin: 8px 0 12px; font-weight: 600; }
 .unit { margin-left: 8px; color: var(--el-text-color-secondary); }
 .ml-3 { margin-left: 12px; }

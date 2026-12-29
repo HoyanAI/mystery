@@ -41,7 +41,7 @@ async function submit(name: string, card: string, reason: string) {
       }
     }
   });
-  await wrapper.get('.table-actions button').trigger('click');
+  await wrapper.get('.page-header button').trigger('click');
   const dialog = wrapper.get('.test-dialog');
   await dialog.get('input[placeholder="请输入姓名"]').setValue(name);
   await dialog.get('input[placeholder="请输入 18 位身份证号"]').setValue(card);

@@ -1,41 +1,44 @@
 <template>
-  <div class="app-container p-2">
-    <PageHeader title="审核工作台" subtitle="逐店查看访问员、AI 与 CK 判定，完成评分、通过或退回" />
+  <div class="list-page">
+    <PageHeader v-if="defaultTenant" title="审核工作台" />
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_ROUND" type="warning" show-icon :closable="false" class="mb-2" />
     <template v-else>
-      <SurfaceCard tier="lowest" class="filter-card">
+      <SurfaceCard class="filter-card">
         <el-form ref="queryFormRef" :model="queryParams" :inline="true">
           <el-form-item label="轮次" prop="roundId">
-            <el-select v-model="queryParams.roundId" placeholder="全部轮次" clearable filterable remote :remote-method="loadRounds" :loading="roundLoading" style="width: 240px" @change="closeDetail">
+            <el-select v-model="queryParams.roundId" placeholder="全部轮次" clearable filterable remote :remote-method="loadRounds" :loading="roundLoading" @change="closeDetail">
               <el-option v-for="r in rounds" :key="r.roundId" :label="r.roundName" :value="r.roundId" />
             </el-select>
           </el-form-item>
           <el-form-item label="状态" prop="status">
-            <el-select v-model="queryParams.status" placeholder="状态" clearable style="width: 150px">
+            <el-select v-model="queryParams.status" placeholder="状态" clearable>
               <el-option v-if="canViewReturns" label="退回待处理" value="pendingReturn" />
               <el-option v-for="status in ['scoring', 'rescoring', 'qc']" :key="status" :label="TASK_STATUS[status].label" :value="status" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="步骤" prop="step">
-            <el-input v-model="queryParams.step" placeholder="步骤编码" clearable style="width: 120px" @keyup.enter="handleQuery" />
-          </el-form-item>
-          <el-form-item label="AI 失败" prop="aiFailed">
-            <el-select v-model="queryParams.aiFailed" placeholder="全部" clearable style="width: 100px">
-              <el-option label="有" :value="true" />
-              <el-option label="无" :value="false" />
             </el-select>
           </el-form-item>
           <el-form-item label="门店编码" prop="storeCode">
             <el-input v-model="queryParams.storeCode" placeholder="请输入门店编码" clearable @keyup.enter="handleQuery" />
           </el-form-item>
-          <el-form-item>
-            <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-            <el-button icon="Refresh" @click="resetQuery()">重置</el-button>
-          </el-form-item>
+          <ListFilterActions :values="[queryParams.step, queryParams.aiFailed]" :loading="loading">
+            <el-button icon="Search" @click="handleQuery">搜索</el-button>
+            <el-button @click="resetQuery()">重置</el-button>
+            <template #more>
+              <el-form-item label="步骤" prop="step">
+                <el-input v-model="queryParams.step" placeholder="步骤编码" clearable @keyup.enter="handleQuery" />
+              </el-form-item>
+              <el-form-item label="AI 失败" prop="aiFailed">
+                <el-select v-model="queryParams.aiFailed" placeholder="全部" clearable>
+                  <el-option label="有" :value="true" />
+                  <el-option label="无" :value="false" />
+                </el-select>
+              </el-form-item>
+            </template>
+          </ListFilterActions>
         </el-form>
       </SurfaceCard>
 
-      <SurfaceCard tier="lowest" no-pad class="table-card">
+      <SurfaceCard class="table-card">
+        <PageHeader title="审核工作台" :total="total" />
         <el-table v-loading="loading" border :data="list" @row-click="openDetail">
           <el-table-column label="轮次" prop="roundName" min-width="160" show-overflow-tooltip />
           <el-table-column label="门店编码" align="center" prop="storeCode" width="130" />
@@ -99,6 +102,7 @@
 
 <script setup name="GsReview" lang="ts">
 import { onActivated } from 'vue';
+import ListFilterActions from '@/components/common/ListFilterActions.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import ReviewDetail from './components/ReviewDetail.vue';
@@ -193,9 +197,6 @@ onActivated(() => {
 </script>
 
 <style scoped>
-.filter-card { margin-bottom: var(--space-4, 16px); }
 .return-meta { color: var(--el-color-warning); font-size: var(--el-font-size-extra-small); }
 .return-reason { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.table-card :deep(.el-table) { border-radius: var(--radius-lg, 16px) var(--radius-lg, 16px) 0 0; }
-.table-pagination { padding: 0 16px 16px; display: flex; justify-content: flex-end; }
 </style>
