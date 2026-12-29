@@ -111,7 +111,7 @@
             <h3>题目大纲</h3>
             <template v-if="canEdit">
               <el-dropdown @command="(k: QuestionKind) => addQuestion(k)">
-                <el-button link type="primary"><span class="i-solar-add-circle-linear" aria-hidden="true" /> 新增题目</el-button>
+                <el-button link type="primary" :icon="Plus">新增题目</el-button>
                 <template #dropdown>
                   <el-dropdown-menu>
                     <el-dropdown-item command="single">单选题</el-dropdown-item>
@@ -178,7 +178,7 @@
                 <el-input v-model="o.label" maxlength="500" placeholder="选项内容" :disabled="!canEdit || q.kind === 'judge'" />
                 <el-button v-if="canEdit && q.kind !== 'judge'" link type="danger" :disabled="q.options.length <= 2" @click="removeOption(q, oi)">删除</el-button>
               </div>
-              <el-button v-if="canEdit && q.kind !== 'judge'" link type="primary" :disabled="q.options.length >= MAX_OPTIONS" @click="addOption(q)"><span class="i-solar-add-circle-linear" aria-hidden="true" /> 添加选项</el-button>
+              <el-button v-if="canEdit && q.kind !== 'judge'" link type="primary" :icon="Plus" :disabled="q.options.length >= MAX_OPTIONS" @click="addOption(q)">添加选项</el-button>
 
             </div>
             <div class="field-label">答案解析 <span class="hint">选填，访问员通过考试后可见</span></div>
@@ -231,6 +231,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { Plus } from '@element-plus/icons-vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import modal from '@/plugins/modal';
 import { download } from '@/utils/request';

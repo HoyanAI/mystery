@@ -17,7 +17,7 @@
       <PageHeader title="项目试卷" :total="papers.length" unit="份" subtitle="已选用试卷的轮次沿用原版本，发布新版或停用均不影响。">
         <template #actions>
           <el-button @click="getList"><span class="i-solar-refresh-linear" aria-hidden="true" /> 刷新</el-button>
-          <el-button v-if="canEdit" v-hasPermi="['gs:exam:edit']" type="primary" @click="openCreate"><span class="i-solar-add-circle-linear" aria-hidden="true" /> 新建试卷</el-button>
+          <el-button v-if="canEdit" v-hasPermi="['gs:exam:edit']" type="primary" :icon="Plus" @click="openCreate">新建试卷</el-button>
         </template>
       </PageHeader>
       <el-table v-loading="loading" :data="papers" empty-text="还没有试卷，可以先新建一份">
@@ -99,6 +99,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
+import { Plus } from '@element-plus/icons-vue';
 import modal from '@/plugins/modal';
 import PageHeader from '@/components/common/PageHeader.vue';
 import { parseTime } from '@/utils/ruoyi';
