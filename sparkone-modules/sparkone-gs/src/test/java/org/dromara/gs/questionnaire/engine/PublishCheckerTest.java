@@ -155,9 +155,25 @@ class PublishCheckerTest {
     @Test
     void optionsChecks() {
         String noOpts = "{\"type\":\"radio\",\"field\":\"q_a\",\"gs\":{\"kind\":\"single\"}}";
-        assertTrue(has(check(schema(module("m_1", noOpts))), "没有选项"));
+        assertTrue(has(check(schema(module("m_1", noOpts))), "至少需要两个选项"));
         String dup = "{\"type\":\"radio\",\"field\":\"q_a\",\"options\":[{\"label\":\"a\",\"value\":\"o1\"},{\"label\":\"b\",\"value\":\"o1\"}],\"gs\":{\"kind\":\"single\"}}";
         assertTrue(has(check(schema(module("m_1", dup))), "重复"));
+    }
+
+    @Test
+    void singleAndMultiRequireTwoOptions() {
+        for (String kind : List.of("single", "multi")) {
+            String type = "single".equals(kind) ? "radio" : "checkbox";
+            String prefix = "{\"type\":\"" + type + "\",\"field\":\"q_a\",\"gs\":{\"kind\":\"" + kind + "\"},\"options\":[";
+            String first = "{\"label\":\"a\",\"value\":\"o1\"}";
+            String second = "{\"label\":\"b\",\"value\":\"o2\"}";
+            for (String options : List.of("", first)) {
+                QuestionnaireSchema s = schema(module("m_1", prefix + options + "]}"));
+                assertTrue(has(PublishChecker.checkOptionCounts(s), "至少需要两个选项"));
+                assertTrue(has(check(s), "至少需要两个选项"));
+            }
+            assertEquals(List.of(), check(schema(module("m_1", prefix + first + "," + second + "]}"))));
+        }
     }
 
     @Test

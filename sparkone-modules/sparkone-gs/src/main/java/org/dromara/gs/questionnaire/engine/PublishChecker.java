@@ -24,6 +24,7 @@ public final class PublishChecker {
         if (schema.questions().isEmpty()) {
             r.add("问卷至少需要一个模块和一道题");
         }
+        r.addAll(checkOptionCounts(schema));
         checkQuestions(schema, r);
         checkJumps(schema, r);
         return r;
@@ -51,6 +52,17 @@ public final class PublishChecker {
         return r;
     }
 
+    /** 草稿保存、试填和发布都要求选择题至少有两个选项。 */
+    public static List<String> checkOptionCounts(QuestionnaireSchema schema) {
+        List<String> problems = new ArrayList<>();
+        for (QuestionnaireSchema.Question q : schema.questions()) {
+            if (("single".equals(q.kind) || "multi".equals(q.kind)) && q.options.size() < QuestionnaireSchema.MIN_CHOICE_OPTIONS) {
+                problems.add(q.where + "至少需要两个选项");
+            }
+        }
+        return problems;
+    }
+
     private static void checkQuestions(QuestionnaireSchema schema, List<String> r) {
         for (QuestionnaireSchema.Question q : schema.questions()) {
             if (q.score.signum() < 0) {
@@ -67,9 +79,6 @@ public final class PublishChecker {
                 }
             }
             if ("single".equals(q.kind) || "multi".equals(q.kind)) {
-                if (q.options.isEmpty()) {
-                    r.add(q.where + "没有选项");
-                }
                 Set<String> values = new HashSet<>();
                 for (QuestionnaireSchema.Option o : q.options) {
                     if (o.value() == null || o.value().isBlank()) {

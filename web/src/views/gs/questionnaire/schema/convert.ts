@@ -156,6 +156,8 @@ export const newOptionValue = (existing?: Iterable<string>): string => {
 
 // ---------------------------------------------------------------- 选项编辑（值只在新增时生成）
 
+export const MIN_CHOICE_OPTIONS = 2;
+
 export const makeOption = (existing: GsOption[], label = '', score = 0): GsOption => ({
   label,
   value: newOptionValue(existing.map((o) => o.value)),
@@ -174,9 +176,9 @@ export const renameOption = (options: GsOption[], index: number, label: string):
 export const setOptionScore = (options: GsOption[], index: number, score: number): GsOption[] =>
   options.map((o, i) => (i === index ? { ...o, score } : o));
 
-/** 单选、多选至少保留一个选项 */
+/** 单选、多选至少保留两个选项 */
 export const removeOption = (options: GsOption[], index: number): GsOption[] =>
-  options.length <= 1 ? options : options.filter((_, i) => i !== index);
+  options.length <= MIN_CHOICE_OPTIONS ? options : options.filter((_, i) => i !== index);
 
 /** 新建单选或多选时的默认选项 */
 export const defaultOptions = (): GsOption[] => {
@@ -479,7 +481,7 @@ const buildQuestion = (q: AnyRule, w: string, field: string, renames: Map<string
     options = [];
     const used = new Set<string>();
     const rawOptions = Array.isArray(q.options) ? q.options : [];
-    if (rawOptions.length === 0) issues.push(`${w}至少需要一个选项`);
+    if (rawOptions.length < MIN_CHOICE_OPTIONS) issues.push(`${w}至少需要两个选项`);
     // 先收下已有的值，再给缺值和重复值生成新值
     rawOptions.forEach((o: unknown) => {
       if (isObj(o) && o.value !== undefined && o.value !== null && o.value !== '') used.add(String(o.value));

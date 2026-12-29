@@ -535,7 +535,7 @@ public class GsQuestionnaireServiceImpl implements IGsQuestionnaireService {
         return q.getTrialHash() != null && q.getTrialHash().equals(q.getDraftHash());
     }
 
-    /** 保存草稿前的校验：必须是数组、不含脚本标记、能解析 */
+    /** 保存草稿前的校验：必须是数组、不含脚本标记、能解析、选择题至少两项 */
     private static void validateDraft(JsonNode schema) {
         if (schema == null || !schema.isArray()) {
             throw new ServiceException("问卷结构必须是规则数组");
@@ -549,7 +549,10 @@ public class GsQuestionnaireServiceImpl implements IGsQuestionnaireService {
             throw new ServiceException("问卷结构包含不允许的脚本内容，共 " + hits.size() + " 处，位置：" + shown);
         }
         try {
-            QuestionnaireSchemaParser.parse(schema);
+            List<String> problems = PublishChecker.checkOptionCounts(QuestionnaireSchemaParser.parse(schema));
+            if (!problems.isEmpty()) {
+                throw new ServiceException("问卷结构不合法：\n" + String.join("\n", problems));
+            }
         } catch (SchemaParseException e) {
             throw new ServiceException("问卷结构不合法：" + e.getMessage());
         }

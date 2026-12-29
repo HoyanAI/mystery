@@ -4,6 +4,7 @@ import cn.hutool.core.util.RandomUtil;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.gs.questionnaire.domain.vo.GsQuestionImportVo;
 import org.dromara.gs.questionnaire.engine.QuestionnaireJson;
+import org.dromara.gs.questionnaire.engine.QuestionnaireSchema;
 import org.dromara.gs.questionnaire.engine.ScriptMarkerValidator;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
@@ -236,8 +237,8 @@ public final class QuestionImportConverter {
     }
 
     private static void checkOptions(List<String> labels, List<String> scoreTexts, List<BigDecimal> out, List<String> errors) {
-        if (labels.isEmpty()) {
-            errors.add("单选和多选题必须填写选项");
+        if (labels.size() < QuestionnaireSchema.MIN_CHOICE_OPTIONS) {
+            errors.add("单选和多选题至少需要两个选项");
             return;
         }
         if (labels.size() > MAX_OPTIONS) {

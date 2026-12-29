@@ -206,19 +206,22 @@ describe('契约与设计器规则往返', () => {
 });
 
 describe('选项值', () => {
-  it('不允许删除最后一个选项', () => {
-    const options = [{ label: '甲', value: 'o1', score: 1 }];
+  it('不允许删到少于两个选项', () => {
+    const options = [{ label: '甲', value: 'o1', score: 1 }, { label: '乙', value: 'o2', score: 0 }];
     expect(removeOption(options, 0)).toEqual(options);
+    expect(removeOption(options.slice(0, 1), 0)).toEqual(options.slice(0, 1));
   });
 
-  it.each(['radio', 'checkbox'])('%s 草稿至少需要一个选项', (type) => {
+  it.each(['radio', 'checkbox'])('%s 草稿至少需要两个选项', (type) => {
     const rules = [{
       type: 'gsModule', field: 'm_a1', title: '迎宾',
       children: [{ type, field: 'q_1', title: '服务态度', options: [] as Array<{ label: string; value: string; score: number }> }]
     }];
-    expect(() => designerToContract(rules)).toThrow(/服务态度.*至少需要一个选项/);
+    expect(() => designerToContract(rules)).toThrow(/服务态度.*至少需要两个选项/);
     rules[0].children[0].options.push({ label: '满意', value: 'o1', score: 0 });
-    expect(designerToContract(rules)[0].children[0].options).toHaveLength(1);
+    expect(() => designerToContract(rules)).toThrow(/服务态度.*至少需要两个选项/);
+    rules[0].children[0].options.push({ label: '不满意', value: 'o2', score: 0 });
+    expect(designerToContract(rules)[0].children[0].options).toHaveLength(2);
   });
 
   it('改选项文字不改值', () => {
@@ -275,7 +278,7 @@ describe('复制题目', () => {
       {
         type: 'gsModule', field: 'm_1', title: 'm', children: [
           {
-            type: 'radio', field: 'q_1', title: '源', options: [{ label: 'a', value: 'o1' }],
+            type: 'radio', field: 'q_1', title: '源', options: [{ label: 'a', value: 'o1' }, { label: 'b', value: 'o2' }],
             gs: { ...defaultGs('radio'), jumps: { o1: 'Fabc123' } }
           },
           { type: 'input', field: 'Fabc123', title: '复制出来的', gs: defaultGs('input') },
@@ -400,7 +403,7 @@ describe('跳转与权重校验', () => {
   const mk = (gsPatch: Record<string, unknown>, extra: unknown[] = []) => [
     {
       type: 'gsModule', field: 'm_1', title: 'm', children: [
-        { type: 'radio', field: 'q_1', title: '源', options: [{ label: '甲', value: 'o1' }], gs: { ...defaultGs('radio'), ...gsPatch } },
+        { type: 'radio', field: 'q_1', title: '源', options: [{ label: '甲', value: 'o1' }, { label: '乙', value: 'o2' }], gs: { ...defaultGs('radio'), ...gsPatch } },
         ...extra
       ]
     }

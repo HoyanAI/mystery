@@ -25,6 +25,9 @@ public final class QuestionnaireSchema {
     /** 评分来源 */
     public static final Set<String> SCORE_SOURCES = Set.of("visitor", "ai", "ck");
 
+    /** 单选和多选题的最少选项数 */
+    public static final int MIN_CHOICE_OPTIONS = 2;
+
     /** 选项 */
     public record Option(String label, String value, BigDecimal score) {
     }

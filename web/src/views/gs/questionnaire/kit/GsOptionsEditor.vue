@@ -22,17 +22,17 @@
       <div class="gs-opts__actions">
         <el-button size="small" link :icon="Top" title="上移选项" :aria-label="`上移第 ${i + 1} 个选项`" :disabled="i === 0" @click="move(i, -1)" />
         <el-button size="small" link :icon="Bottom" title="下移选项" :aria-label="`下移第 ${i + 1} 个选项`" :disabled="i === rows.length - 1" @click="move(i, 1)" />
-        <el-button size="small" link class="gs-opts__delete" :icon="Delete" :title="rows.length <= 1 ? '至少保留一个选项' : '删除选项'" :aria-label="`删除第 ${i + 1} 个选项`" :disabled="rows.length <= 1" @click="emitRows(removeOption(rows, i))" />
+        <el-button size="small" link class="gs-opts__delete" :icon="Delete" :title="rows.length <= MIN_CHOICE_OPTIONS ? '至少保留两个选项' : '删除选项'" :aria-label="`删除第 ${i + 1} 个选项`" :disabled="rows.length <= MIN_CHOICE_OPTIONS" @click="emitRows(removeOption(rows, i))" />
       </div>
     </div>
     <el-button size="default" type="primary" link aria-label="添加选项" title="选项标识自动生成，改文字后保持不变。" :icon="Plus" @click="emitRows(addOption(rows))">添加选项</el-button>
-    <div v-if="rows.length === 0" class="gs-opts__error" role="alert">请至少添加一个选项</div>
+    <div v-if="rows.length < MIN_CHOICE_OPTIONS" class="gs-opts__error" role="alert">请至少添加两个选项</div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { Bottom, Delete, Plus, Top } from '@element-plus/icons-vue';
-import { GsOption, addOption, removeOption, renameOption, setOptionScore } from '../schema/convert';
+import { GsOption, MIN_CHOICE_OPTIONS, addOption, removeOption, renameOption, setOptionScore } from '../schema/convert';
 
 const props = defineProps<{ modelValue?: any[] }>();
 const emit = defineEmits<{ (e: 'update:modelValue', v: GsOption[]): void }>();

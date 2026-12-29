@@ -144,8 +144,21 @@ class QuestionImportConverterTest {
         v.setOptionScores("");
         v.setScoreSource("");
         String msg = error(rows(v), null);
-        assertTrue(msg.contains("必须填写选项"), msg);
+        assertTrue(msg.contains("至少需要两个选项"), msg);
         assertTrue(msg.contains("计分题必须填写评分来源"), msg);
+    }
+
+    @Test
+    void choiceImportRequiresTwoOptions() {
+        for (String kind : List.of("单选", "多选")) {
+            GsQuestionImportVo v = single("A", "q");
+            v.setKind(kind);
+            v.setOptions("甲");
+            v.setOptionScores("");
+            assertTrue(error(rows(v), null).contains("至少需要两个选项"));
+            v.setOptions("甲|乙");
+            assertEquals(1, QuestionImportConverter.convert(rows(v), null).questionCount());
+        }
     }
 
     @Test
