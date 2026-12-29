@@ -326,6 +326,10 @@ onMounted(() => {
     &.is-dynamic {
       background: var(--el-color-primary-light-9);
 
+      .tenant-badge__icon {
+        color: var(--color-primary);
+      }
+
       .tenant-badge__label {
         color: var(--el-color-primary);
       }
@@ -345,7 +349,7 @@ onMounted(() => {
       height: 18px;
       font-size: 18px;
       flex-shrink: 0;
-      color: var(--text-secondary);
+      color: var(--menu-icon-color);
     }
 
     .tenant-badge__text {
