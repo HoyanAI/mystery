@@ -80,7 +80,7 @@ async function openDetail(draft = false) {
 }
 
 describe('审核详情提交历史', () => {
-  it('附件题的访问员作答和最终结果均按附件记录显示上传状态', async () => {
+  it('纯取证题只在访问员作答中显示一次附件状态，不留空判定栏', async () => {
     const common = { moduleKey: 'arrival', kind: 'image', score: 0, scoreSource: 'ck', visitor: { value: null }, final: { value: null }, skipped: false };
     const attachment = { attachmentId: 'photo', fileName: '门头.jpg', contentType: 'image/jpeg', fileSize: 50, previewUrl: null };
     vi.mocked(getReviewTask).mockResolvedValueOnce({
@@ -101,8 +101,70 @@ describe('审核详情提交历史', () => {
     ]) {
       const row = wrapper.get(`#review-${key}`);
       expect(row.get('.visitor-answer').text()).toContain(status);
-      expect(row.get('.final-result').text()).toContain(status);
+      expect(row.find('.judgement').exists()).toBe(false);
     }
+  });
+
+  it('访问员计分题可单独添加说明，保存后回显说明并仍能修改答案', async () => {
+    const question = {
+      moduleKey: 'arrival', questionKey: 'greet', title: '进店时是否有人打招呼？', kind: 'single', score: 10, scoreSource: 'visitor',
+      options: [{ label: '主动问候', value: 'y' }, { label: '无人问候', value: 'n' }],
+      visitor: { value: 'y' }, final: { value: 'y', layer: 'visitor' }, earned: 10
+    };
+    const data = {
+      ...detail, task: { ...detail.task, status: 'scoring' }, currentStep: 'ck',
+      modules: [{ moduleKey: 'arrival', title: '到店' }], questions: [question]
+    };
+    const comment = '已复核录音';
+    vi.mocked(getReviewTask).mockResolvedValueOnce({ data } as any);
+    vi.mocked(saveJudgements).mockResolvedValueOnce({ data: { ...data, questions: [{ ...question, ck: { comment } }] } } as any);
+    const wrapper = await openDetail();
+    expect(wrapper.get('.header-row').text()).toContain('判定与结果');
+    const row = wrapper.get('#review-greet');
+    expect(row.get('.visitor-answer').text()).toContain('主动问候');
+    const result = row.get('.judgement').text();
+    expect(result).not.toContain('主动问候');
+    expect(result).not.toContain('AI 判定');
+    expect(result).toMatch(/10\s*\/\s*10/);
+    expect(row.text()).toContain('修改答案');
+    const field = 'input[placeholder="说明"]';
+    expect(row.find(field).exists()).toBe(false);
+    await row.findAll('button').find((button) => button.text() === '添加说明')!.trigger('click');
+    await row.get(field).setValue(comment);
+    expect(wrapper.get('.footer').text()).toContain('未保存 1 题');
+    await wrapper.findAll('button').find((button) => button.text() === '保存判定')!.trigger('click');
+    await flushPromises();
+    expect(saveJudgements).toHaveBeenCalledExactlyOnceWith('task-a', 'ck', [{ questionKey: 'greet', judged: null, value: null, comment }]);
+    expect(wrapper.get('.footer').text()).toContain('未保存 0 题');
+    expect((row.get(field).element as HTMLInputElement).value).toBe(comment);
+    await row.findAll('button').find((button) => button.text() === '修改答案')!.trigger('click');
+    const select = row.getComponent(ElSelect);
+    expect(select.props('modelValue')).toBe('y');
+    select.vm.$emit('update:modelValue', 'n');
+    select.vm.$emit('change', 'n');
+    await flushPromises();
+    expect(wrapper.get('.footer').text()).toContain('未保存 1 题');
+  });
+
+  it('保留 AI 判定中、失败转人工及成功的依据，失败题允许直接打分', async () => {
+    const common = { moduleKey: 'arrival', kind: 'audio', score: 10, scoreSource: 'ai', title: '迎宾话术' };
+    vi.mocked(getReviewTask).mockResolvedValueOnce({
+      data: {
+        ...detail, task: { ...detail.task, status: 'scoring' }, currentStep: 'ck', missing: ['failed'],
+        modules: [{ moduleKey: 'arrival', title: '到店' }],
+        questions: [
+          { ...common, questionKey: 'pending', ai: { status: 'pending' } },
+          { ...common, questionKey: 'failed', ai: { status: 'failed' }, needsJudge: true },
+          { ...common, questionKey: 'ok', ai: { status: 'ok', judged: 8, comment: '未介绍产品' }, final: { layer: 'ai', judged: 8 }, earned: 8 }
+        ]
+      }
+    } as any);
+    const wrapper = await openDetail();
+    expect(wrapper.get('#review-pending .judgement').text()).toContain('判定中');
+    const failed = wrapper.get('#review-failed .judgement');
+    expect(failed.text()).toContain('失败');
+    expect(failed.get('input[placeholder="得分"]').attributes('disabled')).toBeUndefined();
+    expect(wrapper.get('#review-ok .judgement').text()).toContain('未介绍产品');
   });
 
   it('按访问员和次数切换两版原文、附件、退回信息与空档，历史只读', async () => {
@@ -221,15 +283,17 @@ describe('审核详情提交历史', () => {
       ...detail, currentStep: 'ck', steps: [{ key: 'ck', name: 'CK 评分' }, { key: 'qc', name: 'QC 终审' }],
       returnHistory: [pendingReturn], modules: [{ moduleKey: 'arrival', title: '到店' }],
       questions: [
-        { moduleKey: 'arrival', questionKey: 'note', kind: 'text', scoreSource: 'visitor', visitor: { value: '进店有人接待' } },
+        {
+          moduleKey: 'arrival', questionKey: 'note', kind: 'text', scoreSource: 'visitor', visitor: { value: '进店有人接待' },
+          ck: { value: '等候后才有人接待' }, final: { value: '等候后才有人接待', layer: 'ck' }
+        },
         { moduleKey: 'arrival', questionKey: 'audio', kind: 'text', scoreSource: 'ck', needsJudge: true, score: 10, ck: { judged: 8, comment: '问候不完整' } }
       ]
     };
     vi.mocked(getReviewTask).mockResolvedValueOnce({ data: { ...data, task: { ...row, ckReadOnly: false } } } as any);
     const reviewer = await openDetail();
     expect(reviewer.get('.el-alert').text()).toContain(pendingReturn.reason);
-    expect(reviewer.text()).toContain('修改答案');
-    expect(reviewer.get('.qrow input').attributes('disabled')).toBeUndefined();
+    expect(reviewer.get('#review-audio input[placeholder="得分"]').attributes('disabled')).toBeUndefined();
     expect(reviewer.get('.footer').text()).toContain('保存判定');
     expect(reviewer.get('.footer').text()).toContain('退回');
     expect(reviewer.get('.footer').text()).toContain('通过（QC 终审）');
@@ -239,6 +303,8 @@ describe('审核详情提交历史', () => {
     expect(other.find('.el-alert').exists()).toBe(false);
     expect(other.get('.footer').text()).toContain('没有评分权限，仅可查看');
     expect(other.find('.footer button, .qrow input, .qrow button').exists()).toBe(false);
+    expect(other.get('#review-note .visitor-answer').text()).toContain('进店有人接待');
+    expect(other.get('#review-note .judgement').text()).toContain('等候后才有人接待');
     expect(other.text()).toContain('8 / 10');
     expect(other.text()).toContain('问候不完整');
     expect(other.get('details').text()).toContain(pendingReturn.reason);
@@ -337,7 +403,7 @@ describe('审核详情提交历史', () => {
     const wrapper = await openDetail();
     const row = wrapper.get('#review-second');
     expect(row.find('.evidence').text()).toContain('门头照片');
-    expect(row.find('.judgement').text()).toContain('CK 判定');
+    expect(row.get('.judgement input[placeholder="得分"]').attributes('disabled')).toBeUndefined();
     await wrapper.get('.review-outline input').setValue('门头');
     expect(wrapper.findAll('.outline-question')).toHaveLength(1);
     expect(wrapper.findAll('.qrow')).toHaveLength(2);

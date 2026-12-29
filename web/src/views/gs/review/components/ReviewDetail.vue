@@ -91,14 +91,14 @@
         <div ref="questionScroll" class="question-scroll">
           <div v-if="groups.length || !draft" class="cols header-row">
             <div>{{ draft ? '题目' : '题目、作答与证据' }}</div>
-            <div>{{ draft ? '访问员作答' : 'AI / CK 判定及最终结果' }}</div>
+            <div>{{ draft ? '访问员作答' : '判定与结果' }}</div>
           </div>
           <el-collapse v-if="groups.length || !draft" v-model="openModules">
             <el-collapse-item v-for="g in groups" :key="g.module.moduleKey" :name="g.module.moduleKey">
               <template #title>
                 <b>{{ g.module.title }}</b>
                 <el-tag v-if="g.module.skipped" size="small" type="info" class="ml-2">已跳过</el-tag>
-                <span v-else-if="!draft" class="muted ml-2">得分 {{ scoreText(g.module.score) }}</span>
+                <span v-else-if="!draft && g.module.score != null" class="muted ml-2">得分 {{ scoreText(g.module.score) }}</span>
               </template>
               <div
                 v-for="q in g.questions"
@@ -117,10 +117,14 @@
                       <span class="question-number">{{ questionNumbers[q.questionKey] }}</span> {{ q.title }}
                     </div>
                     <div v-if="!draft" class="tags">
-                      <el-tag size="small" type="info">{{ Number(q.score) > 0 ? '分值 ' + q.score : '不计分' }}</el-tag>
-                      <el-tag v-if="Number(q.score) > 0" size="small" type="info" effect="plain">{{
-                        SOURCE_TEXT[q.scoreSource] || q.scoreSource
-                      }}</el-tag>
+                      <el-tag size="small" type="info">{{ Number(q.score) > 0 ? q.score + ' 分' : '不计分' }}</el-tag>
+                      <el-tag
+                        v-if="Number(q.score) > 0 && (q.earned == null || q.final?.layer !== q.scoreSource)"
+                        size="small"
+                        type="info"
+                        effect="plain"
+                        >{{ SOURCE_TEXT[q.scoreSource] || q.scoreSource }}</el-tag
+                      >
                       <el-tag v-if="q.hiddenFromVisitor" size="small" type="info">访问员不可见</el-tag>
                       <el-tag v-if="q.changedByVisitor" size="small" type="warning">补正中修改过</el-tag>
                       <el-tag v-if="q.skipped" size="small" type="info">已跳过</el-tag>
@@ -128,8 +132,10 @@
                   </div>
 
                   <div class="visitor-answer">
-                    <div class="muted">访问员作答</div>
-                    <div>{{ answerText(q, q.visitor?.value) }}</div>
+                    <div class="answer-line">
+                      <span class="muted">访问员作答</span>
+                      <span>{{ answerText(q, q.visitor?.value) }}</span>
+                    </div>
                     <el-button
                       v-if="!draft && q.changedByVisitor"
                       v-hasPermi="['gs:review:query']"
@@ -218,97 +224,100 @@
                     </el-collapse>
                   </div>
                 </div>
-                <div v-if="!draft" class="judgement">
-                  <div>
-                    <div class="section-label">AI 判定</div>
-                    <template v-if="q.ai">
-                      <el-tag size="small" :type="AI_TAG[q.ai.status]?.type ?? 'info'">{{ AI_TAG[q.ai.status]?.label || q.ai.status }}</el-tag>
-                      <span v-if="q.ai.status === 'ok'" class="ml-2">{{ scoreText(q.ai.judged) }}</span>
-                      <div v-if="q.ai.comment" class="muted">{{ q.ai.comment }}</div>
-                    </template>
-                    <span v-else class="muted">—</span>
+                <div v-if="!draft && hasJudgement(q)" class="judgement">
+                  <div v-if="q.ai">
+                    <div class="result-line">
+                      <span>AI 判定</span>
+                      <b v-if="usesAiScore(q)">{{ q.earned }} / {{ q.score }} 分</b>
+                      <template v-else>
+                        <el-tag size="small" :type="AI_TAG[q.ai.status]?.type ?? 'info'">{{ AI_TAG[q.ai.status]?.label || q.ai.status }}</el-tag>
+                        <span v-if="q.ai.status === 'ok'">{{ scoreText(q.ai.judged) }} 分</span>
+                      </template>
+                    </div>
+                    <div v-if="q.ai.comment" class="muted">{{ q.ai.comment }}</div>
                   </div>
-
-                  <div class="section-label">CK 判定</div>
-                  <div v-if="!draft && q.scoreSource !== 'visitor' && !q.needsJudge" class="muted">无需判分</div>
-                  <div v-else-if="!draft && edits[q.questionKey]">
-                    <template v-if="detail.task.ckReadOnly">
-                      <div v-if="q.scoreSource === 'visitor'">{{ answerText(q, edits[q.questionKey].value) }}</div>
-                      <div v-else>{{ scoreText(q.ck?.judged) }} / {{ q.score }}</div>
-                      <div v-if="q.ck?.comment" class="muted">{{ q.ck.comment }}</div>
-                    </template>
-                    <template v-else-if="q.scoreSource === 'visitor'">
-                      <template v-if="canEdit(q) && !valueEditing[q.questionKey] && !edits[q.questionKey].valueDirty && !q.ck?.value">
-                        <el-button link type="primary" @click="valueEditing[q.questionKey] = true">修改答案</el-button>
+                  <div v-if="showFinalAnswer(q) || (q.earned != null && !usesAiScore(q))" class="final-result result-line">
+                    <span v-if="showFinalAnswer(q)">最终答案　{{ answerText(q, q.final?.value) }}</span>
+                    <b v-if="q.earned != null && !usesAiScore(q)">{{ q.earned }} / {{ q.score }} 分</b>
+                    <span v-if="q.final?.layer" class="muted">{{ resultSource(q) }}</span>
+                  </div>
+                  <template v-if="canEdit(q) && edits[q.questionKey]">
+                    <div class="result-line">
+                      <template v-if="q.scoreSource === 'visitor'">
+                        <template v-if="!valueEditing[q.questionKey] && q.ck?.value == null">
+                          <el-button link type="primary" @click="valueEditing[q.questionKey] = true">修改答案</el-button>
+                        </template>
+                        <template v-else>
+                          <el-select
+                            v-if="q.kind === 'single' || q.kind === 'multi'"
+                            v-model="edits[q.questionKey].value"
+                            :multiple="q.kind === 'multi'"
+                            size="small"
+                            aria-label="修改答案"
+                            @change="edits[q.questionKey].valueDirty = true"
+                          >
+                            <el-option v-for="o in q.options || []" :key="String(o.value)" :label="o.label" :value="o.value" />
+                          </el-select>
+                          <el-input-number
+                            v-else-if="q.kind === 'rating'"
+                            v-model="edits[q.questionKey].value as number"
+                            :min="0"
+                            :max="q.maxRating || 10"
+                            :precision="0"
+                            aria-label="修改答案"
+                            size="small"
+                            @change="edits[q.questionKey].valueDirty = true"
+                          />
+                          <el-input
+                            v-else
+                            v-model="edits[q.questionKey].value as string"
+                            aria-label="修改答案"
+                            size="small"
+                            @input="edits[q.questionKey].valueDirty = true"
+                          />
+                        </template>
                       </template>
                       <template v-else>
-                        <el-select
-                          v-if="q.kind === 'single' || q.kind === 'multi'"
-                          v-model="edits[q.questionKey].value"
-                          :multiple="q.kind === 'multi'"
-                          :disabled="!canEdit(q)"
-                          size="small"
-                          style="width: 100%"
-                          @change="edits[q.questionKey].valueDirty = true"
-                        >
-                          <el-option v-for="o in q.options || []" :key="String(o.value)" :label="o.label" :value="o.value" />
-                        </el-select>
+                        <span>CK 评分</span>
                         <el-input-number
-                          v-else-if="q.kind === 'rating'"
-                          v-model="edits[q.questionKey].value as number"
+                          v-model="edits[q.questionKey].judged"
                           :min="0"
-                          :max="q.maxRating || 10"
-                          :precision="0"
-                          :disabled="!canEdit(q)"
+                          :max="Number(q.score)"
+                          :precision="2"
+                          :controls="false"
+                          aria-label="CK 评分"
                           size="small"
-                          @change="edits[q.questionKey].valueDirty = true"
+                          placeholder="得分"
+                          class="judge-score"
                         />
-                        <el-input
-                          v-else
-                          v-model="edits[q.questionKey].value as string"
-                          :disabled="!canEdit(q)"
-                          size="small"
-                          @input="edits[q.questionKey].valueDirty = true"
-                        />
+                        <span class="muted">/ {{ q.score }}</span>
                       </template>
-                    </template>
-                    <template v-else>
-                      <el-input-number
-                        v-model="edits[q.questionKey].judged"
-                        :min="0"
-                        :max="Number(q.score)"
-                        :precision="2"
-                        :controls="false"
-                        :disabled="!canEdit(q)"
-                        size="small"
-                        placeholder="得分"
-                        style="width: 110px"
-                      />
-                      <span class="muted ml-2">/ {{ q.score }}</span>
-                      <div v-if="judgedError(q)" class="err">{{ judgedError(q) }}</div>
-                    </template>
+                      <el-button
+                        v-if="!commentEditing[q.questionKey] && !q.ck?.comment"
+                        link
+                        type="primary"
+                        @click="commentEditing[q.questionKey] = true"
+                      >
+                        添加说明
+                      </el-button>
+                    </div>
+                    <div v-if="judgedError(q)" class="err">{{ judgedError(q) }}</div>
                     <el-input
-                      v-if="!detail.task.ckReadOnly"
+                      v-if="commentEditing[q.questionKey] || q.ck?.comment"
                       v-model="edits[q.questionKey].comment"
-                      :disabled="!canEdit(q)"
+                      :autofocus="commentEditing[q.questionKey]"
                       size="small"
                       maxlength="200"
                       placeholder="说明"
-                      class="mt-1"
                     />
-                    <div v-if="q.ck?.operatorName" class="muted">{{ q.ck.operatorName }} {{ q.ck.time ? proxy?.parseTime(q.ck.time) : '' }}</div>
-                  </div>
-
-                  <div v-if="!draft" class="final-result">
-                    <div class="section-label">最终结果</div>
-                    <template v-if="q.final">
-                      <div>{{ answerText(q, q.final.value) }}</div>
-                      <el-tag v-if="q.final.layer" size="small" type="info" effect="plain">{{ LAYER_TEXT[q.final.layer] || q.final.layer }}</el-tag>
-                    </template>
-                    <div>
-                      得分 <b>{{ scoreText(q.earned) }}</b>
-                    </div>
-                  </div>
+                  </template>
+                  <template v-else>
+                    <div v-if="q.ck?.value != null && q.final?.layer !== 'ck'">CK 答案　{{ answerText(q, q.ck.value) }}</div>
+                    <div v-if="q.ck?.judged != null && (q.final?.layer !== 'ck' || q.earned == null)">CK 评分　{{ q.ck.judged }} / {{ q.score }}</div>
+                    <div v-if="!isJudged(q)" class="muted">待判定</div>
+                    <div v-if="q.ck?.comment">说明　{{ q.ck.comment }}</div>
+                  </template>
+                  <div v-if="q.ck?.operatorName" class="muted">{{ q.ck.operatorName }} {{ q.ck.time ? proxy?.parseTime(q.ck.time) : '' }}</div>
                 </div>
               </div>
             </el-collapse-item>
@@ -439,7 +448,6 @@ const AI_TAG: Record<string, { label: string; type: 'success' | 'danger' | 'prim
   failed: { label: '失败，转 CK', type: 'danger' },
   pending: { label: '判定中', type: 'primary' }
 };
-const LAYER_TEXT: Record<string, string> = { visitor: '访问员', ai: 'AI', ck: 'CK', appeal: '申诉调整' };
 
 const loading = ref(false);
 const loadFailed = ref(false);
@@ -454,7 +462,7 @@ const compact = ref(window.innerWidth <= 900);
 const outlineOpen = ref(!compact.value);
 useResizeObserver(container, ([entry]) => {
   const width = entry?.contentRect.width;
-  if (!width || compact.value === (width <= 900)) return;
+  if (!width || compact.value === width <= 900) return;
   compact.value = width <= 900;
   outlineOpen.value = !compact.value;
 });
@@ -469,6 +477,7 @@ const acting = ref(false);
 const detail = ref<ReviewDetail>();
 const edits = reactive<Record<string, QuestionEdit>>({});
 const valueEditing = reactive<Record<string, boolean>>({});
+const commentEditing = reactive<Record<string, boolean>>({});
 const openModules = ref<string[]>([]);
 const urls = reactive<Record<string, string>>({});
 const dictUrls = reactive<Record<string, string>>({});
@@ -546,6 +555,28 @@ const releaseBlock = computed(() => (detail.value?.missing.length ? `还有 ${de
 
 const actionable = computed(() => !props.draft && !!detail.value?.currentStep && !detail.value.task.ckReadOnly);
 const canEdit = (q: ReviewQuestion) => actionable.value && editable(q, !!detail.value?.isQcStep);
+const showFinalAnswer = (q: ReviewQuestion) =>
+  q.final?.value != null &&
+  (q.final.layer === 'appeal' ||
+    (q.final.layer === 'ck' && q.scoreSource === 'visitor') ||
+    answerText(q, q.final.value) !== answerText(q, q.visitor?.value));
+const usesAiScore = (q: ReviewQuestion) => q.ai?.status === 'ok' && q.final?.layer === 'ai' && q.earned != null;
+const resultSource = (q: ReviewQuestion) => {
+  const layer = q.final?.layer;
+  if (!layer) return '';
+  if (layer === 'ck' && q.scoreSource === 'visitor') return 'CK 改答';
+  return layer === 'appeal' ? '申诉调整' : SOURCE_TEXT[layer] || layer;
+};
+const hasJudgement = (q: ReviewQuestion) =>
+  canEdit(q) ||
+  q.ai ||
+  q.earned != null ||
+  showFinalAnswer(q) ||
+  !isJudged(q) ||
+  q.ck?.judged != null ||
+  q.ck?.value != null ||
+  q.ck?.comment ||
+  q.ck?.operatorName;
 const statusText = computed(() => statusMeta(TASK_STATUS, detail.value?.task.status ?? '').label);
 const isJudged = (q: ReviewQuestion) => !detail.value?.missing.includes(q.questionKey);
 const judgedError = (q: ReviewQuestion) => validateJudged(edits[q.questionKey]?.judged, q.score);
@@ -657,6 +688,7 @@ const applyDetail = (d: ReviewDetail, reloadAttachments: boolean) => {
   detail.value = d;
   Object.keys(edits).forEach((k) => delete edits[k]);
   Object.keys(valueEditing).forEach((k) => delete valueEditing[k]);
+  Object.keys(commentEditing).forEach((k) => delete commentEditing[k]);
   if (!props.draft) for (const q of d.questions) edits[q.questionKey] = initEdit(q);
   openModules.value = groupByModule(d.modules, d.questions)
     .filter((g) => props.draft || !g.module.skipped)
@@ -914,11 +946,15 @@ onBeforeUnmount(() => {
 .evidence {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-1);
+}
+.evidence:only-child {
+  grid-column: 1 / -1;
 }
 .draft-detail .evidence {
   display: grid;
   grid-template-columns: 1fr 2fr;
+  gap: var(--space-3);
 }
 .draft-detail .qrow {
   display: block;
@@ -930,13 +966,29 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: var(--space-2);
 }
-.section-label {
-  font-weight: 600;
-  color: var(--el-text-color-secondary);
+.qtitle,
+.answer-line,
+.result-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
 }
-.final-result {
-  border-top: 1px solid var(--el-border-color-lighter);
-  padding-top: var(--space-2);
+.answer-line {
+  align-items: baseline;
+}
+.result-line > .el-button + .el-button {
+  margin-left: 0;
+}
+.result-line .judge-score {
+  width: calc(var(--space-8) * 2);
+}
+.result-line b {
+  font-size: var(--el-font-size-base);
+  color: var(--el-text-color-primary);
+}
+.result-line > * {
+  max-width: 100%;
 }
 .visitor-answer audio,
 .visitor-answer video {
@@ -948,7 +1000,8 @@ onBeforeUnmount(() => {
 .question-number {
   display: inline-block;
   border-radius: var(--radius-sm);
-  padding: var(--space-1) var(--space-2);
+  padding: 0 var(--space-2);
+  margin-right: var(--space-1);
   background: var(--surface-container-low);
 }
 .qrow.selected {
@@ -1038,7 +1091,6 @@ onBeforeUnmount(() => {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
-  margin-top: var(--space-1);
 }
 .att {
   margin-top: var(--space-2);
@@ -1093,6 +1145,7 @@ onBeforeUnmount(() => {
   .review-workspace.outline-closed {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
+    row-gap: var(--space-1);
     position: relative;
   }
   .review-outline {
@@ -1126,6 +1179,11 @@ onBeforeUnmount(() => {
     border-left: 0;
     border-top: 1px solid var(--el-border-color-lighter);
     padding-top: var(--space-2);
+  }
+  .judgement:has(> .final-result:first-child + .result-line:last-child) {
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
   }
   .footer {
     flex-wrap: wrap;
