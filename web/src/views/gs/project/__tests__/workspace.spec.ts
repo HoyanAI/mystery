@@ -11,15 +11,22 @@ import modal from '@/plugins/modal';
 import { checkPermi } from '@/utils/permission';
 import Workspace from '../ProjectWorkspace.vue';
 
-const { routeState, push, replace, openCreate, openRoster } = vi.hoisted(() => ({
+const { routeState, push, replace, openCreate, openRoster, identity, dynamicTenant } = vi.hoisted(() => ({
   routeState: { path: '/gs/project', query: {} as Record<string, string | undefined> },
   push: vi.fn(),
   replace: vi.fn(),
   openCreate: vi.fn(),
-  openRoster: vi.fn()
+  openRoster: vi.fn(),
+  identity: { userId: 'user1', tenantId: 'tenant1' },
+  dynamicTenant: { tenantId: '' }
 }));
 
-vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push, replace }) }));
+vi.mock('vue-router', () => ({
+  useRoute: () => route,
+  useRouter: () => ({ push, replace }),
+  onBeforeRouteLeave: vi.fn(),
+  onBeforeRouteUpdate: vi.fn()
+}));
 vi.mock('@/api/gs/project', () => ({ getProject: vi.fn(), listProject: vi.fn() }));
 vi.mock('@/api/gs/round', () => ({ listRound: vi.fn(), listRoundStores: vi.fn() }));
 vi.mock('@/api/gs/questionnaire', () => ({ listQuestionnaire: vi.fn() }));
@@ -39,7 +46,16 @@ vi.mock('../../task/index.vue', () => ({
   }
 }));
 vi.mock('@/utils/permission', () => ({ checkPermi: vi.fn() }));
-vi.mock('../../questionnaire/index.vue', () => ({ default: { props: ['project'], template: '<div>问卷-{{ project.projectId }}</div>' } }));
+vi.mock('@/store/modules/user', () => ({ useUserStore: () => identity }));
+vi.mock('@/store/modules/dynamicTenant', () => ({ useDynamicTenantStore: () => dynamicTenant }));
+vi.mock('../../exam/ProjectPapers.vue', () => ({
+  __esModule: true,
+  default: { props: ['project'], template: '<div>考试-{{ project.projectId }}</div>', methods: { confirmLeave: async () => true } }
+}));
+vi.mock('../../questionnaire/index.vue', () => ({
+  __esModule: true,
+  default: { props: ['project'], template: '<div>问卷-{{ project.projectId }}</div>' }
+}));
 vi.mock('../../round/index.vue', () => ({
   default: {
     props: ['project', 'embeddedActionsOnly'],
@@ -59,10 +75,26 @@ const papers = [
 const rounds = [
   { projectId, questionnaireId: 'paper-one', roundId: 'older', roundName: '十一月轮次', startDate: '2026-11-01', status: 'draft', storeCount: 2 },
   { projectId, questionnaireId: 'paper-one', roundId: 'newer', roundName: '十二月轮次', startDate: '2026-12-01', status: 'running', storeCount: 6 },
-  { projectId, questionnaireId: 'paper-one', roundId: 'same-date', roundName: '同日后列轮次', startDate: '2026-12-01', status: 'finished', storeCount: 3 },
+  {
+    projectId,
+    questionnaireId: 'paper-one',
+    roundId: 'same-date',
+    roundName: '同日后列轮次',
+    startDate: '2026-12-01',
+    status: 'finished',
+    storeCount: 3
+  },
   { projectId, questionnaireId: 'paper-two', roundId: 'repeat', roundName: '复查轮次', startDate: '2026-12-22', status: 'draft', storeCount: 1 }
 ];
-const permissions = ['gs:project:query', 'gs:questionnaire:list', 'gs:questionnaire:query', 'gs:round:list', 'gs:round:add', 'gs:round:query', 'gs:task:list'];
+const permissions = [
+  'gs:project:query',
+  'gs:questionnaire:list',
+  'gs:questionnaire:query',
+  'gs:round:list',
+  'gs:round:add',
+  'gs:round:query',
+  'gs:task:list'
+];
 
 enableAutoUnmount(afterEach);
 afterEach(() => {
@@ -71,9 +103,17 @@ afterEach(() => {
 });
 beforeEach(() => {
   vi.resetAllMocks();
+  sessionStorage.clear();
+  identity.userId = 'user1';
+  identity.tenantId = 'tenant1';
+  dynamicTenant.tenantId = '';
   route.query = { projectId };
-  push.mockImplementation((location) => { route.query = location.query; });
-  replace.mockImplementation((location) => { route.query = location.query; });
+  push.mockImplementation((location) => {
+    route.query = location.query;
+  });
+  replace.mockImplementation((location) => {
+    route.query = location.query;
+  });
   vi.mocked(getProject).mockResolvedValue({ data: project } as any);
   vi.mocked(listQuestionnaire).mockResolvedValue({ rows: papers, total: papers.length } as any);
   vi.mocked(listRound).mockResolvedValue({ rows: rounds, total: rounds.length } as any);
@@ -95,9 +135,10 @@ async function open(allowed = permissions) {
   return wrapper;
 }
 
-describe('项目问卷树与轮次详情', () => {
-  it('汇总跨页可见项目数据，并进入第一个有轮次问卷的最新轮次', async () => {
-    vi.mocked(listRound).mockResolvedValueOnce({ rows: [rounds[0]], total: 101 } as any)
+describe('项目轮次导航与轮次详情', () => {
+  it('汇总跨页可见项目数据，并优先执行中的轮次', async () => {
+    vi.mocked(listRound)
+      .mockResolvedValueOnce({ rows: [rounds[0]], total: 101 } as any)
       .mockResolvedValueOnce({ rows: [...rounds.slice(1), { ...rounds[3], projectId: '2', roundId: 'foreign' }], total: 101 } as any);
     const wrapper = await open();
     expect(getProject).toHaveBeenCalledWith(projectId);
@@ -108,7 +149,8 @@ describe('项目问卷树与轮次详情', () => {
     const header = wrapper.get('.page-header');
     expect(header.findAll('.project-summary strong').map((value) => value.text())).toEqual(['3 份', '4 轮', '1 轮']);
     expect(header.get('.project-progress').text()).toContain('已放行 3 / 7');
-    expect(header.get('.project-actions').text()).toContain('创建审查轮次');
+    expect(wrapper.find('.round-list-heading [aria-label="创建审查轮次"]').exists()).toBe(true);
+    expect(wrapper.findAll('.round-node')).toHaveLength(4);
     expect(wrapper.text()).toContain('待派门店乙');
     expect(wrapper.text()).not.toContain('未确认邀请人');
     const executing = wrapper.findAll('.task-filters button').find((button) => button.text().startsWith('执行中'))!;
@@ -130,18 +172,29 @@ describe('项目问卷树与轮次详情', () => {
     const filters = wrapper.get('.task-filters');
     expect(filters.text()).toContain('全部 6');
     const pending = filters.findAll('button').find((button) => button.text() === '待调价审批 1')!;
-    await filters.findAll('button').find((button) => button.text().startsWith('待准入'))!.trigger('click');
+    await filters
+      .findAll('button')
+      .find((button) => button.text().startsWith('待准入'))!
+      .trigger('click');
     await pending.trigger('click');
     await flushPromises();
     expect(pending.attributes('aria-pressed')).toBe('true');
-    expect(listTask).toHaveBeenLastCalledWith(expect.objectContaining({
-      projectId, roundId: 'newer', pageNum: 1, statuses: undefined, pendingPriceApproval: true
-    }));
+    expect(listTask).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        projectId,
+        roundId: 'newer',
+        pageNum: 1,
+        statuses: undefined,
+        pendingPriceApproval: true
+      })
+    );
     expect(wrapper.get('.detail-scroll').text()).toContain('待分配');
     await wrapper.get('.task-row-actions button').trigger('click');
     await flushPromises();
     expect(wrapper.get('.approve').text()).toContain('待派门店乙');
-    vi.mocked(listTask).mockClear().mockResolvedValue({ rows: [], total: 0 } as any);
+    vi.mocked(listTask)
+      .mockClear()
+      .mockResolvedValue({ rows: [], total: 0 } as any);
     await wrapper.get('.approve').trigger('click');
     await flushPromises();
     expect(listTask).toHaveBeenCalledTimes(1);
@@ -149,15 +202,25 @@ describe('项目问卷树与轮次详情', () => {
     expect(getPendingPriceCount).toHaveBeenCalledTimes(2);
     expect(pending.text()).toBe('待调价审批 0');
     expect(wrapper.text()).toContain('本轮暂无待审批的调价申请');
-    await filters.findAll('button').find((button) => button.text().startsWith('全部'))!.trigger('click');
+    await filters
+      .findAll('button')
+      .find((button) => button.text().startsWith('全部'))!
+      .trigger('click');
     expect(vi.mocked(listTask).mock.lastCall?.[0]).not.toHaveProperty('pendingPriceApproval');
   });
 
   it('切换轮次清除调价筛选，忽略旧轮次迟到的待审批数', async () => {
     let finishCount!: (result: { data: number }) => void;
-    vi.mocked(getPendingPriceCount).mockReturnValueOnce(new Promise((resolve) => { finishCount = resolve; }));
+    vi.mocked(getPendingPriceCount).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishCount = resolve;
+      })
+    );
     const wrapper = await open([...permissions, 'gs:task:priceApprove']);
-    await wrapper.findAll('.task-filters button').find((button) => button.text().startsWith('待调价审批'))!.trigger('click');
+    await wrapper
+      .findAll('.task-filters button')
+      .find((button) => button.text().startsWith('待调价审批'))!
+      .trigger('click');
     route.query = { projectId, roundId: 'same-date' };
     await flushPromises();
     finishCount({ data: 8 });
@@ -174,7 +237,7 @@ describe('项目问卷树与轮次详情', () => {
     expect(wrapper.get('.task-filters').text()).toContain('全部 6');
     expect(wrapper.get('.task-filters').text()).toContain('待调价审批 —');
     expect(wrapper.text()).toContain('轮次明细加载失败');
-    await wrapper.findAll('.task-filters button').find((button) => button.text() === '刷新')!.trigger('click');
+    await wrapper.get('button[aria-label="刷新"]').trigger('click');
     await flushPromises();
     expect(wrapper.get('.task-filters').text()).toContain('待调价审批 0');
     expect(wrapper.text()).not.toContain('轮次明细加载失败');
@@ -186,7 +249,11 @@ describe('项目问卷树与轮次详情', () => {
     const filters = wrapper.get('.task-filters');
     expect(filters.text()).not.toContain('审核中');
     expect(filters.text()).toContain('全部 10');
-    for (const [label, status] of [['评分中 2', 'scoring'], ['待重评 4', 'rescoring'], ['待 QC 1', 'qc']]) {
+    for (const [label, status] of [
+      ['评分中 2', 'scoring'],
+      ['待重评 4', 'rescoring'],
+      ['待 QC 1', 'qc']
+    ]) {
       const button = filters.findAll('button').find((item) => item.text() === label)!;
       await button.trigger('click');
       await flushPromises();
@@ -197,34 +264,52 @@ describe('项目问卷树与轮次详情', () => {
 
   it('按店展示派店进度，选择承接人直达已接受名单，轮次统计与筛选使用同一口径', async () => {
     vi.mocked(getTaskStatusCounts).mockResolvedValue({ data: { awaiting_reply: 2, awaiting_selection: 1, gated: 1, ready: 1 } });
-    vi.mocked(listTask).mockResolvedValue({ rows: [
-      { roundId: 'newer', taskId: 'T1', status: 'unassigned', dispatchStage: 'awaiting_selection', acceptedInviteCount: 2, pendingInviteCount: 1 }
-    ], total: 1 } as any);
+    vi.mocked(listTask).mockResolvedValue({
+      rows: [
+        { roundId: 'newer', taskId: 'T1', status: 'unassigned', dispatchStage: 'awaiting_selection', acceptedInviteCount: 2, pendingInviteCount: 1 }
+      ],
+      total: 1
+    } as any);
     const wrapper = await open([...permissions, 'gs:dispatch:list', 'gs:dispatch:select', 'gs:dispatch:invite']);
     expect(getTaskStatusCounts).toHaveBeenCalledWith(projectId);
     expect(getTaskStatusCounts).toHaveBeenCalledWith(projectId, 'newer', true);
     expect(wrapper.get('.task-filters').text()).toContain('全部 5');
     expect(wrapper.get('.task-filters').text()).toContain('待访问员回复 2');
-    await wrapper.findAll('.task-filters button').find((b) => b.text() === '待前台确认 1')!.trigger('click');
+    await wrapper
+      .findAll('.task-filters button')
+      .find((b) => b.text() === '待前台确认 1')!
+      .trigger('click');
     await flushPromises();
     expect(listTask).toHaveBeenLastCalledWith(expect.objectContaining({ statuses: 'awaiting_selection', dispatchProgress: true }));
     expect(wrapper.text()).toContain('2 人已接受，1 人待回复');
-    await wrapper.findAll('.task-row-actions button').find((b) => b.text() === '确认承接人')!.trigger('click');
+    await wrapper
+      .findAll('.task-row-actions button')
+      .find((b) => b.text() === '确认承接人')!
+      .trigger('click');
     await flushPromises();
     expect(wrapper.get('.dispatch-mode').text()).toBe('select-T1');
-    await wrapper.findAll('.task-row-actions button').find((b) => b.text() === '邀请记录')!.trigger('click');
+    await wrapper
+      .findAll('.task-row-actions button')
+      .find((b) => b.text() === '邀请记录')!
+      .trigger('click');
     await flushPromises();
     expect(wrapper.get('.dispatch-mode').text()).toBe('history-T1');
   });
 
   it('只有可手工准入的门店显示操作，准入后刷新当前筛选', async () => {
     const task = { roundId: 'newer', status: 'gated', visitorId: 'V1', visitorName: '小李', storeName: '甲店' };
-    vi.mocked(listTask).mockResolvedValue({ rows: [
-      { ...task, taskId: 'T1', canAdmit: true },
-      { ...task, taskId: 'T2', visitorId: 'V2', canAdmit: false, gateReason: '待实名认证' }
-    ], total: 2 } as any);
+    vi.mocked(listTask).mockResolvedValue({
+      rows: [
+        { ...task, taskId: 'T1', canAdmit: true },
+        { ...task, taskId: 'T2', visitorId: 'V2', canAdmit: false, gateReason: '待实名认证' }
+      ],
+      total: 2
+    } as any);
     const wrapper = await open([...permissions, 'gs:dispatch:list', 'gs:dispatch:admission']);
-    await wrapper.findAll('.task-filters button').find((b) => b.text().startsWith('待准入'))!.trigger('click');
+    await wrapper
+      .findAll('.task-filters button')
+      .find((b) => b.text().startsWith('待准入'))!
+      .trigger('click');
     await flushPromises();
     expect(wrapper.text()).toContain('待实名认证');
     const buttons = wrapper.findAll('.task-row-actions button').filter((b) => b.text() === '准入');
@@ -246,7 +331,10 @@ describe('项目问卷树与轮次详情', () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
     const wrapper = await open([...permissions, 'gs:dispatch:list']);
-    await wrapper.findAll('.task-filters button').find((b) => b.text().startsWith('待分配'))!.trigger('click');
+    await wrapper
+      .findAll('.task-filters button')
+      .find((b) => b.text().startsWith('待分配'))!
+      .trigger('click');
     await flushPromises();
     await wrapper.get('.task-row-actions button').trigger('click');
     await flushPromises();
@@ -266,17 +354,22 @@ describe('项目问卷树与轮次详情', () => {
     expect(listRound).toHaveBeenCalledTimes(1);
   });
 
-  it('切问卷清空明细与筛选，选草稿只查名单并进入共用抽屉', async () => {
+  it('直接切换草稿轮次，清空任务筛选，只查名单并进入共用抽屉', async () => {
     const wrapper = await open();
-    await wrapper.findAll('.questionnaire-node').find((button) => button.text().includes('门店复查'))!.trigger('click');
-    expect(wrapper.get('.detail-empty').text()).toContain('选择一个轮次');
-    expect(wrapper.find('.task-filters').exists()).toBe(false);
-    await wrapper.get('.round-node').trigger('click');
+    await wrapper
+      .findAll('.task-filters button')
+      .find((button) => button.text().startsWith('待准入'))!
+      .trigger('click');
+    await wrapper
+      .findAll('.round-node')
+      .find((button) => button.text().includes('复查轮次'))!
+      .trigger('click');
     await flushPromises();
+    expect(wrapper.find('.task-filters').exists()).toBe(false);
     expect(listRoundStores).toHaveBeenCalledWith('repeat');
     expect(wrapper.text()).toContain('待测门店甲');
     expect(wrapper.text()).not.toContain('待派门店乙');
-    const roster = wrapper.findAll('.round-actions button').find((button) => button.text() === '名单')!;
+    const roster = wrapper.findAll('.round-actions button').find((button) => button.text() === '配置门店')!;
     await roster.trigger('click');
     expect(openRoster).toHaveBeenCalledWith(expect.objectContaining({ roundId: 'repeat', projectId }));
   });
@@ -284,11 +377,99 @@ describe('项目问卷树与轮次详情', () => {
   it('管理问卷保留选中轮次，原样恢复到项目路由', async () => {
     route.query = { projectId, roundId: 'newer', questionnaireId: 'paper-one' };
     const wrapper = await open();
-    await wrapper.findAll('.page-header button').find((button) => button.text() === '管理问卷')!.trigger('click');
+    await wrapper
+      .findAll('.project-tabs button')
+      .find((button) => button.text().startsWith('项目问卷'))!
+      .trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('问卷-' + projectId);
     expect(push).toHaveBeenCalledWith({
       path: '/gs/project',
       query: { projectId, roundId: 'newer', questionnaireId: 'paper-one', tab: 'questionnaires' }
     });
+    await wrapper
+      .findAll('.project-tabs button')
+      .find((button) => button.text() === '轮次与任务')!
+      .trigger('click');
+    await flushPromises();
+    expect(wrapper.get('.round-heading').text()).toContain('十二月轮次');
+  });
+
+  it('显式轮次优先，会话记忆最近选择，按当前用户和动态租户隔离', async () => {
+    const wrapper = await open();
+    await wrapper
+      .findAll('.round-node')
+      .find((button) => button.text().includes('复查轮次'))!
+      .trigger('click');
+    await flushPromises();
+    expect(wrapper.get('.round-heading').text()).toContain('复查轮次');
+    wrapper.unmount();
+    route.query = { projectId };
+    const remembered = await open();
+    expect(remembered.get('.round-heading').text()).toContain('复查轮次');
+    remembered.unmount();
+    route.query = { projectId, roundId: 'same-date', questionnaireId: 'paper-one' };
+    const explicit = await open();
+    expect(explicit.get('.round-heading').text()).toContain('同日后列轮次');
+    explicit.unmount();
+    route.query = { projectId };
+    identity.userId = 'user2';
+    const otherUser = await open();
+    expect(otherUser.get('.round-heading').text()).toContain('十二月轮次');
+    otherUser.unmount();
+    identity.userId = 'user1';
+    dynamicTenant.tenantId = 'tenant2';
+    const otherTenant = await open();
+    expect(otherTenant.get('.round-heading').text()).toContain('十二月轮次');
+  });
+
+  it('兼容仅带问卷的旧链接，找不到该问卷轮次时给出明确提示', async () => {
+    route.query = { projectId, questionnaireId: 'paper-two' };
+    const wrapper = await open();
+    expect(wrapper.get('.round-heading').text()).toContain('复查轮次');
+    route.query = { projectId, questionnaireId: 'paper-empty' };
+    await flushPromises();
+    expect(wrapper.get('.detail-empty').text()).toContain('此问卷暂无审查轮次');
+  });
+
+  it('从当前轮次创建时带入对应问卷', async () => {
+    const wrapper = await open();
+    await wrapper
+      .findAll('.round-node')
+      .find((button) => button.text().includes('复查轮次'))!
+      .trigger('click');
+    await flushPromises();
+    await wrapper.get('.round-list-heading [aria-label="创建审查轮次"]').trigger('click');
+    expect(openCreate).toHaveBeenCalledWith('paper-two');
+  });
+
+  it('按名称或编码搜索门店时保留状态筛选，清空恢复本轮结果', async () => {
+    const wrapper = await open();
+    await wrapper
+      .findAll('.task-filters button')
+      .find((button) => button.text().startsWith('执行中'))!
+      .trigger('click');
+    const search = wrapper.get('input[placeholder="搜索门店名称 / 编码"]');
+    await search.setValue('  门店乙  ');
+    await wrapper.get('.task-search').trigger('submit');
+    await flushPromises();
+    expect(listTask).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        projectId,
+        roundId: 'newer',
+        pageNum: 1,
+        statuses: 'ready,doing,returned',
+        keyword: '门店乙'
+      })
+    );
+    await search.setValue('S001');
+    await wrapper.get('.task-search').trigger('submit');
+    await flushPromises();
+    expect(vi.mocked(listTask).mock.lastCall?.[0]).toHaveProperty('keyword', 'S001');
+    await search.setValue('');
+    await wrapper.get('.task-search').trigger('submit');
+    await flushPromises();
+    expect(vi.mocked(listTask).mock.lastCall?.[0]).not.toHaveProperty('keyword');
   });
 
   it('拒绝跨项目的轮次深链接', async () => {
@@ -301,7 +482,11 @@ describe('项目问卷树与轮次详情', () => {
 
   it('用旧轮次的迟到响应时保持当前名单', async () => {
     let finishRound: (value: any) => void = () => {};
-    vi.mocked(listTask).mockReturnValueOnce(new Promise((resolve) => { finishRound = resolve; }) as any);
+    vi.mocked(listTask).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishRound = resolve;
+      }) as any
+    );
     const wrapper = await open();
     route.query = { projectId, roundId: 'older', questionnaireId: 'paper-one' };
     await flushPromises();
@@ -312,7 +497,8 @@ describe('项目问卷树与轮次详情', () => {
   });
 
   it('只有项目列表权限时分页校验归属，并隐藏受限操作', async () => {
-    vi.mocked(listProject).mockResolvedValueOnce({ rows: [{ projectId: '1' }], total: 101 } as any)
+    vi.mocked(listProject)
+      .mockResolvedValueOnce({ rows: [{ projectId: '1' }], total: 101 } as any)
       .mockResolvedValueOnce({ rows: [project], total: 101 } as any);
     const wrapper = await open(['gs:questionnaire:list']);
     expect(getProject).not.toHaveBeenCalled();
@@ -320,14 +506,14 @@ describe('项目问卷树与轮次详情', () => {
     expect(listRound).not.toHaveBeenCalled();
     expect(getTaskStatusCounts).not.toHaveBeenCalled();
     expect(wrapper.text()).toContain('无权查看审查轮次');
-    expect(wrapper.text()).not.toContain('创建审查轮次');
+    expect(wrapper.find('[aria-label="创建审查轮次"]').exists()).toBe(false);
   });
 
   it('归档项目明确显示状态，不提供创建按钮', async () => {
     vi.mocked(getProject).mockResolvedValue({ data: { ...project, status: '1' } } as any);
     const wrapper = await open();
     expect(wrapper.get('.page-header').text()).toContain('已归档');
-    expect(wrapper.get('.page-header').text()).not.toContain('创建审查轮次');
+    expect(wrapper.find('[aria-label="创建审查轮次"]').exists()).toBe(false);
   });
 
   it('项目已失效时允许返回，避免发起无范围请求', async () => {

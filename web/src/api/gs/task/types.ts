@@ -72,6 +72,7 @@ export interface TaskQuery extends PageQuery {
   city: string;
   region: string;
   storeCode: string;
+  keyword?: string;
   visitorId?: number | string;
 }
 

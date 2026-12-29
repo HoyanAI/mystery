@@ -549,7 +549,30 @@ defineExpose({
     if (!defaultTenant.value && checkPermi(['gs:round:query'])) handleStores(row);
   },
   openEdit: (row: RoundVO) => {
-    if (!defaultTenant.value && belongsToProject(row) && row.status === 'draft' && canChooseVersion.value && checkPermi(['gs:round:edit'])) return handleUpdate(row);
+    if (!defaultTenant.value && belongsToProject(row) && row.status === 'draft' && canChooseVersion.value && checkPermi(['gs:round:edit']))
+      return handleUpdate(row);
+  },
+  publish: (row: RoundVO) => {
+    if (
+      !defaultTenant.value &&
+      belongsToProject(row) &&
+      row.status === 'draft' &&
+      (!props.project || props.project.status === '0') &&
+      checkPermi(['gs:round:publish'])
+    )
+      return handlePublish(row);
+  },
+  closeRound: (row: RoundVO) => {
+    if (!defaultTenant.value && belongsToProject(row) && row.status === 'running' && checkPermi(['gs:round:status'])) return handleClosing(row);
+  },
+  finishRound: (row: RoundVO) => {
+    if (!defaultTenant.value && belongsToProject(row) && row.status === 'closing' && checkPermi(['gs:round:status'])) return handleFinish(row);
+  },
+  removeRound: (row: RoundVO) => {
+    if (!defaultTenant.value && belongsToProject(row) && row.status === 'draft' && checkPermi(['gs:round:remove'])) return handleDelete(row);
+  },
+  openChangeExam: (row: RoundVO) => {
+    if (!defaultTenant.value && belongsToProject(row) && canChangeExam(row) && checkPermi(['gs:round:edit'])) return openChangeExam(row);
   }
 });
 

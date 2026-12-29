@@ -24,12 +24,14 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -63,6 +65,7 @@ class GsPendingPriceTest {
             bo.setCity("杭州");
             bo.setRegion("华东");
             bo.setStoreCode("HZ");
+            bo.setKeyword(" 长宁_10% ");
             bo.setStatus(GsTaskStatus.UNASSIGNED);
             when(tasks.selectCount(any())).thenReturn(13L);
             when(tasks.selectPage(any(), any())).thenReturn(new Page<GsTask>(2, 10, 13));
@@ -80,6 +83,8 @@ class GsPendingPriceTest {
             assertEquals(where, page.getSqlSegment().split(" ORDER BY ")[0]);
             assertEquals(count.getParamNameValuePairs(), page.getParamNameValuePairs());
             assertTrue(where.contains("status NOT IN") && where.contains("EXISTS"), where);
+            assertTrue(where.contains("AND (store_name LIKE") && where.contains(" OR store_code LIKE"), where);
+            assertEquals(2, Collections.frequency(count.getParamNameValuePairs().values(), "%长宁\\_10\\%%"));
             assertTrue(where.contains("pa.task_id = gs_task.task_id"), where);
             assertEquals(!superAdmin, where.contains("pa.applicant <>"), where);
             assertEquals(!superAdmin, count.getParamNameValuePairs().containsValue(42L));
@@ -91,6 +96,30 @@ class GsPendingPriceTest {
                 + where.replaceAll("#\\{[^}]+}", "?"), null);
             assertTrue(sql.contains("pa.tenant_id = '123456'"), sql);
             assertEquals(2, sql.split("tenant_id = '123456'", -1).length - 1, sql);
+        }
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   ", "\t"})
+    void blankKeywordDoesNotFilterOrdinaryTaskPage(String keyword) {
+        try (var tenant = mockStatic(TenantHelper.class)) {
+            tenant.when(TenantHelper::getTenantId).thenReturn("123456");
+            when(tasks.selectPage(any(), any())).thenAnswer(call -> {
+                Page<GsTask> page = call.getArgument(0);
+                assertEquals(2, page.getCurrent());
+                assertEquals(10, page.getSize());
+                LambdaQueryWrapper<GsTask> filter = call.getArgument(1);
+                String sql = filter.getSqlSegment();
+                assertTrue(sql.contains("project_id =") && sql.contains("round_id ="), sql);
+                assertFalse(sql.contains("store_name") || sql.contains("store_code"), sql);
+                return page.setTotal(13);
+            });
+            GsTaskBo bo = new GsTaskBo();
+            bo.setProjectId(21L);
+            bo.setRoundId(31L);
+            bo.setKeyword(keyword);
+            assertEquals(13L, service.selectPage(bo, new PageQuery(10, 2)).getTotal());
         }
     }
 

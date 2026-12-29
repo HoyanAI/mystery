@@ -23,5 +23,7 @@ public class GsTaskBo {
     private String region;
     /** 门店编码（模糊） */
     private String storeCode;
+    /** 门店名称或编码（模糊） */
+    private String keyword;
     private Long visitorId;
 }

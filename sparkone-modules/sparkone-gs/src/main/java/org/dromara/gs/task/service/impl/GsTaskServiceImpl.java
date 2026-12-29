@@ -159,6 +159,10 @@ public class GsTaskServiceImpl implements IGsTaskService {
             .eq(StrUtil.isNotBlank(bo.getRegion()), GsTask::getRegion, bo.getRegion())
             .like(StrUtil.isNotBlank(bo.getStoreCode()), GsTask::getStoreCode, bo.getStoreCode())
             .eq(bo.getVisitorId() != null, GsTask::getVisitorId, bo.getVisitorId());
+        if (StrUtil.isNotBlank(bo.getKeyword())) {
+            String term = literalKeyword(bo.getKeyword());
+            lqw.and(w -> w.like(GsTask::getStoreName, term).or().like(GsTask::getStoreCode, term));
+        }
         if (pendingPrice) {
             lqw.notIn(GsTask::getStatus, GsTaskStatus.RELEASED, GsTaskStatus.CANCELLED);
             String pending = "select 1 from gs_price_adjust pa where pa.task_id = gs_task.task_id and pa.status = {0}";
