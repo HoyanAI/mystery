@@ -2,6 +2,7 @@ import { createWebHistory, createRouter, RouteRecordRaw } from 'vue-router';
 /* Layout */
 import Layout from '@/layout/index.vue';
 import { resolveTenantCode, loadTenantView } from '@/utils/tenant';
+import { solarMenuIcon } from '@/utils/menuIcons';
 
 // 当前访问的租户编码（首次解析即固化，后续动态路由会基于此加载租户专属页面）
 const tenantCode = resolveTenantCode();
@@ -89,7 +90,7 @@ export const constantRoutes: RouteRecordRaw[] = [
         path: '/index',
         component: tenantDashboard ?? (() => import('@/views/dashboard.vue')),
         name: 'Index',
-        meta: { title: 'Dashboard', icon: 'dashboard', affix: true }
+        meta: { title: 'Dashboard', icon: solarMenuIcon('widget-2'), affix: true }
       }
     ]
   },
@@ -103,7 +104,7 @@ export const constantRoutes: RouteRecordRaw[] = [
         path: 'profile',
         component: () => import('@/views/system/user/profile/index.vue'),
         name: 'Profile',
-        meta: { title: '个人中心', icon: 'user' }
+        meta: { title: '个人中心', icon: solarMenuIcon('user-rounded') }
       }
     ]
   },
@@ -118,7 +119,7 @@ export const constantRoutes: RouteRecordRaw[] = [
         path: '',
         component: () => import('@/views/system/tenant/sso.vue'),
         name: 'TenantSso',
-        meta: { title: '租户第三方登录配置', icon: 'form', activeMenu: '/system/tenant' }
+        meta: { title: '租户第三方登录配置', icon: solarMenuIcon('link'), activeMenu: '/system/tenant' }
       }
     ]
   }
@@ -136,7 +137,7 @@ export const dynamicRoutes: RouteRecordRaw[] = [
         path: 'role/:userId',
         component: () => import('@/views/system/user/authRole.vue'),
         name: 'UserAuthRole',
-        meta: { title: '分配角色', activeMenu: '/system/user' }
+        meta: { title: '分配角色', icon: solarMenuIcon('shield-user'), activeMenu: '/system/user' }
       }
     ]
   }

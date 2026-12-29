@@ -16,6 +16,8 @@ html:root {
   --color-primary: var(--theme-custom-color, var(--color-brand-primary));
   --color-on-primary: #FFFFFF;
   --color-primary-soft: var(--theme-custom-soft, #F4EEFF);
+  --menu-icon-size: 20px;
+  --menu-icon-color: color-mix(in srgb, var(--color-primary) 45%, var(--text-muted));
   --theme-tint-base: #FFFFFF;
   --theme-shade-base: #0B0C10;
 

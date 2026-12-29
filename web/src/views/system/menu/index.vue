@@ -48,7 +48,7 @@
         <el-table-column prop="menuName" :label="proxy.$t('menu.menuName')" :show-overflow-tooltip="true" width="160"></el-table-column>
         <el-table-column prop="icon" :label="proxy.$t('menu.icon')" align="center" width="100">
           <template #default="scope">
-            <svg-icon :icon-class="scope.row.icon" />
+            <svg-icon v-if="scope.row.menuType !== 'F'" :icon-class="displayMenuIcon(scope.row)" />
           </template>
         </el-table-column>
         <el-table-column prop="orderNum" :label="proxy.$t('menu.sort')" width="60"></el-table-column>
@@ -107,7 +107,7 @@
           <el-col v-if="form.menuType !== 'F'" :span="24">
             <el-form-item :label="proxy.$t('menu.menuIcon')" prop="icon">
               <!-- 图标选择器 -->
-              <icon-select v-model="form.icon" />
+              <icon-select :model-value="formMenuIcon" @update:model-value="form.icon = $event" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -289,10 +289,12 @@ import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import { addMenu, cascadeDelMenu, delMenu, getMenu, listMenu, updateMenu } from '@/api/system/menu';
 import { MenuForm, MenuQuery, MenuVO } from '@/api/system/menu/types';
 import { MenuTypeEnum } from '@/enums/MenuTypeEnum';
+import { joinMenuPath, resolveMenuIcon } from '@/utils/menuIcons';
 
 interface MenuOptionsType {
   menuId: number;
   menuName: string;
+  path?: string;
   children: MenuOptionsType[] | undefined;
 }
 
@@ -341,6 +343,32 @@ const data = reactive<PageData<MenuForm, MenuQuery>>({
 const menuTableRef = ref<ElTableInstance>();
 
 const { queryParams, form, rules } = toRefs<PageData<MenuForm, MenuQuery>>(data);
+
+// 图标仅在显示时转换，已有菜单的原始图标配置在用户主动选择新图标时才更新。
+type MenuPathNode = { menuId: string | number; path?: string; children?: MenuPathNode[] };
+const collectMenuPaths = (nodes: MenuPathNode[], parentPath = ''): Map<string, string> => {
+  const paths = new Map<string, string>();
+  const visit = (items: MenuPathNode[], parent: string) => {
+    for (const item of items) {
+      const path = joinMenuPath(parent, item.path ?? '');
+      paths.set(String(item.menuId), path);
+      if (item.children?.length) visit(item.children, path);
+    }
+  };
+  visit(nodes, parentPath);
+  return paths;
+};
+const listMenuPaths = computed(() => collectMenuPaths(menuList.value));
+const formMenuPaths = computed(() => collectMenuPaths(menuOptions.value));
+const displayMenuIcon = (row: MenuVO) =>
+  resolveMenuIcon(listMenuPaths.value.get(String(row.menuId)) ?? '', row.icon, row.menuType === MenuTypeEnum.M);
+const formMenuIcon = computed(() =>
+  resolveMenuIcon(
+    joinMenuPath(formMenuPaths.value.get(String(form.value.parentId)) ?? '', form.value.path ?? ''),
+    form.value.icon,
+    form.value.menuType === MenuTypeEnum.M
+  )
+);
 /** 查询菜单列表 */
 const getList = async () => {
   loading.value = true;

@@ -75,6 +75,10 @@
       height: 100%;
       width: 100% !important;
 
+      .menu-route-icon {
+        margin-right: var(--space-3);
+      }
+
       // 仅保留 margin/圆角；padding/width 让 element-plus 自动按层级计算
       // —— 顶层 padding-left=20，二级=40，三级=60；非折叠 sub-menu__title 自带 padding-right=44(=20+24)，给箭头留位
       // —— 不设 width，避免 .el-sub-menu__icon-arrow 通过 width: inherit 继承到 calc(100% - 16px)
@@ -182,14 +186,6 @@
     .sub-menu-title-noDropdown {
       padding: 0 !important;
       position: relative;
-
-      .el-tooltip {
-        padding: 0 !important;
-
-        .svg-icon {
-          margin-left: 20px;
-        }
-      }
     }
 
     .el-sub-menu {
@@ -197,23 +193,27 @@
 
       & > .el-sub-menu__title {
         padding: 0 !important;
+        justify-content: center;
 
-        .svg-icon {
-          margin-left: 20px;
-          // 抹掉全局 .svg-icon { margin-right: 16px }，否则 38px 容器装不下 ml20+icon14+mr16，图标被 flex 挤到 ~2px
+        .menu-route-icon {
           margin-right: 0;
         }
       }
     }
 
-    // 折叠态下，.el-menu-item 自身 padding 必须清零（默认 0 20px 在 38px 容器里会挤没图标）
-    // 内部由 element-plus 自动注入的 .el-menu-tooltip__trigger 自带 padding: 0 20px，
-    // 由它来定位 svg-icon（icon_left = 20px，与 .el-sub-menu__title 折叠态视觉对齐）
+    // 折叠态下直接居中图标及 Element Plus 提示触发区。
     .el-menu-item {
       padding: 0 !important;
+      justify-content: center;
 
-      .svg-icon {
+      .menu-route-icon {
         margin-right: 0;
+      }
+
+      .el-menu-tooltip__trigger {
+        display: flex !important;
+        justify-content: center;
+        padding: 0 !important;
       }
     }
 
@@ -279,8 +279,25 @@
   }
 
   & > .el-menu {
-    .svg-icon {
-      margin-right: 16px;
+    .menu-route-icon {
+      margin-right: var(--space-3);
     }
   }
+}
+
+// 弹出的子菜单挂载到 body，与展开侧栏使用相同的图标尺寸和状态色。
+svg.svg-icon.menu-route-icon {
+  width: var(--menu-icon-size);
+  height: var(--menu-icon-size);
+  flex: 0 0 var(--menu-icon-size);
+  color: var(--menu-icon-color);
+}
+
+.el-dropdown-menu .menu-route-icon {
+  margin-inline-end: var(--space-2);
+}
+
+.el-menu-item.is-active .menu-route-icon,
+.el-sub-menu.is-active > .el-sub-menu__title .menu-route-icon {
+  color: var(--color-primary);
 }

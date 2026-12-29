@@ -30,7 +30,7 @@
       >
         <template #reference>
           <div class="tenant-badge" :class="{ collapsed: isCollapse, 'is-dynamic': isDynamicTenant }">
-            <svg-icon icon-class="company" class="tenant-badge__icon" />
+            <svg-icon :icon-class="solarMenuIcon('buildings-2')" class="tenant-badge__icon" />
             <template v-if="!isCollapse">
               <div class="tenant-badge__text">
                 <span class="tenant-badge__label">当前租户</span>
@@ -89,19 +89,19 @@
         <template #dropdown>
           <el-dropdown-menu>
             <el-dropdown-item command="language">
-              <svg-icon icon-class="language" />
+              <svg-icon :icon-class="solarMenuIcon('global')" class="menu-route-icon" />
               <span>切换语言</span>
             </el-dropdown-item>
             <el-dropdown-item v-if="!isDynamicTenant" command="profile">
-              <svg-icon icon-class="user" />
+              <svg-icon :icon-class="solarMenuIcon('user-rounded')" class="menu-route-icon" />
               <span>个人中心</span>
             </el-dropdown-item>
             <el-dropdown-item v-if="settingsStore.showSettings" command="settings">
-              <el-icon><Setting /></el-icon>
+              <svg-icon :icon-class="solarMenuIcon('settings-minimalistic')" class="menu-route-icon" />
               <span>布局设置</span>
             </el-dropdown-item>
             <el-dropdown-item divided command="logout">
-              <svg-icon icon-class="logout" />
+              <svg-icon :icon-class="solarMenuIcon('logout')" class="menu-route-icon" />
               <span>退出登录</span>
             </el-dropdown-item>
           </el-dropdown-menu>
@@ -128,6 +128,7 @@ import { useI18n } from 'vue-i18n';
 import { getTenantList } from '@/api/login';
 import { canSwitchTenant } from '@/utils/permission';
 import { projectMenu } from '@/utils/projectMenu';
+import { solarMenuIcon } from '@/utils/menuIcons';
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 

@@ -1,0 +1,11 @@
+Solar Bold Duotone menu icons
+
+Creator: 480 Design
+Original collection: https://www.figma.com/community/file/1166831539721848736
+Source: https://icon-sets.iconify.design/solar/
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Adaptation: exported as individual SVG files with their original geometry and
+opacity. The application supplies the theme color using currentColor.
+The upstream icon names are preserved in the solar-*-bold-duotone filenames.

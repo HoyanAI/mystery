@@ -11,11 +11,11 @@
           @select="onHandleSelect"
         >
           <template #prefix>
-            <svg-icon class-name="search-icon" icon-class="search" />
+            <svg-icon class-name="search-icon" :icon-class="solarMenuIcon('magnifer')" />
           </template>
           <template #default="{ item }">
             <div>
-              <svg-icon :icon-class="item.icon" class="mr5" />
+              <svg-icon :icon-class="item.icon" class="menu-route-icon mr5" />
               {{ item.title }}
             </div>
           </template>
@@ -29,6 +29,7 @@
 import { getNormalPath } from '@/utils/ruoyi';
 import { isHttp } from '@/utils/validate';
 import { usePermissionStore } from '@/store/modules/permission';
+import { solarMenuIcon } from '@/utils/menuIcons';
 import { RouteRecordRaw } from 'vue-router';
 type Router = Array<{
   path: string;

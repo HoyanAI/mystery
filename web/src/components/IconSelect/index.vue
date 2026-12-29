@@ -30,7 +30,7 @@
 </template>
 
 <script setup lang="ts">
-import icons from '@/components/IconSelect/requireIcons';
+import allIcons from '@/components/IconSelect/requireIcons';
 import { propTypes } from '@/utils/propTypes';
 
 const props = defineProps({
@@ -41,6 +41,7 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue']);
 const visible = ref(false);
 const { modelValue, width } = toRefs(props);
+const icons = allIcons.filter((name) => name.startsWith('solar-') && name.endsWith('-bold-duotone'));
 const iconNames = ref<string[]>(icons);
 
 const filterValue = ref('');
