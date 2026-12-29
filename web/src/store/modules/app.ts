@@ -31,19 +31,17 @@ export const useAppStore = defineStore('app', () => {
 
     sidebar.opened = !sidebar.opened;
     sidebar.withoutAnimation = withoutAnimation;
-    if (sidebar.opened) {
-      sidebarStatus.value = '1';
-    } else {
-      sidebarStatus.value = '0';
-    }
+    if (device.value === 'desktop') sidebarStatus.value = sidebar.opened ? '1' : '0';
   };
 
   const closeSideBar = ({ withoutAnimation }: any): void => {
-    sidebarStatus.value = '0';
+    if (device.value === 'desktop') sidebarStatus.value = '0';
     sidebar.opened = false;
     sidebar.withoutAnimation = withoutAnimation;
   };
   const toggleDevice = (d: string): void => {
+    // 窄屏抽屉的开关不改变桌面端保存的展开偏好。
+    if (device.value === 'mobile' && d === 'desktop') sidebar.opened = sidebarStatus.value !== '0';
     device.value = d;
   };
   const setSize = (s: 'large' | 'default' | 'small'): void => {

@@ -61,17 +61,10 @@ function addIframe() {
   position: relative;
   overflow: auto;
   background: var(--surface);
-  padding: var(--space-6, 32px);
-}
-
-@media (max-width: 1024px) {
-  .app-main {
-    padding: var(--space-4, 16px);
-  }
+  padding: var(--layout-page-padding, var(--space-4));
 }
 </style>
 <style lang="scss">
-
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

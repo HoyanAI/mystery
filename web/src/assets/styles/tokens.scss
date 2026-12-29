@@ -133,8 +133,9 @@ html.dark:root {
   --el-color-primary-dark-9: color-mix(in srgb, var(--color-primary) 10%, var(--theme-shade-base));
 }
 
-// 问卷设计器专用尺寸，颜色继承全局。
-.gs-designer-theme {
+// 仅供已验收的设计器和门店库样板使用，其他业务页面保持原规格。
+.gs-designer-theme,
+.store-page {
   --fs-page-title: 20px;
   --lh-page-title: 28px;
   --fs-section: 16px;
@@ -148,5 +149,8 @@ html.dark:root {
   --control-height-lg: 40px;
   --row-min-height: 40px;
   --row-min-height-double: 56px;
+}
+
+:root {
   --touch-min: 44px;
 }

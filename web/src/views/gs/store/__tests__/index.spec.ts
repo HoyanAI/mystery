@@ -70,3 +70,63 @@ describe('门店行内修改', () => {
     expect(row.address).toBe('列表地址');
   });
 });
+
+describe('门店筛选', () => {
+  it('查询失败显示重试入口，重试成功后展示空列表', async () => {
+    vi.mocked(listStore)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ rows: [], total: 0 } as any);
+    const wrapper = mount(Store, {
+      global: {
+        plugins: [ElementPlus],
+        directives: { hasPermi: () => {} },
+        stubs: { StoreEditor: true, ElDialog: true, Pagination: true, 'i-ep-upload-filled': true }
+      }
+    });
+    await flushPromises();
+    expect(wrapper.text()).toContain('门店加载失败');
+    await wrapper.get('.el-alert button').trigger('click');
+    await flushPromises();
+    expect(listStore).toHaveBeenCalledTimes(2);
+    expect(wrapper.text()).toContain('暂无门店');
+    expect(wrapper.text()).not.toContain('门店加载失败');
+  });
+
+  it('更多条件在搜索后计数，刷新沿用生效条件，重置清除隐藏条件', async () => {
+    vi.mocked(listStore).mockResolvedValue({ rows: [], total: 0 } as any);
+    const wrapper = mount(Store, {
+      global: {
+        plugins: [ElementPlus],
+        directives: { hasPermi: () => {} },
+        config: { globalProperties: { parseTime: () => '' } },
+        stubs: { StoreEditor: true, ElDialog: true, Pagination: true, 'i-ep-upload-filled': true }
+      }
+    });
+    await flushPromises();
+    const more = () => wrapper.findAll('button').find((btn) => btn.text().includes('更多筛选'))!;
+    await more().trigger('click');
+    await wrapper.get('input[placeholder="请输入大区"]').setValue('华东');
+    await wrapper.get('input[placeholder="请输入小区"]').setValue('浙江');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(listStore).toHaveBeenLastCalledWith(expect.objectContaining({ region: '华东', subRegion: '浙江', pageNum: 1 }));
+    expect(more().text()).toContain('（2）');
+
+    await wrapper.get('input[placeholder="请输入大区"]').setValue('华南');
+    await more().trigger('click');
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text() === '刷新')!
+      .trigger('click');
+    await flushPromises();
+    expect(listStore).toHaveBeenLastCalledWith(expect.objectContaining({ region: '华东', subRegion: '浙江' }));
+
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text() === '重置')!
+      .trigger('click');
+    await flushPromises();
+    expect(listStore).toHaveBeenLastCalledWith(expect.objectContaining({ region: '', subRegion: '', status: '', pageNum: 1 }));
+    expect(more().text()).toBe('更多筛选');
+  });
+});

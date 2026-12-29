@@ -12,8 +12,8 @@
         @click.middle="!isAffix(tag) ? closeSelectedTag(tag) : ''"
         @contextmenu.prevent="openMenu(tag, $event)"
       >
-        <svg-icon v-if="tagsIcon && tag.meta && tag.meta.icon && tag.meta.icon !== '#'" :icon-class="tag.meta.icon"/>
-        {{ tag.title }}
+        <svg-icon v-if="tagsIcon && tag.meta && tag.meta.icon && tag.meta.icon !== '#'" :icon-class="tag.meta.icon" />
+        <span class="tag-title" :title="tag.title">{{ tag.title }}</span>
         <span v-if="!isAffix(tag)" @click.prevent.stop="closeSelectedTag(tag)">
           <close class="el-icon-close" style="width: 1em; height: 1em; vertical-align: middle" />
         </span>
@@ -32,6 +32,7 @@
 
 <script setup lang="ts">
 import ScrollPane from './ScrollPane.vue';
+import { useResizeObserver } from '@vueuse/core';
 import { getNormalPath } from '@/utils/ruoyi';
 import { useSettingsStore } from '@/store/modules/settings';
 import { usePermissionStore } from '@/store/modules/permission';
@@ -52,7 +53,7 @@ const router = useRouter();
 const visitedViews = computed(() => useTagsViewStore().getVisitedViews());
 const routes = computed(() => usePermissionStore().getRoutes());
 const theme = computed(() => useSettingsStore().theme);
-const tagsIcon = computed(() => useSettingsStore().tagsIcon)
+const tagsIcon = computed(() => useSettingsStore().tagsIcon);
 
 watch(route, () => {
   addTags();
@@ -152,6 +153,9 @@ const moveToCurrentTag = () => {
     }
   });
 };
+// 视口变窄或展开侧栏时，路由没变，当前标签仍须保持可见。
+useResizeObserver(scrollPaneRef, moveToCurrentTag);
+
 const refreshSelectedTag = (view: RouteLocationNormalized) => {
   proxy?.$tab.refreshPage(view);
   if (route.meta.link) {
@@ -235,6 +239,7 @@ const handleScroll = () => {
 onMounted(() => {
   initTags();
   addTags();
+  moveToCurrentTag();
 });
 </script>
 
@@ -250,6 +255,7 @@ onMounted(() => {
   .tags-view-wrapper {
     .tags-view-item {
       display: inline-flex;
+      flex-shrink: 0;
       align-items: center;
       position: relative;
       cursor: pointer;
@@ -257,22 +263,22 @@ onMounted(() => {
       line-height: 1;
       background-color: var(--surface-container-low);
       color: var(--text-secondary);
-      padding: 4px 12px;
+      padding: var(--space-1) var(--space-3);
       font-size: 12px;
-      margin-left: 6px;
-      margin-top: 6px;
+      gap: var(--space-1);
       border-radius: var(--radius-full);
       border: none;
-      transition: background-color 0.2s ease, color 0.2s ease;
+      transition:
+        background-color 0.2s ease,
+        color 0.2s ease;
       &:hover {
         color: var(--el-color-primary);
         background-color: var(--surface-container);
       }
-      &:first-of-type {
-        margin-left: 15px;
-      }
-      &:last-of-type {
-        margin-right: 15px;
+      .tag-title {
+        max-width: 220px;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       &.active {
         background-color: var(--el-color-primary) !important;
@@ -286,7 +292,6 @@ onMounted(() => {
           height: 8px;
           border-radius: 50%;
           position: relative;
-          margin-right: 5px;
         }
       }
     }

@@ -1,11 +1,28 @@
 <template>
   <div :class="classObj" class="app-wrapper" :style="{ '--current-color': theme }">
     <div v-if="device === 'mobile' && sidebar.opened" class="drawer-bg" @click="handleClickOutside" />
-    <side-bar v-if="!sidebar.hide" class="sidebar-container" @set-layout="setLayout" />
+    <side-bar
+      v-if="!sidebar.hide"
+      id="app-sidebar"
+      :inert="device === 'mobile' && !sidebar.opened"
+      class="sidebar-container"
+      @set-layout="setLayout"
+    />
     <div :class="{ hasTagsView: needTagsView, sidebarHide: sidebar.hide }" class="main-container">
       <div class="content-header">
         <div class="page-tools">
-          <breadcrumb />
+          <button
+            v-if="device === 'mobile' && !sidebar.hide"
+            type="button"
+            class="menu-toggle"
+            :aria-label="sidebar.opened ? '收起菜单' : '展开菜单'"
+            :aria-expanded="sidebar.opened"
+            aria-controls="app-sidebar"
+            @click="appStore.toggleSideBar(false)"
+          >
+            <el-icon><Expand /></el-icon>
+          </button>
+          <breadcrumb class="page-breadcrumb" />
           <screenfull />
         </div>
         <tags-view v-if="needTagsView" />
@@ -24,11 +41,14 @@ import { useSettingsStore } from '@/store/modules/settings';
 import { initSSE } from '@/utils/sse';
 import Breadcrumb from '@/components/Breadcrumb/index.vue';
 import Screenfull from '@/components/Screenfull/index.vue';
+import { Expand } from '@element-plus/icons-vue';
 
 const settingsStore = useSettingsStore();
+const appStore = useAppStore();
+const route = useRoute();
 const theme = computed(() => settingsStore.theme);
-const sidebar = computed(() => useAppStore().sidebar);
-const device = computed(() => useAppStore().device);
+const sidebar = computed(() => appStore.sidebar);
+const device = computed(() => appStore.device);
 const needTagsView = computed(() => settingsStore.tagsView);
 
 const classObj = computed(() => ({
@@ -41,17 +61,22 @@ const classObj = computed(() => ({
 const { width } = useWindowSize();
 const WIDTH = 992; // refer to Bootstrap's responsive design
 
-watchEffect(() => {
-  if (device.value === 'mobile') {
-    useAppStore().closeSideBar({ withoutAnimation: false });
+// 只在进入窄屏时自动收起，避免监听菜单状态导致手动展开后立即关闭。
+watch(
+  () => width.value <= WIDTH,
+  (mobile) => {
+    appStore.toggleDevice(mobile ? 'mobile' : 'desktop');
+    if (mobile) appStore.closeSideBar({ withoutAnimation: true });
+  },
+  { immediate: true }
+);
+
+watch(
+  () => route.fullPath,
+  () => {
+    if (device.value === 'mobile' && sidebar.value.opened) handleClickOutside();
   }
-  if (width.value - 1 < WIDTH) {
-    useAppStore().toggleDevice('mobile');
-    useAppStore().closeSideBar({ withoutAnimation: true });
-  } else {
-    useAppStore().toggleDevice('desktop');
-  }
-});
+);
 
 const settingRef = ref<InstanceType<typeof Settings>>();
 
@@ -60,7 +85,7 @@ onMounted(() => {
 });
 
 const handleClickOutside = () => {
-  useAppStore().closeSideBar({ withoutAnimation: false });
+  appStore.closeSideBar({ withoutAnimation: false });
 };
 
 const setLayout = () => {
@@ -73,6 +98,7 @@ const setLayout = () => {
 @use '@/assets/styles/variables.module.scss' as *;
 
 .app-wrapper {
+  --layout-page-padding: var(--space-4);
   @include mixin.clearfix;
   position: relative;
   height: 100%;
@@ -81,6 +107,12 @@ const setLayout = () => {
   &.mobile.openSidebar {
     position: fixed;
     top: 0;
+  }
+}
+
+@media (min-width: 1920px) {
+  .app-wrapper {
+    --layout-page-padding: var(--space-5);
   }
 }
 
@@ -102,10 +134,43 @@ const setLayout = () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 44px;
-  gap: 16px;
-  padding: 0 20px;
+  min-height: var(--touch-min);
+  gap: var(--space-2);
+  padding: 0 var(--layout-page-padding);
   background: var(--surface-container-lowest);
   border-bottom: 1px solid var(--border-color);
+}
+
+.page-tools :deep(.app-breadcrumb.el-breadcrumb) {
+  flex: 1;
+  min-width: 0;
+  margin-left: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.page-tools :deep(.screenfull-button) {
+  flex-shrink: 0;
+}
+
+.menu-toggle {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch-min);
+  height: var(--touch-min);
+  font-size: var(--menu-icon-size);
+  color: var(--text-secondary);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    background: var(--surface-container-low);
+    color: var(--color-primary);
+  }
 }
 </style>
