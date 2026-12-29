@@ -1,6 +1,6 @@
 <template>
   <div class="errPage-container">
-    <el-button icon="arrow-left" type="primary" @click="back"> 返回 </el-button>
+    <el-button icon="ArrowLeft" type="primary" @click="back"> 返回 </el-button>
     <el-row>
       <el-col :span="12">
         <h1 class="text-jumbo text-ginormous">401错误!</h1>

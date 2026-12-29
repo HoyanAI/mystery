@@ -7,7 +7,7 @@
       <template #actions>
         <el-button type="primary" icon="Promotion" @click="openSyncDialog">立即同步</el-button>
         <el-button icon="Document" @click="openLogsDrawer">同步日志</el-button>
-        <el-button icon="Back" @click="goBack">返回列表</el-button>
+        <el-button icon="ArrowLeft" @click="goBack">返回列表</el-button>
       </template>
     </PageHeader>
 

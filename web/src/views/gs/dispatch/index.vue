@@ -326,7 +326,7 @@
         <el-button v-if="mode === 'select'" link type="primary" @click="selectionOnly = !selectionOnly">
           {{ selectionOnly ? '全部邀请记录' : '仅看已接受' }}
         </el-button>
-        <el-button link type="primary" :loading="invLoading" @click="getInvitations">刷新记录</el-button>
+        <el-button link type="primary" icon="Refresh" :loading="invLoading" @click="getInvitations">刷新记录</el-button>
       </div>
       <el-table
         v-if="!drawer.batch && (!showCandidates || drawerTab === 'records')"

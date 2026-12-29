@@ -6,7 +6,7 @@
     </template>
     <template v-else-if="records.visible">
       <div class="records-header">
-        <el-button link @click="records.visible = false"><span class="i-solar-alt-arrow-left-linear" aria-hidden="true" /> 返回试卷列表</el-button>
+        <el-button link :icon="ArrowLeft" @click="records.visible = false">返回试卷列表</el-button>
         <h2>{{ records.name }}</h2>
         <span class="hint">{{ records.latestVersionNo > 0 ? '最新发布 v' + records.latestVersionNo : '未发布' }}</span>
         <span class="project-name">{{ project.projectName }}</span>
@@ -16,7 +16,7 @@
     <template v-else>
       <PageHeader title="项目试卷" :total="papers.length" unit="份" subtitle="已选用试卷的轮次沿用原版本，发布新版或停用均不影响。">
         <template #actions>
-          <el-button @click="getList"><span class="i-solar-refresh-linear" aria-hidden="true" /> 刷新</el-button>
+          <el-button :icon="Refresh" @click="getList">刷新</el-button>
           <el-button v-if="canEdit" v-hasPermi="['gs:exam:edit']" type="primary" :icon="Plus" @click="openCreate">新建试卷</el-button>
         </template>
       </PageHeader>
@@ -46,7 +46,7 @@
               <el-button link type="primary" @click="openEditor(row)">{{ canEdit ? '编辑' : '查看' }}</el-button>
               <el-button link type="primary" @click="openRecords(row)">记录与统计</el-button>
               <el-dropdown v-if="canEdit || canPublish">
-                <el-button link type="primary">更多 <span class="i-solar-alt-arrow-down-linear" aria-hidden="true" /></el-button>
+                <el-button link type="primary">更多<el-icon><ArrowDown /></el-icon></el-button>
                 <template #dropdown>
                   <el-dropdown-menu>
                     <el-dropdown-item v-if="canEdit" @click="openCopy(row)">复制</el-dropdown-item>
@@ -99,7 +99,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import { Plus } from '@element-plus/icons-vue';
+import { ArrowDown, ArrowLeft, Plus, Refresh } from '@element-plus/icons-vue';
 import modal from '@/plugins/modal';
 import PageHeader from '@/components/common/PageHeader.vue';
 import { parseTime } from '@/utils/ruoyi';

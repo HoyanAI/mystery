@@ -3,7 +3,7 @@
     <template v-if="detail">
       <div class="head">
         <div v-if="!draft" class="detail-heading">
-          <el-button v-if="source" link type="primary" @click="emit('close')">← 返回{{ source }}</el-button>
+          <el-button v-if="source" link type="primary" icon="ArrowLeft" @click="emit('close')">返回{{ source }}</el-button>
           <b>{{ detail.task.storeName }}</b>
           <el-tag :type="statusMeta(TASK_STATUS, detail.task.status).type">{{ statusText }}</el-tag>
           <el-button v-hasPermi="['gs:review:query']" class="history-link" link type="primary" @click="openHistory()">访问员提交历史</el-button>

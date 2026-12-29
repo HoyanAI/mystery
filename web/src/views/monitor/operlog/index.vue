@@ -53,7 +53,7 @@
               </el-button>
             </el-col>
             <el-col :span="1.5">
-              <el-button v-hasPermi="['monitor:operlog:remove']" type="danger" plain icon="WarnTriangleFilled" @click="handleClean">清空</el-button>
+              <el-button v-hasPermi="['monitor:operlog:remove']" type="danger" plain icon="Delete" @click="handleClean">清空</el-button>
             </el-col>
             <el-col :span="1.5">
               <el-button v-hasPermi="['monitor:operlog:export']" icon="Download" @click="handleExport">导出</el-button>

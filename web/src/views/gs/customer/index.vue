@@ -75,19 +75,21 @@
           </el-table-column>
           <el-table-column label="操作" width="230" align="center" class-name="small-padding fixed-width" fixed="right">
             <template #default="scope">
-              <el-button v-hasPermi="['gs:customer:edit']" link type="primary" icon="Edit" @click="handleUpdate(scope.row)">修改</el-button>
-              <el-button v-hasPermi="['gs:customer:auth']" link type="primary" icon="Shop" @click="handleAuthorize(scope.row)">门店授权</el-button>
-              <el-dropdown v-hasPermi="['gs:customer:resetPwd', 'gs:customer:edit']" trigger="click">
-                <el-button link type="primary">更多</el-button>
-                <template #dropdown>
-                  <el-dropdown-menu>
-                    <el-dropdown-item v-hasPermi="['gs:customer:resetPwd']" @click="handleResetPwd(scope.row)">重置密码</el-dropdown-item>
-                    <el-dropdown-item v-hasPermi="['gs:customer:edit']" @click="handleStatus(scope.row)">
-                      {{ scope.row.status === '0' ? '停用' : '启用' }}
-                    </el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
+              <div class="row-actions">
+                <el-button v-hasPermi="['gs:customer:edit']" link type="primary" icon="Edit" @click="handleUpdate(scope.row)">修改</el-button>
+                <el-button v-hasPermi="['gs:customer:auth']" link type="primary" icon="Shop" @click="handleAuthorize(scope.row)">门店授权</el-button>
+                <el-dropdown v-hasPermi="['gs:customer:resetPwd', 'gs:customer:edit']" trigger="click">
+                  <el-button link type="primary">更多<el-icon><ArrowDown /></el-icon></el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item v-hasPermi="['gs:customer:resetPwd']" @click="handleResetPwd(scope.row)">重置密码</el-dropdown-item>
+                      <el-dropdown-item v-hasPermi="['gs:customer:edit']" @click="handleStatus(scope.row)">
+                        {{ scope.row.status === '0' ? '停用' : '启用' }}
+                      </el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -231,6 +233,7 @@
 </template>
 
 <script setup name="GsCustomer" lang="ts">
+import { ArrowDown } from '@element-plus/icons-vue';
 import ListFilterActions from '@/components/common/ListFilterActions.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
@@ -548,6 +551,16 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+.row-actions :deep(.el-button + .el-button) {
+  margin-inline-start: 0;
+}
 .secondary-text {
   color: var(--text-muted);
   font-size: var(--el-font-size-small);

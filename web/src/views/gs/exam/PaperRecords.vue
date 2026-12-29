@@ -19,7 +19,7 @@
             </el-select>
           </el-form-item>
           <el-form-item class="filter-actions">
-            <el-button type="primary" @click="handleQuery"><span class="i-solar-magnifer-linear" aria-hidden="true" /> 搜索</el-button>
+            <el-button type="primary" :icon="Search" @click="handleQuery">搜索</el-button>
             <el-button @click="resetQuery">重置</el-button>
           </el-form-item>
         </el-form>
@@ -93,6 +93,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { Search } from '@element-plus/icons-vue';
 import modal from '@/plugins/modal';
 import { parseTime } from '@/utils/ruoyi';
 import { checkPermi } from '@/utils/permission';

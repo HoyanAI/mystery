@@ -20,7 +20,7 @@
               <el-button v-hasPermi="['gs:examGlobal:publish']" @click="toggleStatus">
                 {{ paper.status === '0' ? '停用' : '启用' }}
               </el-button>
-              <el-button type="primary" @click="editing = true"><span class="i-solar-pen-linear" aria-hidden="true" /> {{ canEdit ? '编辑试卷' : '查看试卷' }}</el-button>
+              <el-button type="primary" :icon="canEdit ? Edit : View" @click="editing = true">{{ canEdit ? '编辑试卷' : '查看试卷' }}</el-button>
             </div>
           </div>
           <div class="status-summary">
@@ -47,6 +47,7 @@
 
 <script setup name="GsExamGlobal" lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { Edit, View } from '@element-plus/icons-vue';
 import { onBeforeRouteLeave } from 'vue-router';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import modal from '@/plugins/modal';

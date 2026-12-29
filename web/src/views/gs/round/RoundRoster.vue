@@ -2,7 +2,7 @@
   <el-drawer v-model="visible" size="1100px" class="round-roster-drawer" append-to-body :before-close="closeDrawer" @closed="emit('closed')">
     <template #header="{ titleId }">
       <div class="roster-heading">
-        <el-button v-if="step !== 'list'" text icon="Back" aria-label="返回当轮名单" :disabled="busy" @click="returnToList" />
+        <el-button v-if="step !== 'list'" text icon="ArrowLeft" aria-label="返回当轮名单" :disabled="busy" @click="returnToList" />
         <h2 :id="titleId">{{ step === 'list' ? '当轮名单' : running ? '增补待测门店' : '添加待测门店' }}</h2>
         <div class="roster-identity"><strong>{{ round.roundName }}</strong><span class="muted">{{ round.projectName }}</span></div>
         <el-tag :type="roundStatus.type">轮次状态：{{ roundStatus.label }}</el-tag>

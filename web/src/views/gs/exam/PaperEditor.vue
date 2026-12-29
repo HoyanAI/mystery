@@ -4,7 +4,7 @@
     <template v-else-if="paper">
       <div class="editor-bar">
         <div class="editor-title">
-          <el-button v-if="!hideClose" link @click="handleClose"><span class="i-solar-alt-arrow-left-linear" aria-hidden="true" /> {{ scope === 'global' ? '返回考试记录' : '返回试卷列表' }}</el-button>
+          <el-button v-if="!hideClose" link :icon="ArrowLeft" @click="handleClose">{{ scope === 'global' ? '返回考试记录' : '返回试卷列表' }}</el-button>
           <strong>{{ form.paperName || '未命名试卷' }}</strong>
           <el-tag size="small" :type="paper.status === '0' ? 'success' : 'info'">{{ paper.status === '0' ? '启用' : '停用' }}</el-tag>
           <el-tag size="small" type="info">
@@ -27,8 +27,8 @@
         <span>及格线 <strong>{{ form.passRate }}%</strong></span><span>{{ form.maxAttempts ? '最多 ' + form.maxAttempts + ' 次' : '次数不限' }}</span>
         <span v-if="scope === 'project'">{{ form.reusePassed ? '同版本通过可免考' : '不免考' }} · 已绑定轮次沿用原版本</span>
         <div class="summary-actions">
-          <el-button link type="primary" :aria-expanded="settingsVisible" @click="settingsVisible = !settingsVisible"><span class="i-solar-settings-linear" aria-hidden="true" /> 考试设置</el-button>
-          <el-button link type="primary" :aria-expanded="materialsVisible" @click="materialsVisible = !materialsVisible"><span class="i-solar-paperclip-linear" aria-hidden="true" /> 培训材料（{{ form.materials.length }}）<template v-if="uploads.some((u) => !u.error)"> · 上传中</template></el-button>
+          <el-button link type="primary" :icon="Setting" :aria-expanded="settingsVisible" @click="settingsVisible = !settingsVisible">考试设置</el-button>
+          <el-button link type="primary" :icon="Paperclip" :aria-expanded="materialsVisible" @click="materialsVisible = !materialsVisible">培训材料（{{ form.materials.length }}）<template v-if="uploads.some((u) => !u.error)"> · 上传中</template></el-button>
         </div>
       </div>
       <el-alert v-if="!canEdit" type="info" show-icon :closable="false" class="mb-2" title="当前只能查看，不能修改试卷" />
@@ -69,7 +69,7 @@
             :http-request="() => undefined"
             :before-upload="startUpload"
           >
-            <el-button :disabled="form.materials.length + uploads.length >= MAX_MATERIALS"><span class="i-solar-upload-linear" aria-hidden="true" /> 上传材料</el-button>
+            <el-button :icon="Upload" :disabled="form.materials.length + uploads.length >= MAX_MATERIALS">上传材料</el-button>
           </el-upload>
         </div>
         <p class="hint block">支持 PDF（不超过 100MB）和 MP4 视频（不超过 1GB）。访问员每份都打开过才能开考，重考不用再看。上传后需要保存草稿才会挂到试卷上。</p>
@@ -122,9 +122,7 @@
               </el-dropdown>
             </template>
           </div>
-          <el-input v-model="questionSearch" placeholder="搜索题号或题干" clearable aria-label="搜索题号或题干">
-            <template #prefix><span class="i-solar-magnifer-linear" aria-hidden="true" /></template>
-          </el-input>
+          <el-input v-model="questionSearch" :prefix-icon="Search" placeholder="搜索题号或题干" clearable aria-label="搜索题号或题干" />
           <div class="question-list">
             <el-empty v-if="!filteredQuestions.length" :description="form.questions.length ? '没有匹配的题目' : '暂无题目'" :image-size="48" />
             <button v-for="item in filteredQuestions" :key="item.q.key" type="button" class="outline-item" :class="{ selected: item.q.key === selectedQuestion?.key }" :aria-pressed="item.q.key === selectedQuestion?.key" @click="selectedKey = item.q.key">
@@ -134,9 +132,9 @@
           </div>
           <div v-if="canEdit" class="outline-footer">
             <el-upload :show-file-list="false" accept=".xlsx,.xls" :http-request="() => undefined" :before-upload="importExcel">
-              <el-button link type="primary" :loading="importing"><span class="i-solar-upload-linear" aria-hidden="true" /> Excel 导题</el-button>
+              <el-button link type="primary" :icon="Upload" :loading="importing">Excel 导题</el-button>
             </el-upload>
-            <el-button link @click="downloadTemplate"><span class="i-solar-download-linear" aria-hidden="true" /> 下载模板</el-button>
+            <el-button link :icon="Download" @click="downloadTemplate">下载模板</el-button>
           </div>
         </SurfaceCard>
         <SurfaceCard tier="lowest" class="question-panel">
@@ -149,10 +147,10 @@
                 <el-input-number v-model="q.score" :min="1" :max="100" :precision="0" :disabled="!canEdit" />
               </div>
               <span v-if="canEdit" class="question-tools">
-                <el-button link type="primary" :disabled="i === 0" @click="moveQuestion(form.questions, i, -1)">上移</el-button>
-                <el-button link type="primary" :disabled="i === form.questions.length - 1" @click="moveQuestion(form.questions, i, 1)">下移</el-button>
-                <el-button link type="primary" @click="copyQuestion(i)">复制</el-button>
-                <el-button link type="danger" @click="deleteQuestion(i)">删除</el-button>
+                <el-button link type="primary" :icon="Top" :disabled="i === 0" @click="moveQuestion(form.questions, i, -1)">上移</el-button>
+                <el-button link type="primary" :icon="Bottom" :disabled="i === form.questions.length - 1" @click="moveQuestion(form.questions, i, 1)">下移</el-button>
+                <el-button link type="primary" :icon="CopyDocument" @click="copyQuestion(i)">复制</el-button>
+                <el-button link type="danger" :icon="Delete" @click="deleteQuestion(i)">删除</el-button>
               </span>
             </div>
             <label class="field-label">题干</label>
@@ -176,7 +174,7 @@
                 ><span /></el-radio>
                 <span class="option-letter">{{ optionLetter(oi) }}</span>
                 <el-input v-model="o.label" maxlength="500" placeholder="选项内容" :disabled="!canEdit || q.kind === 'judge'" />
-                <el-button v-if="canEdit && q.kind !== 'judge'" link type="danger" :disabled="q.options.length <= 2" @click="removeOption(q, oi)">删除</el-button>
+                <el-button v-if="canEdit && q.kind !== 'judge'" link type="danger" :icon="Delete" :disabled="q.options.length <= 2" @click="removeOption(q, oi)">删除</el-button>
               </div>
               <el-button v-if="canEdit && q.kind !== 'judge'" link type="primary" :icon="Plus" :disabled="q.options.length >= MAX_OPTIONS" @click="addOption(q)">添加选项</el-button>
 
@@ -231,7 +229,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import { Plus } from '@element-plus/icons-vue';
+import { ArrowLeft, Bottom, CopyDocument, Delete, Download, Paperclip, Plus, Search, Setting, Top, Upload } from '@element-plus/icons-vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import modal from '@/plugins/modal';
 import { download } from '@/utils/request';
