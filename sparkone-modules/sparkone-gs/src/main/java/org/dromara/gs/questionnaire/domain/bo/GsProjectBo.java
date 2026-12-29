@@ -35,6 +35,9 @@ public class GsProjectBo extends BaseEntity {
     @Pattern(regexp = "^[01]$", message = "状态取值不正确")
     private String status;
 
+    /** 分页时是否附带轮次及任务进度，默认不统计。 */
+    private boolean includeProgress;
+
     /** 备注 */
     @Size(max = 500, message = "备注长度不能超过{max}个字符")
     private String remark;

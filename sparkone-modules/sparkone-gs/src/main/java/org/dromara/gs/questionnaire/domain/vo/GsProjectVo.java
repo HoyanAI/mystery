@@ -35,6 +35,15 @@ public class GsProjectVo implements Serializable {
     /** 备注 */
     private String remark;
 
+    /** 执行中轮次数（仅分页，有轮次列表权限才返回） */
+    private Long runningRoundCount;
+
+    /** 已放行任务数（仅分页，有任务列表权限才返回） */
+    private Long releasedTaskCount;
+
+    /** 全部任务数，包含已取消（仅分页，有任务列表权限才返回） */
+    private Long taskCount;
+
     /** 创建时间 */
     private Date createTime;
 }

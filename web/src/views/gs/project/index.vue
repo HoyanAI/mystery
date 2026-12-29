@@ -2,12 +2,7 @@
   <div :class="projectId ? 'project-detail-page' : 'list-page'">
     <PageHeader v-if="defaultTenant" title="项目" />
     <el-alert v-if="defaultTenant" :title="BRAND_TENANT_TIP_QUESTIONNAIRE" type="warning" show-icon :closable="false" class="mb-2" />
-    <ProjectWorkspace
-      v-else-if="projectId"
-      :key="projectId"
-      :project-id="projectId"
-      @back="router.push({ path: projectPath })"
-    />
+    <ProjectWorkspace v-else-if="projectId" :key="projectId" :project-id="projectId" @back="router.push({ path: projectPath })" />
     <template v-else>
       <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
         <SurfaceCard v-show="showSearch" class="filter-card">
@@ -29,54 +24,107 @@
       </transition>
 
       <SurfaceCard class="table-card">
-        <PageHeader title="项目" :total="total">
-          <template #actions>
-            <el-button v-hasPermi="['gs:project:add']" type="primary" icon="Plus" @click="handleAdd">新增</el-button>
-            <el-button v-hasPermi="['gs:project:remove']" type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete()">删除</el-button>
-            <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
-          </template>
-        </PageHeader>
-        <el-table v-loading="loading" border :data="projectList" @selection-change="handleSelectionChange">
-          <el-table-column type="selection" width="55" align="center" />
-          <el-table-column label="项目名称" min-width="160" align="center" prop="projectName" show-overflow-tooltip />
-          <el-table-column label="合同信息" align="center" prop="contractInfo" show-overflow-tooltip />
-          <el-table-column label="状态" align="center" width="90">
-            <template #default="scope">
-              <el-tag :type="statusMeta(PROJECT_STATUS, scope.row.status).type">{{ statusMeta(PROJECT_STATUS, scope.row.status).label }}</el-tag>
+        <div ref="tableContainer" class="project-table">
+          <PageHeader title="项目" :total="total" unit="个">
+            <template #actions>
+              <template v-if="ids.length && canRemove">
+                <span class="selection-count">已选 {{ ids.length }} 个</span>
+                <el-button type="danger" plain icon="Delete" @click="handleDelete()">批量删除</el-button>
+              </template>
+              <el-button v-hasPermi="['gs:project:add']" type="primary" icon="Plus" @click="handleAdd">新增项目</el-button>
+              <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
             </template>
-          </el-table-column>
-          <el-table-column label="备注" align="center" prop="remark" show-overflow-tooltip />
-          <el-table-column label="创建时间" align="center" prop="createTime" width="170">
-            <template #default="scope">
-              <span>{{ proxy?.parseTime(scope.row.createTime) }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="285" align="center" class-name="small-padding fixed-width" fixed="right">
-            <template #default="scope">
-              <el-button link type="primary" @click="enter(scope.row)">详情</el-button>
-              <el-button v-hasPermi="['gs:project:edit']" link type="primary" icon="Edit" @click="handleUpdate(scope.row)">修改</el-button>
-              <el-button v-hasPermi="['gs:project:edit']" link type="primary" @click="handleStatus(scope.row)">
-                {{ scope.row.status === '0' ? '归档' : '恢复' }}
-              </el-button>
-              <el-button v-hasPermi="['gs:project:remove']" link type="danger" icon="Delete" @click="handleDelete(scope.row)">删除</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
+          </PageHeader>
+          <el-table v-loading="loading" :data="projectList" row-key="projectId" @selection-change="handleSelectionChange">
+            <el-table-column type="selection" :width="compactTable ? 36 : 44" align="center" />
+            <el-table-column label="项目名称" :min-width="compactTable ? 120 : 240">
+              <template #default="{ row }">
+                <div class="project-cell">
+                  <button type="button" class="project-name" @click="enter(row)">{{ row.projectName }}</button>
+                  <span class="project-meta">创建于 {{ proxy?.parseTime(row.createTime, '{y}-{m}-{d}') || '—' }}</span>
+                  <template v-if="compactTable">
+                    <div class="project-compact-meta">
+                      <el-tag size="small" :type="statusMeta(PROJECT_STATUS, row.status).type">{{
+                        statusMeta(PROJECT_STATUS, row.status).label
+                      }}</el-tag>
+                      <span class="project-meta">执行中 {{ row.runningRoundCount == null ? '—' : row.runningRoundCount + ' 轮' }}</span>
+                    </div>
+                    <div v-if="row.taskCount != null && row.releasedTaskCount != null && Number(row.taskCount) > 0" class="project-progress-cell">
+                      <span class="project-meta">已放行 {{ row.releasedTaskCount }}/{{ row.taskCount }} · {{ progressPercent(row) }}%</span>
+                      <el-progress :percentage="progressPercent(row)" :show-text="false" />
+                    </div>
+                    <span v-else class="project-meta">{{ row.taskCount == null || row.releasedTaskCount == null ? '任务进度 —' : '暂无任务' }}</span>
+                  </template>
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column v-if="!compactTable" label="项目状态" width="112">
+              <template #default="{ row }">
+                <el-tag :type="statusMeta(PROJECT_STATUS, row.status).type">{{ statusMeta(PROJECT_STATUS, row.status).label }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column v-if="!compactTable" label="执行中轮次" min-width="132">
+              <template #default="{ row }">
+                <span v-if="row.runningRoundCount != null"
+                  ><strong class="metric-value">{{ row.runningRoundCount }}</strong> 轮</span
+                >
+                <span v-else class="project-meta">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column v-if="!compactTable" label="已放行进度" min-width="220">
+              <template #default="{ row }">
+                <div v-if="row.taskCount != null && row.releasedTaskCount != null && Number(row.taskCount) > 0" class="project-progress-cell">
+                  <div class="progress-values">
+                    <span
+                      ><strong class="metric-value">{{ row.releasedTaskCount }}</strong> / {{ row.taskCount }} 项</span
+                    ><strong>{{ progressPercent(row) }}%</strong>
+                  </div>
+                  <el-progress :percentage="progressPercent(row)" :show-text="false" />
+                </div>
+                <span v-else class="project-meta">{{ row.taskCount == null || row.releasedTaskCount == null ? '—' : '暂无任务' }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" :width="compactTable ? 74 : 166" :fixed="compactTable ? false : 'right'">
+              <template #default="{ row }">
+                <div class="project-row-actions">
+                  <el-button v-if="!compactTable" link type="primary" @click="enter(row)">进入项目</el-button>
+                  <el-dropdown trigger="click">
+                    <el-button link type="primary"
+                      >更多<el-icon><ArrowDown /></el-icon
+                    ></el-button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item v-if="compactTable" @click="enter(row)">进入项目</el-dropdown-item>
+                        <el-dropdown-item @click="detailProject = row">查看资料</el-dropdown-item>
+                        <el-dropdown-item v-if="canEdit" @click="handleUpdate(row)">修改</el-dropdown-item>
+                        <el-dropdown-item v-if="canEdit" @click="handleStatus(row)">{{ row.status === '0' ? '归档' : '恢复' }}</el-dropdown-item>
+                        <el-dropdown-item v-if="canRemove" divided @click="handleDelete(row)"
+                          ><span class="danger-action">删除</span></el-dropdown-item
+                        >
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
+                </div>
+              </template>
+            </el-table-column>
+          </el-table>
 
-        <div class="table-pagination">
-          <pagination
-            v-show="total > 0"
-            v-model:page="queryParams.pageNum"
-            v-model:limit="queryParams.pageSize"
-            :total="total"
-            @pagination="getList"
-          />
+          <div class="table-pagination">
+            <pagination
+              v-show="total > 0"
+              v-model:page="queryParams.pageNum"
+              v-model:limit="queryParams.pageSize"
+              :total="total"
+              :auto-scroll="false"
+              @pagination="getList"
+            />
+          </div>
         </div>
       </SurfaceCard>
     </template>
 
     <!-- 新增修改对话框 -->
-    <el-dialog v-model="dialog.visible" :title="dialog.title" width="560px" append-to-body>
+    <el-dialog v-model="dialog.visible" :title="dialog.title" width="min(560px, calc(100% - var(--space-4)))" append-to-body>
       <el-form ref="projectFormRef" :model="form" :rules="rules" label-width="90px">
         <el-form-item label="项目名称" prop="projectName">
           <el-input v-model="form.projectName" maxlength="100" placeholder="请输入项目名称" />
@@ -100,6 +148,30 @@
         </div>
       </template>
     </el-dialog>
+    <el-dialog
+      :model-value="!!detailProject"
+      title="项目资料"
+      width="min(560px, calc(100% - var(--space-4)))"
+      append-to-body
+      @update:model-value="
+        (visible) => {
+          if (!visible) detailProject = undefined;
+        }
+      "
+    >
+      <el-descriptions v-if="detailProject" :column="1" border class="project-description">
+        <el-descriptions-item label="项目名称">{{ detailProject.projectName }}</el-descriptions-item>
+        <el-descriptions-item label="项目状态"
+          ><el-tag :type="statusMeta(PROJECT_STATUS, detailProject.status).type">{{
+            statusMeta(PROJECT_STATUS, detailProject.status).label
+          }}</el-tag></el-descriptions-item
+        >
+        <el-descriptions-item label="合同信息">{{ detailProject.contractInfo || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="备注">{{ detailProject.remark || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="创建时间">{{ proxy?.parseTime(detailProject.createTime) || '—' }}</el-descriptions-item>
+      </el-descriptions>
+      <template #footer><el-button @click="detailProject = undefined">关闭</el-button></template>
+    </el-dialog>
   </div>
 </template>
 
@@ -107,6 +179,9 @@
 import ProjectWorkspace from './ProjectWorkspace.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
+import { ArrowDown } from '@element-plus/icons-vue';
+import { useElementSize } from '@vueuse/core';
+import { checkPermi } from '@/utils/permission';
 import { listProject, getProject, addProject, updateProject, delProject, changeProjectStatus } from '@/api/gs/project';
 import { ProjectForm, ProjectQuery, ProjectVO } from '@/api/gs/project/types';
 import { BRAND_TENANT_TIP_QUESTIONNAIRE, isDefaultTenant } from '../common/tenant';
@@ -117,7 +192,7 @@ const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const route = useRoute();
 const router = useRouter();
 const projectPath = route.path;
-const projectId = computed(() => route.path === projectPath && typeof route.query.projectId === 'string' ? route.query.projectId : '');
+const projectId = computed(() => (route.path === projectPath && typeof route.query.projectId === 'string' ? route.query.projectId : ''));
 const enter = (project: ProjectVO) => {
   router.push({ path: projectPath, query: { projectId: String(project.projectId) } });
 };
@@ -128,9 +203,17 @@ const projectList = ref<ProjectVO[]>([]);
 const loading = ref(false);
 const showSearch = ref(true);
 const ids = ref<Array<number | string>>([]);
-const multiple = ref(true);
 const total = ref(0);
 const projectFormRef = ref<ElFormInstance>();
+const detailProject = ref<ProjectVO>();
+const canEdit = computed(() => checkPermi(['gs:project:edit']));
+const canRemove = computed(() => checkPermi(['gs:project:remove']));
+const tableContainer = ref<HTMLElement>();
+const { width: tableWidth } = useElementSize(tableContainer);
+// 列表窄于完整列最小宽度时，将状态与进度并入项目单元格。
+const compactTable = computed(() => tableWidth.value > 0 && tableWidth.value < 820);
+const progressPercent = (row: ProjectVO) =>
+  Number(row.taskCount) > 0 ? Math.round((Number(row.releasedTaskCount) * 100) / Number(row.taskCount)) : 0;
 
 const dialog = reactive<DialogOption>({
   visible: false,
@@ -165,7 +248,7 @@ const getList = async () => {
   if (defaultTenant.value) return;
   loading.value = true;
   try {
-    const res = await listProject(queryParams.value);
+    const res = await listProject({ ...queryParams.value, includeProgress: true });
     projectList.value = res.rows;
     total.value = res.total;
   } finally {
@@ -197,7 +280,6 @@ const resetQuery = () => {
 
 const handleSelectionChange = (selection: ProjectVO[]) => {
   ids.value = selection.map((item) => item.projectId);
-  multiple.value = !selection.length;
 };
 
 const handleAdd = () => {
@@ -247,15 +329,93 @@ const handleDelete = async (row?: ProjectVO) => {
   proxy?.$modal.msgSuccess('删除成功');
 };
 
-watch([() => route.path, projectId], () => {
-  if (route.path === projectPath && !projectId.value) {
-    ids.value = [];
-    multiple.value = true;
-    getList();
-  }
-}, { immediate: true });
+watch(
+  [() => route.path, projectId],
+  () => {
+    if (route.path === projectPath && !projectId.value) {
+      ids.value = [];
+      getList();
+    }
+  },
+  { immediate: true }
+);
 </script>
 
 <style scoped>
-.project-detail-page { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.project-detail-page {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.project-table {
+  min-width: 0;
+}
+.project-cell,
+.project-progress-cell {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.project-name {
+  width: fit-content;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.project-name:hover {
+  text-decoration: underline;
+}
+.project-meta {
+  color: var(--text-muted);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  overflow-wrap: anywhere;
+}
+.project-progress-cell {
+  max-width: 300px;
+}
+.progress-values,
+.project-compact-meta,
+.project-row-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.progress-values {
+  justify-content: space-between;
+  color: var(--text-secondary);
+}
+.metric-value {
+  color: var(--text-primary);
+  font-size: var(--fs-section);
+  font-weight: 600;
+}
+.progress-values > strong {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+.selection-count {
+  color: var(--text-muted);
+  font-size: var(--fs-meta);
+}
+.project-row-actions .el-button + .el-button {
+  margin-left: 0;
+}
+.danger-action {
+  color: var(--status-danger);
+}
+.project-description :deep(.el-descriptions__content) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 </style>

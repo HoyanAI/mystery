@@ -20,8 +20,10 @@
         >
         <div class="project-progress" aria-label="项目任务进度">
           <template v-if="projectTaskTotal">
-            <span>已放行 {{ countStatus(projectCounts, 'released') }} / {{ projectTaskTotal }}</span>
-            <el-progress :percentage="projectProgress" />
+            <span
+              >已放行 <strong>{{ countStatus(projectCounts, 'released') }} / {{ projectTaskTotal }}</strong></span
+            >
+            <el-progress :percentage="projectProgress" :stroke-width="8" />
           </template>
           <span v-else>{{ !canTasks ? '无权查看任务' : projectCounts ? '暂无单店任务' : '—' }}</span>
         </div>
@@ -796,10 +798,14 @@ onMounted(async () => {
   flex-wrap: wrap;
   column-gap: var(--space-4);
   color: var(--text-muted);
-  font-size: var(--fs-meta);
+  font-size: var(--fs-body);
+}
+.project-summary > span {
+  white-space: nowrap;
 }
 .project-summary strong {
   color: var(--text-primary);
+  font-size: var(--fs-section);
   font-weight: 600;
 }
 .project-progress {
@@ -809,11 +815,15 @@ onMounted(async () => {
   max-width: 300px;
 }
 .project-progress .el-progress {
-  flex: 1 1 120px;
-  min-width: 120px;
+  flex: 1 1 144px;
+  width: 144px;
+  min-width: 0;
 }
 .project-progress :deep(.el-progress__text) {
   min-width: 0;
+  color: var(--text-primary);
+  font-size: var(--fs-section) !important;
+  font-weight: 600;
 }
 .project-tabs {
   flex-shrink: 0;

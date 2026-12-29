@@ -147,7 +147,7 @@ describe('项目轮次导航与轮次详情', () => {
     expect(wrapper.get('.round-heading').text()).toContain('十二月轮次');
     expect(wrapper.get('.round-node[aria-pressed="true"]').text()).toContain('十二月轮次');
     const header = wrapper.get('.page-header');
-    expect(header.findAll('.project-summary strong').map((value) => value.text())).toEqual(['3 份', '4 轮', '1 轮']);
+    expect(header.findAll('.project-summary strong').map((value) => value.text())).toEqual(['3 份', '4 轮', '1 轮', '3 / 7']);
     expect(header.get('.project-progress').text()).toContain('已放行 3 / 7');
     expect(wrapper.find('.round-list-heading [aria-label="创建审查轮次"]').exists()).toBe(true);
     expect(wrapper.findAll('.round-node')).toHaveLength(4);
