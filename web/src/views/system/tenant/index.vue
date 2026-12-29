@@ -1,54 +1,57 @@
 <template>
-  <div class="app-container p-2">
-    <PageHeader title="租户管理" subtitle="管理多租户" />
+  <div class="list-page">
     <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
-      <SurfaceCard v-show="showSearch" tier="lowest" class="filter-card">
+      <SurfaceCard v-show="showSearch" class="filter-card">
         <el-form ref="queryFormRef" :model="queryParams" :inline="true">
-            <el-form-item label="租户编号" prop="tenantId">
-              <el-input v-model="queryParams.tenantId" placeholder="请输入租户编号" clearable @keyup.enter="handleQuery" />
-            </el-form-item>
-            <el-form-item label="联系人" prop="contactUserName">
-              <el-input v-model="queryParams.contactUserName" placeholder="请输入联系人" clearable @keyup.enter="handleQuery" />
-            </el-form-item>
-            <el-form-item label="联系电话" prop="contactPhone">
-              <el-input v-model="queryParams.contactPhone" placeholder="请输入联系电话" clearable @keyup.enter="handleQuery" />
-            </el-form-item>
-            <el-form-item label="企业名称" prop="companyName">
-              <el-input v-model="queryParams.companyName" placeholder="请输入企业名称" clearable @keyup.enter="handleQuery" />
-            </el-form-item>
-            <el-form-item>
-              <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-              <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-            </el-form-item>
+          <el-form-item label="租户编号" prop="tenantId">
+            <el-input v-model="queryParams.tenantId" placeholder="请输入租户编号" clearable @keyup.enter="handleQuery" />
+          </el-form-item>
+          <el-form-item label="联系人" prop="contactUserName">
+            <el-input v-model="queryParams.contactUserName" placeholder="请输入联系人" clearable @keyup.enter="handleQuery" />
+          </el-form-item>
+          <el-form-item label="企业名称" prop="companyName">
+            <el-input v-model="queryParams.companyName" placeholder="请输入企业名称" clearable @keyup.enter="handleQuery" />
+          </el-form-item>
+          <ListFilterActions :values="[queryParams.contactPhone]" :loading="loading">
+            <el-button icon="Search" @click="handleQuery">搜索</el-button>
+            <el-button @click="resetQuery">重置</el-button>
+            <template #more>
+              <el-form-item label="联系电话" prop="contactPhone">
+                <el-input v-model="queryParams.contactPhone" placeholder="请输入联系电话" clearable @keyup.enter="handleQuery" />
+              </el-form-item>
+            </template>
+          </ListFilterActions>
         </el-form>
       </SurfaceCard>
     </transition>
 
-    <SurfaceCard tier="lowest" no-pad class="table-card">
-      <div class="table-actions">
-        <el-row class="mb8 list-toolbar">
-          <el-col :span="1.5">
-            <el-button v-hasPermi="['system:tenant:add']" type="primary" icon="Plus" @click="handleAdd">新增</el-button>
-          </el-col>
-          <el-col :span="1.5">
-            <el-button v-hasPermi="['system:tenant:edit']" icon="Edit" :disabled="single" @click="handleUpdate()"
-              >修改</el-button
-            >
-          </el-col>
-          <el-col :span="1.5">
-            <el-button v-hasPermi="['system:tenant:remove']" type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete()">
-              删除
-            </el-button>
-          </el-col>
-          <el-col :span="1.5">
-            <el-button v-hasPermi="['system:tenant:export']" icon="Download" @click="handleExport">导出</el-button>
-          </el-col>
-          <el-col :span="1.5">
-            <el-button v-if="userId === 1" icon="Refresh" @click="handleSyncTenantDict">同步租户字典</el-button>
-          </el-col>
-          <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
-        </el-row>
-      </div>
+    <SurfaceCard class="table-card">
+      <PageHeader title="租户管理" :total="total">
+        <template #actions>
+          <el-row class="list-toolbar">
+            <el-col :span="1.5">
+              <el-button v-hasPermi="['system:tenant:add']" type="primary" icon="Plus" @click="handleAdd">新增</el-button>
+            </el-col>
+            <el-col :span="1.5">
+              <el-button v-hasPermi="['system:tenant:edit']" icon="Edit" :disabled="single" @click="handleUpdate()"
+                >修改</el-button
+              >
+            </el-col>
+            <el-col :span="1.5">
+              <el-button v-hasPermi="['system:tenant:remove']" type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete()">
+                删除
+              </el-button>
+            </el-col>
+            <el-col :span="1.5">
+              <el-button v-hasPermi="['system:tenant:export']" icon="Download" @click="handleExport">导出</el-button>
+            </el-col>
+            <el-col :span="1.5">
+              <el-button v-if="userId === 1" icon="Refresh" @click="handleSyncTenantDict">同步租户字典</el-button>
+            </el-col>
+            <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
+          </el-row>
+        </template>
+      </PageHeader>
 
       <el-table v-loading="loading" border :data="tenantList" @selection-change="handleSelectionChange">
         <el-table-column type="selection" width="55" align="center" />
@@ -180,6 +183,7 @@
 </template>
 
 <script setup name="Tenant" lang="ts">
+import ListFilterActions from '@/components/common/ListFilterActions.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import ImageUploadUrl from '@/components/ImageUploadUrl/index.vue';
@@ -431,10 +435,6 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.filter-card { margin-bottom: var(--space-4, 16px); }
-.table-card :deep(.el-table) { border-radius: var(--radius-lg, 16px) var(--radius-lg, 16px) 0 0; }
-.table-actions { padding: 16px 16px 0; }
-.table-pagination { padding: 0 16px 16px; display: flex; justify-content: flex-end; }
 .brand-logo-thumb {
   width: 32px; height: 32px;
   border-radius: var(--radius-md, 8px);

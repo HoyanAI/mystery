@@ -43,15 +43,15 @@ beforeEach(() => {
 });
 
 describe('layout page tools', () => {
-  it.each([false, true])('keeps breadcrumbs and fullscreen usable with tagsView=%s', async (tags) => {
+  it.each([false, true])('shows only one navigation path and keeps fullscreen usable with tagsView=%s', async (tags) => {
     mocks.settings.tagsView = tags;
     const wrapper = mount(Layout, {
       global: { mocks: { $t: (key: string) => key }, stubs: { SvgIcon: true, ElIcon: true } }
     });
     const pageTools = wrapper.get('.page-tools');
-    expect(pageTools.find('nav[aria-label="Breadcrumb"]').exists()).toBe(true);
+    expect(pageTools.find('nav[aria-label="Breadcrumb"]').exists()).toBe(!tags);
     expect(pageTools.findAll('button')).toHaveLength(1);
-    expect(wrapper.find('[data-test="tags"]').exists()).toBe(tags);
+    expect(pageTools.find('[data-test="tags"]').exists()).toBe(tags);
     await pageTools.get('button[aria-label="navbar.full"]').trigger('click');
     expect(mocks.toggle).toHaveBeenCalledOnce();
     wrapper.unmount();

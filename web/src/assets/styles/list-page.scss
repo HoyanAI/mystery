@@ -1,0 +1,158 @@
+/* 列表及弹窗中的筛选标签靠左，编辑表单沿用自身的标签布局。 */
+.el-form:is(.el-form--inline, .roster-filters) .el-form-item__label {
+  justify-content: flex-start;
+  text-align: start;
+}
+
+.list-page {
+  min-width: 0;
+
+  .surface-card.filter-card,
+  .surface-card.table-card,
+  .surface-card.tree-card {
+    min-width: 0;
+    padding: var(--space-4);
+  }
+
+  .filter-card,
+  .table-card {
+    container-type: inline-size;
+  }
+
+  .filter-card {
+    margin-bottom: var(--space-3);
+  }
+
+  .filter-card .el-form--inline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+
+    .el-form-item {
+      min-width: 0;
+      max-width: 100%;
+      margin: 0;
+    }
+
+    .el-form-item__label {
+      width: auto;
+      min-width: 5em;
+      white-space: nowrap;
+    }
+
+    .el-form-item__content {
+      min-width: 0;
+      row-gap: var(--space-2);
+    }
+
+    .el-input,
+    .el-select {
+      width: 200px;
+      max-width: 100%;
+    }
+
+    .el-date-editor {
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    > .filter-actions,
+    > .el-form-item:last-child:not(:has(.el-form-item__label)) {
+      margin-inline-start: auto;
+
+      .el-form-item__content {
+        justify-content: flex-end;
+        gap: var(--space-2);
+      }
+
+      .el-button + .el-button {
+        margin-inline-start: 0;
+      }
+    }
+
+    /* 展开的字段和首行共用三列。最后一列留给按钮，窄容器先让按钮换行。 */
+    &:has(> .filter-actions) {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 280px)) minmax(max-content, 1fr);
+
+      .filter-actions {
+        grid-column: 4;
+      }
+
+      .el-input,
+      .el-select {
+        width: 100%;
+      }
+
+      .more-filters {
+        display: grid;
+        grid-column: 1 / -1;
+        grid-template-columns: subgrid;
+        gap: inherit;
+        padding-top: var(--space-3);
+        border-top: 1px solid var(--el-border-color-lighter);
+      }
+
+      @container (max-width: 960px) {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+
+        .filter-actions {
+          grid-column: 1 / -1;
+        }
+      }
+
+      @container (max-width: 680px) {
+        grid-template-columns: minmax(0, 1fr);
+
+        .filter-actions {
+          width: 100%;
+
+          .el-form-item__content:has(> .el-button:nth-child(4)) {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+        }
+      }
+    }
+
+    @container (max-width: 599px) {
+      .el-form-item:has(.el-form-item__label) {
+        width: 100%;
+
+        .el-input,
+        .el-select {
+          width: 100% !important;
+        }
+      }
+    }
+  }
+
+  .table-card .el-table {
+    --el-table-header-bg-color: var(--surface-container-low);
+
+    .el-table__cell {
+      padding-block: var(--space-1);
+      height: var(--row-min-height);
+    }
+  }
+
+  // 问卷、轮次操作列宽达 420px，窄卡内固定在右侧会完全遮住名称。
+  @container (max-width: 640px) {
+    .table-card .el-table .el-table-fixed-column--right {
+      // Element Plus 为固定列设置了 sticky !important。
+      position: static !important;
+
+      &::before {
+        box-shadow: none;
+      }
+    }
+  }
+
+  .table-card .pagination-container {
+    margin-top: var(--space-3);
+    padding: 0 !important;
+    overflow-x: auto;
+    justify-content: safe flex-end;
+  }
+}

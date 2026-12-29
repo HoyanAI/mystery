@@ -1,58 +1,60 @@
 <template>
-  <div class="app-container p-2">
-    <PageHeader title="角色管理" subtitle="管理系统角色与权限" />
+  <div class="list-page">
     <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
-      <SurfaceCard v-show="showSearch" tier="lowest" class="filter-card">
+      <SurfaceCard v-show="showSearch" class="filter-card">
         <el-form ref="queryFormRef" :model="queryParams" :inline="true">
-            <el-form-item :label="proxy.$t('role.roleName')" prop="roleName">
-              <el-input v-model="queryParams.roleName" :placeholder="proxy.$t('role.searchPlaceholder.roleName')" clearable @keyup.enter="handleQuery" />
-            </el-form-item>
-            <el-form-item :label="proxy.$t('role.roleKey')" prop="roleKey">
-              <el-input v-model="queryParams.roleKey" :placeholder="proxy.$t('role.searchPlaceholder.roleKey')" clearable @keyup.enter="handleQuery" />
-            </el-form-item>
-            <el-form-item :label="proxy.$t('role.status')" prop="status">
-              <el-select v-model="queryParams.status" :placeholder="proxy.$t('role.searchPlaceholder.status')" clearable>
-                <el-option v-for="dict in sys_normal_disable" :key="dict.value" :label="dict.label" :value="dict.value" />
-              </el-select>
-            </el-form-item>
-            <el-form-item :label="proxy.$t('role.createTime')" style="width: 308px">
-              <el-date-picker
-                v-model="dateRange"
-                value-format="YYYY-MM-DD HH:mm:ss"
-                type="daterange"
-                range-separator="-"
-                :start-placeholder="proxy.$t('role.searchPlaceholder.startDate')"
-                :end-placeholder="proxy.$t('role.searchPlaceholder.endDate')"
-                :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]"
-              ></el-date-picker>
-            </el-form-item>
-
-            <el-form-item>
-              <el-button type="primary" icon="Search" @click="handleQuery">{{ proxy.$t('role.search') }}</el-button>
-              <el-button icon="Refresh" @click="resetQuery">{{ proxy.$t('role.reset') }}</el-button>
-            </el-form-item>
+          <el-form-item :label="proxy.$t('role.roleName')" prop="roleName">
+            <el-input v-model="queryParams.roleName" :placeholder="proxy.$t('role.searchPlaceholder.roleName')" clearable @keyup.enter="handleQuery" />
+          </el-form-item>
+          <el-form-item :label="proxy.$t('role.roleKey')" prop="roleKey">
+            <el-input v-model="queryParams.roleKey" :placeholder="proxy.$t('role.searchPlaceholder.roleKey')" clearable @keyup.enter="handleQuery" />
+          </el-form-item>
+          <el-form-item :label="proxy.$t('role.status')" prop="status">
+            <el-select v-model="queryParams.status" :placeholder="proxy.$t('role.searchPlaceholder.status')" clearable>
+              <el-option v-for="dict in sys_normal_disable" :key="dict.value" :label="dict.label" :value="dict.value" />
+            </el-select>
+          </el-form-item>
+          <ListFilterActions :values="[dateRange]" :loading="loading">
+            <el-button icon="Search" @click="handleQuery">{{ proxy.$t('role.search') }}</el-button>
+            <el-button @click="resetQuery">{{ proxy.$t('role.reset') }}</el-button>
+            <template #more>
+              <el-form-item :label="proxy.$t('role.createTime')">
+                <el-date-picker
+                  v-model="dateRange"
+                  value-format="YYYY-MM-DD HH:mm:ss"
+                  type="daterange"
+                  range-separator="-"
+                  :start-placeholder="proxy.$t('role.searchPlaceholder.startDate')"
+                  :end-placeholder="proxy.$t('role.searchPlaceholder.endDate')"
+                  :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]"
+                ></el-date-picker>
+              </el-form-item>
+            </template>
+          </ListFilterActions>
         </el-form>
       </SurfaceCard>
     </transition>
 
-    <SurfaceCard tier="lowest" no-pad class="table-card">
-      <div class="table-actions">
-        <el-row class="list-toolbar mb8">
-          <el-col :span="1.5">
-            <el-button v-hasPermi="['system:role:add']" type="primary" icon="Plus" @click="handleAdd()">{{ proxy.$t('role.add') }}</el-button>
-          </el-col>
-          <el-col :span="1.5">
-            <el-button v-hasPermi="['system:role:edit']" :disabled="single" icon="Edit" @click="handleUpdate()">{{ proxy.$t('role.edit') }}</el-button>
-          </el-col>
-          <el-col :span="1.5">
-            <el-button v-hasPermi="['system:role:delete']" type="danger" plain :disabled="ids.length === 0" @click="handleDelete()">{{ proxy.$t('role.delete') }}</el-button>
-          </el-col>
-          <el-col :span="1.5">
-            <el-button v-hasPermi="['system:role:export']" icon="Download" @click="handleExport">{{ proxy.$t('role.export') }}</el-button>
-          </el-col>
-          <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
-        </el-row>
-      </div>
+    <SurfaceCard class="table-card">
+      <PageHeader title="角色管理" :total="total">
+        <template #actions>
+          <el-row class="list-toolbar">
+            <el-col :span="1.5">
+              <el-button v-hasPermi="['system:role:add']" type="primary" icon="Plus" @click="handleAdd()">{{ proxy.$t('role.add') }}</el-button>
+            </el-col>
+            <el-col :span="1.5">
+              <el-button v-hasPermi="['system:role:edit']" :disabled="single" icon="Edit" @click="handleUpdate()">{{ proxy.$t('role.edit') }}</el-button>
+            </el-col>
+            <el-col :span="1.5">
+              <el-button v-hasPermi="['system:role:delete']" type="danger" plain :disabled="ids.length === 0" @click="handleDelete()">{{ proxy.$t('role.delete') }}</el-button>
+            </el-col>
+            <el-col :span="1.5">
+              <el-button v-hasPermi="['system:role:export']" icon="Download" @click="handleExport">{{ proxy.$t('role.export') }}</el-button>
+            </el-col>
+            <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
+          </el-row>
+        </template>
+      </PageHeader>
 
       <el-table ref="roleTableRef" border v-loading="loading" :data="roleList" @selection-change="handleSelectionChange">
         <el-table-column type="selection" width="55" align="center" />
@@ -181,6 +183,7 @@
 </template>
 
 <script setup name="Role" lang="ts">
+import ListFilterActions from '@/components/common/ListFilterActions.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import { addRole, changeRoleStatus, dataScope, delRole, getRole, listRole, updateRole, deptTreeSelect } from '@/api/system/role';
@@ -436,10 +439,3 @@ onMounted(() => {
   getList();
 });
 </script>
-
-<style scoped>
-.filter-card { margin-bottom: var(--space-4, 16px); }
-.table-card :deep(.el-table) { border-radius: var(--radius-lg, 16px) var(--radius-lg, 16px) 0 0; }
-.table-actions { padding: 16px 16px 0; }
-.table-pagination { padding: 0 16px 16px; display: flex; justify-content: flex-end; }
-</style>

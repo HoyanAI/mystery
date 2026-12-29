@@ -8,7 +8,7 @@
       class="sidebar-container"
       @set-layout="setLayout"
     />
-    <div :class="{ hasTagsView: needTagsView, sidebarHide: sidebar.hide }" class="main-container">
+    <div :class="{ sidebarHide: sidebar.hide }" class="main-container">
       <div class="content-header">
         <div class="page-tools">
           <button
@@ -22,10 +22,10 @@
           >
             <el-icon><Expand /></el-icon>
           </button>
-          <breadcrumb class="page-breadcrumb" />
+          <tags-view v-if="needTagsView" class="page-tags" />
+          <breadcrumb v-else />
           <screenfull />
         </div>
-        <tags-view v-if="needTagsView" />
       </div>
       <app-main />
       <settings ref="settingRef" />
@@ -138,7 +138,7 @@ const setLayout = () => {
   gap: var(--space-2);
   padding: 0 var(--layout-page-padding);
   background: var(--surface-container-lowest);
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
 .page-tools :deep(.app-breadcrumb.el-breadcrumb) {
@@ -147,6 +147,11 @@ const setLayout = () => {
   margin-left: 0;
   line-height: 1.5;
   overflow-wrap: anywhere;
+}
+
+.page-tags {
+  flex: 1;
+  min-width: 0;
 }
 
 .page-tools :deep(.screenfull-button) {

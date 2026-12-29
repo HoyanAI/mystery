@@ -1,42 +1,43 @@
 <template>
-  <div class="app-container p-2">
-    <PageHeader title="租户套餐" subtitle="管理租户功能套餐" />
+  <div class="list-page">
     <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
-      <SurfaceCard v-show="showSearch" tier="lowest" class="filter-card">
+      <SurfaceCard v-show="showSearch" class="filter-card">
         <el-form ref="queryFormRef" :model="queryParams" :inline="true">
             <el-form-item label="套餐名称" prop="packageName">
               <el-input v-model="queryParams.packageName" placeholder="请输入套餐名称" clearable @keyup.enter="handleQuery" />
             </el-form-item>
             <el-form-item>
-              <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-              <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+              <el-button icon="Search" @click="handleQuery">搜索</el-button>
+              <el-button @click="resetQuery">重置</el-button>
             </el-form-item>
         </el-form>
       </SurfaceCard>
     </transition>
 
-    <SurfaceCard tier="lowest" no-pad class="table-card">
-      <div class="table-actions">
-        <el-row class="mb8 list-toolbar">
-          <el-col :span="1.5">
-            <el-button v-hasPermi="['system:tenantPackage:add']" type="primary" icon="Plus" @click="handleAdd"> 新增 </el-button>
-          </el-col>
-          <el-col :span="1.5">
-            <el-button v-hasPermi="['system:tenantPackage:edit']" icon="Edit" :disabled="single" @click="handleUpdate()">
-              修改
-            </el-button>
-          </el-col>
-          <el-col :span="1.5">
-            <el-button v-hasPermi="['system:tenantPackage:remove']" type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete()">
-              删除
-            </el-button>
-          </el-col>
-          <el-col :span="1.5">
-            <el-button v-hasPermi="['system:tenantPackage:export']" icon="Download" @click="handleExport">导出 </el-button>
-          </el-col>
-          <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
-        </el-row>
-      </div>
+    <SurfaceCard class="table-card">
+      <PageHeader title="租户套餐" :total="total">
+        <template #actions>
+          <el-row class="list-toolbar">
+            <el-col :span="1.5">
+              <el-button v-hasPermi="['system:tenantPackage:add']" type="primary" icon="Plus" @click="handleAdd"> 新增 </el-button>
+            </el-col>
+            <el-col :span="1.5">
+              <el-button v-hasPermi="['system:tenantPackage:edit']" icon="Edit" :disabled="single" @click="handleUpdate()">
+                修改
+              </el-button>
+            </el-col>
+            <el-col :span="1.5">
+              <el-button v-hasPermi="['system:tenantPackage:remove']" type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete()">
+                删除
+              </el-button>
+            </el-col>
+            <el-col :span="1.5">
+              <el-button v-hasPermi="['system:tenantPackage:export']" icon="Download" @click="handleExport">导出 </el-button>
+            </el-col>
+            <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
+          </el-row>
+        </template>
+      </PageHeader>
 
       <el-table v-loading="loading" border :data="tenantPackageList" @selection-change="handleSelectionChange">
         <el-table-column type="selection" width="55" align="center" />
@@ -268,10 +269,3 @@ onMounted(() => {
   getList();
 });
 </script>
-
-<style scoped>
-.filter-card { margin-bottom: var(--space-4, 16px); }
-.table-card :deep(.el-table) { border-radius: var(--radius-lg, 16px) var(--radius-lg, 16px) 0 0; }
-.table-actions { padding: 16px 16px 0; }
-.table-pagination { padding: 0 16px 16px; display: flex; justify-content: flex-end; }
-</style>

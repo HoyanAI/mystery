@@ -77,7 +77,7 @@ describe('授权弹窗提交', () => {
     await click('.dialog-footer button.el-button--primary');
     expect(writes).toEqual([{ method: 'put', menuIds: [23000, 23060], linked: true }]);
 
-    await click('.table-actions button');
+    await click('.page-header .actions button.el-button--primary');
     for (const field of wrapper.findAll('.dialog .el-form-item.is-required input[placeholder]')) await field.setValue('QA');
     await click('.dialog [data-key="gs-project-group"] .el-tree-node__label');
     await wrapper.get('.dialog [data-key="24020"] input').setValue(true);

@@ -59,7 +59,7 @@ defineExpose({
     min-width: 100%;
     width: max-content;
     height: 100%;
-    padding-inline: var(--layout-page-padding, var(--space-4));
+    padding-inline: var(--space-1);
   }
 }
 </style>

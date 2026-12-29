@@ -8,6 +8,7 @@
 @use 'animate.css';
 @use 'element-plus/dist/index.css';
 @use './tokens.scss';
+@use './list-page.scss';
 
 :root {
   --el-font-family: var(--font-sans);

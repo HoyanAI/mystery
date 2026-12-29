@@ -1,8 +1,8 @@
 <template>
-  <div class="p-2">
+  <div class="list-page">
     <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
-      <div v-show="showSearch" class="mb-[10px]">
-        <el-card shadow="hover">
+
+      <SurfaceCard v-show="showSearch" class="filter-card">
           <el-form ref="queryFormRef" :model="queryParams" :inline="true">
             <el-form-item label="视频名称" prop="fileName">
               <el-input v-model="queryParams.fileName" placeholder="请输入视频名称" clearable @keyup.enter="handleQuery" />
@@ -13,55 +13,58 @@
             <el-form-item label="视频格式" prop="fileSuffix">
               <el-input v-model="queryParams.fileSuffix" placeholder="请输入视频格式" clearable @keyup.enter="handleQuery" />
             </el-form-item>
-            <el-form-item label="创建时间" style="width: 308px">
-              <el-date-picker
-                v-model="dateRangeCreateTime"
-                value-format="YYYY-MM-DD HH:mm:ss"
-                type="daterange"
-                range-separator="-"
-                start-placeholder="开始日期"
-                end-placeholder="结束日期"
-                :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]"
-              ></el-date-picker>
-            </el-form-item>
-            <el-form-item label="服务商" prop="service">
-              <el-input v-model="queryParams.service" placeholder="请输入服务商" clearable @keyup.enter="handleQuery" />
-            </el-form-item>
-            <el-form-item>
-              <el-button type="primary" icon="search" @click="handleQuery">搜索</el-button>
-              <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-            </el-form-item>
+            <ListFilterActions :values="[dateRangeCreateTime, queryParams.service]" :loading="loading">
+              <el-button icon="Search" @click="handleQuery">搜索</el-button>
+              <el-button @click="resetQuery">重置</el-button>
+              <template #more>
+                <el-form-item label="创建时间">
+                  <el-date-picker
+                    v-model="dateRangeCreateTime"
+                    value-format="YYYY-MM-DD HH:mm:ss"
+                    type="daterange"
+                    range-separator="-"
+                    start-placeholder="开始日期"
+                    end-placeholder="结束日期"
+                    :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]"
+                  ></el-date-picker>
+                </el-form-item>
+                <el-form-item label="服务商" prop="service">
+                  <el-input v-model="queryParams.service" placeholder="请输入服务商" clearable @keyup.enter="handleQuery" />
+                </el-form-item>
+              </template>
+            </ListFilterActions>
           </el-form>
-        </el-card>
-      </div>
+      </SurfaceCard>
     </transition>
 
-    <el-card shadow="hover">
-      <template #header>
-        <el-row class="mb8 list-toolbar">
-          <el-col :span="1.5">
-            <el-button v-hasPermi="['system:oss:upload']" type="primary" plain icon="Upload" @click="handleVideoUpload">上传视频</el-button>
-          </el-col>
-          <el-col :span="1.5">
-            <el-button v-hasPermi="['system:oss:remove']" type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete()">
-              删除
-            </el-button>
-          </el-col>
-          <!-- <el-col :span="1.5">
-            <el-button
-              v-hasPermi="['system:video:edit']"
-              :type="previewListResource ? 'danger' : 'warning'"
-              plain
-              @click="handlePreviewListResource(!previewListResource)"
-              >视频预览 : {{ previewListResource ? '禁用' : '启用' }}</el-button
-            >
-          </el-col> -->
-          <el-col :span="1.5">
-            <el-button v-hasPermi="['system:ossConfig:list']" icon="Operation" @click="handleVideoConfig">存储配置</el-button>
-          </el-col>
-          <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
-        </el-row>
-      </template>
+    <SurfaceCard class="table-card">
+      <PageHeader title="视频管理" :total="total">
+        <template #actions>
+          <el-row class="list-toolbar">
+            <el-col :span="1.5">
+              <el-button v-hasPermi="['system:oss:upload']" type="primary" plain icon="Upload" @click="handleVideoUpload">上传视频</el-button>
+            </el-col>
+            <el-col :span="1.5">
+              <el-button v-hasPermi="['system:oss:remove']" type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete()">
+                删除
+              </el-button>
+            </el-col>
+            <!-- <el-col :span="1.5">
+              <el-button
+                v-hasPermi="['system:video:edit']"
+                :type="previewListResource ? 'danger' : 'warning'"
+                plain
+                @click="handlePreviewListResource(!previewListResource)"
+                >视频预览 : {{ previewListResource ? '禁用' : '启用' }}</el-button
+              >
+            </el-col> -->
+            <el-col :span="1.5">
+              <el-button v-hasPermi="['system:ossConfig:list']" icon="Operation" @click="handleVideoConfig">存储配置</el-button>
+            </el-col>
+            <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
+          </el-row>
+        </template>
+      </PageHeader>
 
       <el-table
         v-if="showTable"
@@ -119,7 +122,7 @@
       </el-table>
 
       <pagination v-show="total > 0" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" :total="total" @pagination="getList" />
-    </el-card>
+    </SurfaceCard>
 
     <!-- 上传视频对话框 -->
     <el-dialog v-model="dialog.visible" :title="dialog.title" width="500px" append-to-body>
@@ -162,6 +165,9 @@
 </template>
 
 <script setup name="Video" lang="ts">
+import ListFilterActions from '@/components/common/ListFilterActions.vue';
+import PageHeader from '@/components/common/PageHeader.vue';
+import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import { listOss, delOss } from '@/api/system/oss';
 import { OssForm, OssQuery, OssVO } from '@/api/system/oss/types';
 
@@ -435,4 +441,4 @@ onMounted(() => {
   justify-content: center;
   align-items: center;
 }
-</style> 
+</style>

@@ -19,7 +19,7 @@
         </span>
       </router-link>
     </scroll-pane>
-    <ul v-show="visible" :style="{ left: left + 'px', top: top + 'px' }" class="contextmenu">
+    <ul ref="contextMenuRef" v-show="visible" :style="{ left: left + 'px', top: top + 'px' }" class="contextmenu">
       <li @click="refreshSelectedTag(selectedTag)"><refresh-right style="width: 1em; height: 1em" /> 刷新页面</li>
       <li v-if="!isAffix(selectedTag)" @click="closeSelectedTag(selectedTag)"><close style="width: 1em; height: 1em" /> 关闭当前</li>
       <li @click="closeOthersTags"><circle-close style="width: 1em; height: 1em" /> 关闭其他</li>
@@ -45,6 +45,7 @@ const left = ref(0);
 const selectedTag = ref<RouteLocationNormalized>();
 const affixTags = ref<RouteLocationNormalized[]>([]);
 const scrollPaneRef = ref<InstanceType<typeof ScrollPane>>();
+const contextMenuRef = ref<HTMLUListElement>();
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 const route = useRoute();
@@ -212,22 +213,17 @@ const toLastView = (visitedViews: RouteLocationNormalized[], view?: RouteLocatio
     }
   }
 };
-const openMenu = (tag: RouteLocationNormalized, e: MouseEvent) => {
-  const menuMinWidth = 105;
-  const offsetLeft = proxy?.$el.getBoundingClientRect().left; // container margin left
-  const offsetWidth = proxy?.$el.offsetWidth; // container width
-  const maxLeft = offsetWidth - menuMinWidth; // left boundary
-  const l = e.clientX - offsetLeft + 15; // 15: margin right
-
-  if (l > maxLeft) {
-    left.value = maxLeft;
-  } else {
-    left.value = l;
-  }
-
+const openMenu = async (tag: RouteLocationNormalized, e: MouseEvent) => {
+  selectedTag.value = tag;
+  left.value = e.clientX;
   top.value = e.clientY;
   visible.value = true;
-  selectedTag.value = tag;
+  await nextTick();
+  const menu = contextMenuRef.value;
+  if (!menu) return;
+
+  left.value = Math.max(0, Math.min(e.clientX, window.innerWidth - menu.offsetWidth));
+  top.value = Math.max(0, Math.min(e.clientY, window.innerHeight - menu.offsetHeight));
 };
 const closeMenu = () => {
   visible.value = false;
@@ -245,11 +241,8 @@ onMounted(() => {
 
 <style lang="scss" scoped>
 .tags-view-container {
-  height: 40px;
-  width: 100%;
-  background-color: var(--surface-container-lowest);
-  // No-Line rule: elevation only, no border
-  box-shadow: var(--elev-1);
+  height: var(--space-6);
+  min-width: 0;
   display: flex;
   align-items: center;
   .tags-view-wrapper {
@@ -303,7 +296,7 @@ onMounted(() => {
     margin: 0;
     background: var(--surface-container-lowest);
     z-index: 3000;
-    position: absolute;
+    position: fixed;
     list-style-type: none;
     padding: 5px 0;
     border-radius: var(--radius-md);

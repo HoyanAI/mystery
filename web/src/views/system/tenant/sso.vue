@@ -3,13 +3,13 @@
     <PageHeader
       :title="'租户第三方登录配置'"
       :subtitle="tenantId ? `租户编号：${tenantId}` : '当前登录租户'"
-    />
-
-    <div class="header-actions">
-      <el-button type="primary" icon="Promotion" @click="openSyncDialog">立即同步</el-button>
-      <el-button icon="Document" @click="openLogsDrawer">同步日志</el-button>
-      <el-button icon="Back" @click="goBack">返回列表</el-button>
-    </div>
+    >
+      <template #actions>
+        <el-button type="primary" icon="Promotion" @click="openSyncDialog">立即同步</el-button>
+        <el-button icon="Document" @click="openLogsDrawer">同步日志</el-button>
+        <el-button icon="Back" @click="goBack">返回列表</el-button>
+      </template>
+    </PageHeader>
 
     <SurfaceCard tier="lowest" no-pad class="tabs-card">
       <el-tabs v-model="activeTab" class="sso-tabs">
@@ -443,11 +443,6 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.header-actions {
-  display: flex;
-  gap: 8px;
-  margin: 8px 0 16px;
-}
 .tabs-card { padding: 0; }
 .sso-tabs { padding: 0 16px; }
 .tab-body { padding: 16px 0 8px; }

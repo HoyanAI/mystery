@@ -1,6 +1,5 @@
 <template>
-  <div class="app-container p-2">
-    <PageHeader title="岗位管理" subtitle="管理用户岗位" />
+  <div class="list-page">
     <el-row :gutter="20">
       <!-- 部门树 -->
       <el-col :lg="4" :xs="24" style="">
@@ -22,67 +21,70 @@
       </el-col>
       <el-col :lg="20" :xs="24">
         <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
-          <SurfaceCard v-show="showSearch" tier="lowest" class="filter-card">
+          <SurfaceCard v-show="showSearch" class="filter-card">
             <el-form ref="queryFormRef" :model="queryParams" :inline="true">
-                <el-form-item label="岗位编码" prop="postCode">
-                  <el-input v-model="queryParams.postCode" placeholder="请输入岗位编码" clearable @keyup.enter="handleQuery" />
-                </el-form-item>
-                <el-form-item label="类别编码" prop="postCategory">
-                  <el-input
-                    v-model="queryParams.postCategory"
-                    placeholder="请输入类别编码"
-                    clearable
-                    style="width: 200px"
-                    @keyup.enter="handleQuery"
-                  />
-                </el-form-item>
-                <el-form-item label="岗位名称" prop="postName">
-                  <el-input v-model="queryParams.postName" placeholder="请输入岗位名称" clearable @keyup.enter="handleQuery" />
-                </el-form-item>
-                <el-form-item label="部门" prop="deptId">
-                  <el-tree-select
-                    v-model="queryParams.deptId"
-                    :data="deptOptions"
-                    :props="{ value: 'id', label: 'label', children: 'children' } as any"
-                    value-key="id"
-                    placeholder="请选择部门"
-                    check-strictly
-                  />
-                </el-form-item>
-                <el-form-item label="状态" prop="status">
-                  <el-select v-model="queryParams.status" placeholder="岗位状态" clearable>
-                    <el-option v-for="dict in sys_normal_disable" :key="dict.value" :label="dict.label" :value="dict.value" />
-                  </el-select>
-                </el-form-item>
-                <el-form-item>
-                  <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-                  <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-                </el-form-item>
+              <el-form-item label="岗位编码" prop="postCode">
+                <el-input v-model="queryParams.postCode" placeholder="请输入岗位编码" clearable @keyup.enter="handleQuery" />
+              </el-form-item>
+              <el-form-item label="岗位名称" prop="postName">
+                <el-input v-model="queryParams.postName" placeholder="请输入岗位名称" clearable @keyup.enter="handleQuery" />
+              </el-form-item>
+              <el-form-item label="部门" prop="deptId">
+                <el-tree-select
+                  v-model="queryParams.deptId"
+                  :data="deptOptions"
+                  :props="{ value: 'id', label: 'label', children: 'children' } as any"
+                  value-key="id"
+                  placeholder="请选择部门"
+                  check-strictly
+                />
+              </el-form-item>
+              <ListFilterActions :values="[queryParams.postCategory, queryParams.status]" :loading="loading">
+                <el-button icon="Search" @click="handleQuery">搜索</el-button>
+                <el-button @click="resetQuery">重置</el-button>
+                <template #more>
+                  <el-form-item label="类别编码" prop="postCategory">
+                    <el-input
+                      v-model="queryParams.postCategory"
+                      placeholder="请输入类别编码"
+                      clearable
+                      @keyup.enter="handleQuery"
+                    />
+                  </el-form-item>
+                  <el-form-item label="状态" prop="status">
+                    <el-select v-model="queryParams.status" placeholder="岗位状态" clearable>
+                      <el-option v-for="dict in sys_normal_disable" :key="dict.value" :label="dict.label" :value="dict.value" />
+                    </el-select>
+                  </el-form-item>
+                </template>
+              </ListFilterActions>
             </el-form>
           </SurfaceCard>
         </transition>
-        <SurfaceCard tier="lowest" no-pad class="table-card">
-          <div class="table-actions">
-            <el-row class="mb8 list-toolbar">
-              <el-col :span="1.5">
-                <el-button v-hasPermi="['system:post:add']" type="primary" icon="Plus" @click="handleAdd">新增</el-button>
-              </el-col>
-              <el-col :span="1.5">
-                <el-button v-hasPermi="['system:post:edit']" icon="Edit" :disabled="single" @click="handleUpdate()"
-                  >修改</el-button
-                >
-              </el-col>
-              <el-col :span="1.5">
-                <el-button v-hasPermi="['system:post:remove']" type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete()">
-                  删除
-                </el-button>
-              </el-col>
-              <el-col :span="1.5">
-                <el-button v-hasPermi="['system:post:export']" icon="Download" @click="handleExport">导出</el-button>
-              </el-col>
-              <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
-            </el-row>
-          </div>
+        <SurfaceCard class="table-card">
+          <PageHeader title="岗位管理" :total="total">
+            <template #actions>
+              <el-row class="list-toolbar">
+                <el-col :span="1.5">
+                  <el-button v-hasPermi="['system:post:add']" type="primary" icon="Plus" @click="handleAdd">新增</el-button>
+                </el-col>
+                <el-col :span="1.5">
+                  <el-button v-hasPermi="['system:post:edit']" icon="Edit" :disabled="single" @click="handleUpdate()"
+                    >修改</el-button
+                  >
+                </el-col>
+                <el-col :span="1.5">
+                  <el-button v-hasPermi="['system:post:remove']" type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete()">
+                    删除
+                  </el-button>
+                </el-col>
+                <el-col :span="1.5">
+                  <el-button v-hasPermi="['system:post:export']" icon="Download" @click="handleExport">导出</el-button>
+                </el-col>
+                <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
+              </el-row>
+            </template>
+          </PageHeader>
           <el-table v-loading="loading" border :data="postList" @selection-change="handleSelectionChange">
             <el-table-column type="selection" width="55" align="center" />
             <el-table-column v-if="false" label="岗位编号" align="center" prop="postId" />
@@ -171,6 +173,7 @@
 </template>
 
 <script setup name="Post" lang="ts">
+import ListFilterActions from '@/components/common/ListFilterActions.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import { listPost, addPost, delPost, getPost, updatePost } from '@/api/system/post';
@@ -364,8 +367,4 @@ onMounted(() => {
 
 <style scoped>
 .tree-card { margin-bottom: var(--space-4, 16px); }
-.filter-card { margin-bottom: var(--space-4, 16px); }
-.table-card :deep(.el-table) { border-radius: var(--radius-lg, 16px) var(--radius-lg, 16px) 0 0; }
-.table-actions { padding: 16px 16px 0; }
-.table-pagination { padding: 0 16px 16px; display: flex; justify-content: flex-end; }
 </style>

@@ -1,7 +1,7 @@
 <template>
-  <div class="p-2">
+  <div class="list-page">
     <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
-      <div v-show="showSearch" class="search">
+      <SurfaceCard v-show="showSearch" class="filter-card">
         <el-form ref="queryFormRef" :model="queryParams" :inline="true">
           <el-form-item :label="proxy.$t('role.authUser.table.userName')" prop="userName">
             <el-input v-model="queryParams.userName" :placeholder="proxy.$t('user.searchPlaceholder.userName')" clearable @keyup.enter="handleQuery" />
@@ -10,29 +10,31 @@
             <el-input v-model="queryParams.phonenumber" :placeholder="proxy.$t('user.searchPlaceholder.phonenumber')" clearable @keyup.enter="handleQuery" />
           </el-form-item>
           <el-form-item>
-            <el-button type="primary" icon="Search" @click="handleQuery">{{ proxy.$t('role.search') }}</el-button>
-            <el-button icon="Refresh" @click="resetQuery">{{ proxy.$t('role.reset') }}</el-button>
+            <el-button icon="Search" @click="handleQuery">{{ proxy.$t('role.search') }}</el-button>
+            <el-button @click="resetQuery">{{ proxy.$t('role.reset') }}</el-button>
           </el-form-item>
         </el-form>
-      </div>
+      </SurfaceCard>
     </transition>
-    <el-card shadow="never">
-      <template #header>
-        <el-row class="list-toolbar mb8">
-          <el-col :span="1.5">
-            <el-button v-hasPermi="['system:role:add']" type="primary" icon="Plus" @click="openSelectUser">{{ proxy.$t('role.authUser.addUser') }}</el-button>
-          </el-col>
-          <el-col :span="1.5">
-            <el-button v-hasPermi="['system:role:remove']" type="danger" plain icon="CircleClose" :disabled="multiple" @click="cancelAuthUserAll">
-              {{ proxy.$t('role.authUser.batchCancel') }}
-            </el-button>
-          </el-col>
-          <el-col :span="1.5">
-            <el-button icon="Close" @click="handleClose">{{ proxy.$t('role.close') }}</el-button>
-          </el-col>
-          <right-toolbar v-model:show-search="showSearch" :search="true" @query-table="getList"></right-toolbar>
-        </el-row>
-      </template>
+    <SurfaceCard class="table-card">
+      <PageHeader title="角色授权用户" :total="total">
+        <template #actions>
+          <el-row class="list-toolbar">
+            <el-col :span="1.5">
+              <el-button v-hasPermi="['system:role:add']" type="primary" icon="Plus" @click="openSelectUser">{{ proxy.$t('role.authUser.addUser') }}</el-button>
+            </el-col>
+            <el-col :span="1.5">
+              <el-button v-hasPermi="['system:role:remove']" type="danger" plain icon="CircleClose" :disabled="multiple" @click="cancelAuthUserAll">
+                {{ proxy.$t('role.authUser.batchCancel') }}
+              </el-button>
+            </el-col>
+            <el-col :span="1.5">
+              <el-button icon="Close" @click="handleClose">{{ proxy.$t('role.close') }}</el-button>
+            </el-col>
+            <right-toolbar v-model:show-search="showSearch" :search="true" @query-table="getList"></right-toolbar>
+          </el-row>
+        </template>
+      </PageHeader>
       <el-table v-loading="loading" border :data="userList" @selection-change="handleSelectionChange">
         <el-table-column type="selection" width="55" align="center" />
         <el-table-column :label="proxy.$t('role.authUser.table.userName')" prop="userName" :show-overflow-tooltip="true" />
@@ -60,11 +62,13 @@
 
       <pagination v-show="total > 0" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" :total="total" @pagination="getList" />
       <select-user ref="selectRef" :role-id="queryParams.roleId" @ok="handleQuery" />
-    </el-card>
+    </SurfaceCard>
   </div>
 </template>
 
 <script setup name="AuthUser" lang="ts">
+import PageHeader from '@/components/common/PageHeader.vue';
+import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import { allocatedUserList, authUserCancel, authUserCancelAll } from '@/api/system/role';
 import { UserQuery } from '@/api/system/user/types';
 import { UserVO } from '@/api/system/user/types';

@@ -1,8 +1,7 @@
 <template>
-  <div class="app-container p-2">
-    <PageHeader title="部门管理" subtitle="管理组织架构" />
+  <div class="list-page">
     <transition :enter-active-class="proxy?.animate.searchAnimate.enter" :leave-active-class="proxy?.animate.searchAnimate.leave">
-      <SurfaceCard v-show="showSearch" tier="lowest" class="filter-card">
+      <SurfaceCard v-show="showSearch" class="filter-card">
         <el-form ref="queryFormRef" :model="queryParams" :inline="true">
             <el-form-item :label="proxy.$t('dept.deptName')" prop="deptName">
               <el-input v-model="queryParams.deptName" :placeholder="proxy.$t('dept.deptNamePlaceholder')" clearable @keyup.enter="handleQuery" />
@@ -16,25 +15,27 @@
               </el-select>
             </el-form-item>
             <el-form-item>
-              <el-button type="primary" icon="Search" @click="handleQuery">{{ proxy.$t('dept.search') }}</el-button>
-              <el-button icon="Refresh" @click="resetQuery">{{ proxy.$t('dept.reset') }}</el-button>
+              <el-button icon="Search" @click="handleQuery">{{ proxy.$t('dept.search') }}</el-button>
+              <el-button @click="resetQuery">{{ proxy.$t('dept.reset') }}</el-button>
             </el-form-item>
         </el-form>
       </SurfaceCard>
     </transition>
 
-    <SurfaceCard tier="lowest" no-pad class="table-card">
-      <div class="table-actions">
-        <el-row class="list-toolbar mb8">
-          <el-col :span="1.5">
-            <el-button v-hasPermi="['system:dept:add']" type="primary" icon="Plus" @click="handleAdd()">{{ proxy.$t('dept.add') }}</el-button>
-          </el-col>
-          <el-col :span="1.5">
-            <el-button icon="Sort" @click="handleToggleExpandAll">{{ proxy.$t('dept.expandCollapse') }}</el-button>
-          </el-col>
-          <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
-        </el-row>
-      </div>
+    <SurfaceCard class="table-card">
+      <PageHeader title="部门管理">
+        <template #actions>
+          <el-row class="list-toolbar">
+            <el-col :span="1.5">
+              <el-button v-hasPermi="['system:dept:add']" type="primary" icon="Plus" @click="handleAdd()">{{ proxy.$t('dept.add') }}</el-button>
+            </el-col>
+            <el-col :span="1.5">
+              <el-button icon="Sort" @click="handleToggleExpandAll">{{ proxy.$t('dept.expandCollapse') }}</el-button>
+            </el-col>
+            <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
+          </el-row>
+        </template>
+      </PageHeader>
 
       <el-table
         ref="deptTableRef"
@@ -320,9 +321,3 @@ onMounted(() => {
   getList();
 });
 </script>
-
-<style scoped>
-.filter-card { margin-bottom: var(--space-4, 16px); }
-.table-card :deep(.el-table) { border-radius: var(--radius-lg, 16px) var(--radius-lg, 16px) 0 0; }
-.table-actions { padding: 16px 16px 0; }
-</style>

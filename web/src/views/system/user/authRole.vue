@@ -1,6 +1,6 @@
 <template>
-  <div class="p-2">
-    <div class="panel">
+  <div class="list-page">
+    <SurfaceCard class="filter-card">
       <h4 class="panel-title">基本信息</h4>
       <el-form :model="form" :inline="true">
         <el-row :gutter="10">
@@ -16,9 +16,14 @@
           </el-col>
         </el-row>
       </el-form>
-    </div>
-    <div class="panel">
-      <h4 class="panel-title">角色信息</h4>
+    </SurfaceCard>
+    <SurfaceCard class="table-card">
+      <PageHeader title="角色信息" :total="total">
+        <template #actions>
+          <el-button type="primary" @click="submitForm()">提交</el-button>
+          <el-button @click="close()">返回</el-button>
+        </template>
+      </PageHeader>
       <div>
         <el-table
           ref="tableRef"
@@ -45,17 +50,14 @@
           </el-table-column>
         </el-table>
         <pagination v-show="total > 0" v-model:page="pageNum" v-model:limit="pageSize" :total="total" />
-        <div style="text-align: center; margin-left: -120px; margin-top: 30px">
-          <el-button type="primary" @click="submitForm()">提交</el-button>
-          <el-button @click="close()">返回</el-button>
-        </div>
-        <div></div>
       </div>
-    </div>
+    </SurfaceCard>
   </div>
 </template>
 
 <script setup name="AuthRole" lang="ts">
+import PageHeader from '@/components/common/PageHeader.vue';
+import SurfaceCard from '@/components/common/SurfaceCard.vue';
 import { RoleVO } from '@/api/system/role/types';
 import { getAuthRole, updateAuthRole } from '@/api/system/user';
 import { UserForm } from '@/api/system/user/types';

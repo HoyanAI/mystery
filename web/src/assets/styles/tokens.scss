@@ -133,9 +133,8 @@ html.dark:root {
   --el-color-primary-dark-9: color-mix(in srgb, var(--color-primary) 10%, var(--theme-shade-base));
 }
 
-// 仅供已验收的设计器和门店库样板使用，其他业务页面保持原规格。
-.gs-designer-theme,
-.store-page {
+// 设计器和后台页面共用的排版与控件规格。
+:root {
   --fs-page-title: 20px;
   --lh-page-title: 28px;
   --fs-section: 16px;
@@ -149,8 +148,5 @@ html.dark:root {
   --control-height-lg: 40px;
   --row-min-height: 40px;
   --row-min-height-double: 56px;
-}
-
-:root {
   --touch-min: 44px;
 }
