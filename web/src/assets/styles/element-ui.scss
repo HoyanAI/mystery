@@ -88,6 +88,10 @@
   border-radius: 12px;
 }
 
+.el-overlay-message-box .el-message-box {
+  padding-inline: var(--space-4);
+}
+
 .el-dropdown-menu {
   border-radius: 8px;
   overflow: hidden;
