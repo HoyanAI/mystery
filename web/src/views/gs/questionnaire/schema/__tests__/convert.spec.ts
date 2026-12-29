@@ -206,6 +206,21 @@ describe('契约与设计器规则往返', () => {
 });
 
 describe('选项值', () => {
+  it('不允许删除最后一个选项', () => {
+    const options = [{ label: '甲', value: 'o1', score: 1 }];
+    expect(removeOption(options, 0)).toEqual(options);
+  });
+
+  it.each(['radio', 'checkbox'])('%s 草稿至少需要一个选项', (type) => {
+    const rules = [{
+      type: 'gsModule', field: 'm_a1', title: '迎宾',
+      children: [{ type, field: 'q_1', title: '服务态度', options: [] as Array<{ label: string; value: string; score: number }> }]
+    }];
+    expect(() => designerToContract(rules)).toThrow(/服务态度.*至少需要一个选项/);
+    rules[0].children[0].options.push({ label: '满意', value: 'o1', score: 0 });
+    expect(designerToContract(rules)[0].children[0].options).toHaveLength(1);
+  });
+
   it('改选项文字不改值', () => {
     let opts = [{ label: 'a', value: 'o1', score: 1 }, { label: 'b', value: 'o2', score: 2 }];
     opts = renameOption(opts, 1, '新文字');
