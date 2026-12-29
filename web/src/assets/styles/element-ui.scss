@@ -24,6 +24,16 @@
   }
 }
 
+// 默认内容插槽里的图标统一使用 gap，覆盖前置、后置图标及 UnoCSS 图标。
+.el-button > span:has(> .el-icon, > [class^='i-'], > [class*=' i-']) {
+  column-gap: var(--space-1);
+
+  > .el-icon,
+  > .el-icon + span {
+    margin-inline: 0;
+  }
+}
+
 // 禁用的常规及危险按钮统一使用中性色，保留原控件的不可操作状态。
 .el-button.is-disabled {
   --el-button-disabled-text-color: var(--el-text-color-disabled);
