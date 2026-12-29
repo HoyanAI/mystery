@@ -380,7 +380,7 @@ describe('项目轮次导航与轮次详情', () => {
     const wrapper = await open();
     await wrapper
       .findAll('.project-tabs button')
-      .find((button) => button.text().startsWith('项目问卷'))!
+      .find((button) => button.text() === '项目问卷')!
       .trigger('click');
     await flushPromises();
     expect(wrapper.text()).toContain('问卷-' + projectId);

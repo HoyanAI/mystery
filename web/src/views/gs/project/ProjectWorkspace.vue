@@ -46,7 +46,6 @@
           @click="selectWorkspaceTab('questionnaires')"
         >
           <el-icon><Document /></el-icon>项目问卷
-          <span v-if="questionnairesLoaded" class="muted">{{ questionnaires.length }}</span>
         </button>
         <button v-if="canExams" type="button" :aria-current="workspaceTab === 'exams' ? 'page' : undefined" @click="selectWorkspaceTab('exams')">
           <el-icon><EditPen /></el-icon>项目考试
