@@ -78,6 +78,32 @@ async function renderCustomer() {
   return { wrapper, click };
 }
 
+describe('客户功能权限展示', () => {
+  it('只显示已开启的权限，无权限时显示占位符', async () => {
+    const combinations = [
+      ['0', '0', '0', '-'],
+      ['1', '0', '0', '录音'],
+      ['0', '1', '0', '附件'],
+      ['0', '0', '1', '申诉'],
+      ['1', '1', '0', '录音、附件'],
+      ['1', '0', '1', '录音、申诉'],
+      ['0', '1', '1', '附件、申诉'],
+      ['1', '1', '1', '录音、附件、申诉']
+    ];
+    const rows = combinations.map(([audioAllowed, attachmentAllowed, appealAllowed], index) => ({
+      ...customers[0],
+      userId: String(index + 1),
+      audioAllowed,
+      attachmentAllowed,
+      appealAllowed
+    }));
+    request.mockResolvedValueOnce({ rows, total: rows.length });
+    const { wrapper } = await renderCustomer();
+    const cells = wrapper.findAll('tbody tr').map((row) => row.findAll('td')[4].text());
+    expect(cells).toEqual(combinations.map((combination) => combination[3]));
+  });
+});
+
 describe('客户重置密码', () => {
   it('输入遮盖，取消不发送请求', async () => {
     const { click } = await renderCustomer();

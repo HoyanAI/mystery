@@ -57,9 +57,7 @@
           </el-table-column>
           <el-table-column label="功能权限" min-width="135">
             <template #default="{ row }">
-              <div>听录音：{{ flagText(row.audioAllowed) }}</div>
-              <div>看附件：{{ flagText(row.attachmentAllowed) }}</div>
-              <div>可申诉：{{ flagText(row.appealAllowed) }}</div>
+              {{ permissionText(row) }}
             </template>
           </el-table-column>
           <el-table-column label="已授权门店数" align="center" prop="storeCount" width="120" />
@@ -251,7 +249,7 @@ import {
 import { AuthorizeMode, CustomerForm, CustomerQuery, CustomerVO, StoreOption, StoreOptionQuery } from '@/api/gs/customer/types';
 import { to } from 'await-to-js';
 import { BRAND_TENANT_TIP, isDefaultTenant } from '../common/tenant';
-import { ACCOUNT_KIND, AUTH_MODE, CUSTOMER_STATUS, flagText, statusMeta, statusOptions } from './status';
+import { ACCOUNT_KIND, AUTH_MODE, CUSTOMER_STATUS, permissionText, statusMeta, statusOptions } from './status';
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 

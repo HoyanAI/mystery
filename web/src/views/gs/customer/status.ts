@@ -1,4 +1,5 @@
 import { StatusMeta, statusMeta, toOptions } from '../visitor/status';
+import type { CustomerVO } from '@/api/gs/customer/types';
 
 /** 账号状态：0 正常、1 停用 */
 export const CUSTOMER_STATUS: Record<string, StatusMeta> = {
@@ -19,7 +20,13 @@ export const AUTH_MODE: Record<string, string> = {
   replace: '覆盖'
 };
 
-export const flagText = (value?: string) => (value === '1' ? '是' : '否');
+export const permissionText = (row: Pick<CustomerVO, 'audioAllowed' | 'attachmentAllowed' | 'appealAllowed'>) => {
+  const permissions: string[] = [];
+  if (row.audioAllowed === '1') permissions.push('录音');
+  if (row.attachmentAllowed === '1') permissions.push('附件');
+  if (row.appealAllowed === '1') permissions.push('申诉');
+  return permissions.join('、') || '-';
+};
 
 export const statusOptions = toOptions(CUSTOMER_STATUS);
 export { statusMeta };
