@@ -1,4 +1,5 @@
 import type { JudgementItem, ReviewDictation, ModuleScore, QuestionOption, ReviewQuestion, StepOption } from '@/api/gs/review/types';
+import { ATTACHMENT_KINDS } from '../questionnaire/schema/convert';
 
 /** 单题的编辑状态 */
 export interface QuestionEdit {
@@ -15,8 +16,14 @@ const optionLabel = (options: QuestionOption[] | null | undefined, v: unknown): 
   return hit ? hit.label : String(v);
 };
 
-/** 答案的显示文字：选项显示文字，评分显示 x/max，空值显示“未作答” */
-export const answerText = (q: Pick<ReviewQuestion, 'kind' | 'options' | 'maxRating'>, value: unknown): string => {
+/** 答案的显示文字：附件题按附件记录显示，其他题按作答值显示。 */
+export const answerText = (q: Pick<ReviewQuestion, 'kind' | 'options' | 'maxRating' | 'attachments'>, value: unknown): string => {
+  if (ATTACHMENT_KINDS.some((kind) => kind === q.kind)) {
+    const attachments = q.attachments ?? [];
+    if (!attachments.length) return EMPTY;
+    const cleared = attachments.filter((a) => a.cleared).length;
+    return `已上传（${attachments.length} 个附件${cleared ? `，${cleared} 个已清理` : ''}）`;
+  }
   if (value === null || value === undefined || value === '') return EMPTY;
   if (Array.isArray(value)) {
     if (value.length === 0) return EMPTY;

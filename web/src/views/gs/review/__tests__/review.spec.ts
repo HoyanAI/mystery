@@ -31,6 +31,15 @@ describe('answerText', () => {
     expect(answerText({ kind: 'multi' }, [])).toBe('未作答');
   });
   it('评分 0 不算空', () => expect(answerText({ kind: 'rating', maxRating: 5 }, 0)).toBe('0/5'));
+  it.each(['image', 'audio', 'video', 'document'])('附件题 %s 按已上传记录显示，兼容空列表和已清理附件', (kind) => {
+    const attachment = { attachmentId: '1', fileName: 'evidence', contentType: 'application/octet-stream', fileSize: 10, previewUrl: null };
+    expect(answerText({ kind, attachments: [attachment] }, null)).toBe('已上传（1 个附件）');
+    expect(answerText({ kind, attachments: [attachment, { ...attachment, attachmentId: '2', cleared: true }] }, null)).toBe('已上传（2 个附件，1 个已清理）');
+    expect(answerText({ kind, attachments: [{ ...attachment, cleared: true }] }, null)).toBe('已上传（1 个附件，1 个已清理）');
+    expect(answerText({ kind, attachments: [] }, null)).toBe('未作答');
+    expect(answerText({ kind }, null)).toBe('未作答');
+    expect(answerText({ kind: 'text', attachments: [attachment] }, null)).toBe('未作答');
+  });
 });
 
 describe('validateJudged', () => {

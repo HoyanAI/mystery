@@ -80,6 +80,31 @@ async function openDetail(draft = false) {
 }
 
 describe('审核详情提交历史', () => {
+  it('附件题的访问员作答和最终结果均按附件记录显示上传状态', async () => {
+    const common = { moduleKey: 'arrival', kind: 'image', score: 0, scoreSource: 'ck', visitor: { value: null }, final: { value: null }, skipped: false };
+    const attachment = { attachmentId: 'photo', fileName: '门头.jpg', contentType: 'image/jpeg', fileSize: 50, previewUrl: null };
+    vi.mocked(getReviewTask).mockResolvedValueOnce({
+      data: {
+        ...detail, modules: [{ moduleKey: 'arrival', title: '到店' }],
+        questions: [
+          { ...common, questionKey: 'uploaded', title: '门头照片', attachments: [attachment] },
+          { ...common, questionKey: 'empty', title: '店内照片', attachments: [] },
+          { ...common, questionKey: 'cleared', title: '旧照片', attachments: [{ ...attachment, cleared: true }] }
+        ]
+      }
+    } as any);
+    const wrapper = await openDetail();
+    for (const [key, status] of [
+      ['uploaded', '已上传（1 个附件）'],
+      ['empty', '未作答'],
+      ['cleared', '已上传（1 个附件，1 个已清理）']
+    ]) {
+      const row = wrapper.get(`#review-${key}`);
+      expect(row.get('.visitor-answer').text()).toContain(status);
+      expect(row.get('.final-result').text()).toContain(status);
+    }
+  });
+
   it('按访问员和次数切换两版原文、附件、退回信息与空档，历史只读', async () => {
     const createObjectURL = vi.fn(() => 'blob:photo-one');
     const revokeObjectURL = vi.fn();
