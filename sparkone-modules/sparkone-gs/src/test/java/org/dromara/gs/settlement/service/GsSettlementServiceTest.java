@@ -30,6 +30,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Date;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -83,8 +85,8 @@ class GsSettlementServiceTest {
         GsBatchQueryBo query = new GsBatchQueryBo();
         query.setBatchNo(" 20261229 ");
         query.setRoundId(5L);
-        java.util.Date begin = new java.util.Date(1000);
-        java.util.Date end = new java.util.Date(2000);
+        Date begin = Date.from(Instant.parse("2026-12-29T00:00:00Z"));
+        Date end = Date.from(Instant.parse("2026-12-29T23:59:59Z"));
         query.setBeginTime(begin);
         query.setEndTime(end);
         when(batchMapper.selectPage(any(Page.class), any(Wrapper.class))).thenAnswer(call -> {
@@ -100,12 +102,28 @@ class GsSettlementServiceTest {
         assertEquals(2, page.getValue().getCurrent());
         assertEquals(10, page.getValue().getSize());
         assertEquals(21, result.getTotal());
-        assertTrue(params(wrapper.getValue()).containsAll(List.of("%20261229%", 5L, begin, end)));
+        Date nextDay = Date.from(Instant.parse("2026-12-30T00:00:00Z"));
+        assertTrue(params(wrapper.getValue()).containsAll(List.of("%20261229%", 5L, begin, nextDay)));
         String sql = wrapper.getValue().getSqlSegment();
         assertTrue(sql.contains("batch_no LIKE"));
         assertTrue(sql.contains("round_id ="));
         assertTrue(sql.contains("create_time >="));
-        assertTrue(sql.contains("create_time <="));
+        assertTrue(sql.contains("create_time < "));
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void batchFiltersAllowOpenEndedTimeRange() {
+        GsBatchQueryBo query = new GsBatchQueryBo();
+        query.setBeginTime(new Date(1000));
+        when(batchMapper.selectPage(any(Page.class), any(Wrapper.class))).thenAnswer(call -> call.getArgument(0));
+
+        service.batches(query, new PageQuery(10, 1));
+        ArgumentCaptor<Wrapper> wrapper = ArgumentCaptor.forClass(Wrapper.class);
+        verify(batchMapper).selectPage(any(Page.class), wrapper.capture());
+        String sql = wrapper.getValue().getSqlSegment();
+        assertTrue(sql.contains("create_time >="));
+        assertFalse(sql.contains("create_time <"));
     }
 
     @BeforeEach

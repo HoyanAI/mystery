@@ -387,11 +387,13 @@ public class GsSettlementService {
     /** 批次分页 */
     public TableDataInfo<GsSettlementBatchVo> batches(GsBatchQueryBo bo, PageQuery pageQuery) {
         GsTenantGuard.requireBrandTenant();
+        // 筛选精度为秒，用下一秒作排他上限，覆盖截止秒内带小数的生成时间。
+        Date endExclusive = bo.getEndTime() == null ? null : Date.from(bo.getEndTime().toInstant().plusSeconds(1));
         Page<GsSettlementBatch> page = batchMapper.selectPage(pageQuery.build(), new LambdaQueryWrapper<GsSettlementBatch>()
             .like(StrUtil.isNotBlank(bo.getBatchNo()), GsSettlementBatch::getBatchNo, StrUtil.trim(bo.getBatchNo()))
             .eq(bo.getRoundId() != null, GsSettlementBatch::getRoundId, bo.getRoundId())
             .ge(bo.getBeginTime() != null, GsSettlementBatch::getCreateTime, bo.getBeginTime())
-            .le(bo.getEndTime() != null, GsSettlementBatch::getCreateTime, bo.getEndTime())
+            .lt(endExclusive != null, GsSettlementBatch::getCreateTime, endExclusive)
             .orderByDesc(GsSettlementBatch::getBatchId));
         Map<Long, GsRound> rounds = roundsOf(page.getRecords().stream().map(GsSettlementBatch::getRoundId).toList());
         List<GsSettlementBatchVo> rows = new ArrayList<>();
