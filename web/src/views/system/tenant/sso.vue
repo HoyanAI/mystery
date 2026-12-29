@@ -289,7 +289,6 @@ const handleDelete = async (code: string) => {
   if (!cfg.id) return;
   try {
     await ElMessageBox.confirm('确认删除该平台的 SSO 配置？', '系统提示', {
-      type: 'warning',
       confirmButtonText: '删除',
       cancelButtonText: '取消'
     });
