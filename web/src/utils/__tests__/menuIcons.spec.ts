@@ -97,7 +97,7 @@ describe('Solar 菜单图标', () => {
 
 describe('后台菜单显示', () => {
   it('只隐藏指定完整路径，保留路由、权限和其他分组的同名菜单', () => {
-    const children = ['menu', 'dict', 'config', 'notice', 'user'].map((path) => ({
+    const children = ['menu', 'dict', 'config', 'notice', 'oss', 'user'].map((path) => ({
       path,
       component,
       hidden: false,
@@ -114,6 +114,19 @@ describe('后台菜单显示', () => {
     expect(system.hidden).toBeFalsy();
     expect(monitor.hidden).toBeFalsy();
     expect(round.children![0].hidden).toBeFalsy();
+  });
+
+  it('文件管理只对平台超管保留入口，仍尊重后端隐藏设置', () => {
+    const file = { path: 'oss', component, hidden: false, permissions: ['system:oss:list'] };
+    const system = { path: '/system', component, children: [file] };
+    for (const role of ['am', 'admin']) {
+      const [menu] = withMenuPresentation([system], [role]);
+      expect(menu.hidden).toBe(true);
+      expect(menu.children).toEqual([{ ...file, hidden: true }]);
+    }
+    expect(withMenuPresentation([system], ['superadmin'])).toEqual([system]);
+    const hidden = { ...system, children: [{ ...file, hidden: true }] };
+    expect(withMenuPresentation([hidden], ['superadmin'])).toEqual([hidden]);
   });
 
   it('仅有缓存监控权限时隐藏空目录，仍保留其子路由', () => {

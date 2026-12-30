@@ -113,16 +113,17 @@ export function joinMenuPath(parentPath: string, path: string): string {
 // 只隐藏后台导航入口，保留已授权的页面路由和直接访问能力。
 const hiddenMenuPaths = new Set(['/system/menu', '/system/dict', '/system/config', '/system/notice', '/monitor/cache']);
 
-export function withMenuPresentation(routes: RouteRecordRaw[], parentPath = ''): RouteRecordRaw[] {
+export function withMenuPresentation(routes: RouteRecordRaw[], roles: readonly string[] = [], parentPath = ''): RouteRecordRaw[] {
   return routes.map((route) => {
     const path = joinMenuPath(parentPath, route.path);
     const normalized: RouteRecordRaw = { ...route };
-    if (hiddenMenuPaths.has(path)) normalized.hidden = true;
+    // 文件管理仅保留给平台超管，租户管理员（admin）也隐藏。
+    if (hiddenMenuPaths.has(path) || (path === '/system/oss' && !roles.includes('superadmin'))) normalized.hidden = true;
     if (route.meta) {
       normalized.meta = { ...route.meta, icon: resolveMenuIcon(path, route.meta.icon, Boolean(route.children?.length)) };
     }
     if (route.children) {
-      normalized.children = withMenuPresentation(route.children as RouteRecordRaw[], path);
+      normalized.children = withMenuPresentation(route.children as RouteRecordRaw[], roles, path);
       // 部分角色只获授权访问上述页面，避免展示因此变空的目录。
       if (route.children.some((child) => !child.hidden) && normalized.children.every((child) => child.hidden)) {
         normalized.hidden = true;
