@@ -35,17 +35,19 @@ beforeEach(() => {
 });
 
 describe.each([['default', Login], ['tenant root', RootLogin]])('%s login language', (_, component) => {
-  it('switches visible form labels and validates empty input in the selected language', async () => {
+  it('hides the language switch while keeping localized labels and validation', async () => {
     const i18n = createI18n({ legacy: false, locale: 'zh_CN', messages: { en_US: en, zh_CN: zh } });
     const wrapper = mount(component, { global: { plugins: [i18n, ElementPlus] } });
     await flushPromises();
     expect(wrapper.findComponent({ name: 'ElForm' }).vm.fields.length).toBeGreaterThanOrEqual(3);
-    expect(wrapper.find('button[aria-label="语言"]').exists()).toBe(true);
+    expect(wrapper.find('.login-language').exists()).toBe(false);
+    expect(wrapper.find('.lang-select--style').exists()).toBe(false);
     expect(wrapper.text()).toContain('用户名');
     i18n.global.locale.value = 'en_US';
     await Vue.nextTick();
     await flushPromises();
     expect(wrapper.text()).toContain('Username');
+    expect(wrapper.find('.lang-select--style').exists()).toBe(false);
     expect(wrapper.text()).toContain('Remember me');
     const submit = wrapper.findAll('button').find(b => b.text() === 'Login');
     await submit!.trigger('click');

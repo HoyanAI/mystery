@@ -21,7 +21,7 @@
         </div>
 
         <div class="form-card">
-          <div class="login-language"><LangSelect /></div>
+          <div v-if="showLoginLanguageSwitch" class="login-language"><LangSelect /></div>
           <header class="form-header">
             <h2>{{ t('login.welcome') }}</h2>
             <p>{{ t('login.subtitle') }}</p>
@@ -70,6 +70,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import LangSelect from '@/components/LangSelect/index.vue';
+import { showLoginLanguageSwitch } from '@/settings';
 import { getCodeImg, getTenantList } from '@/api/login';
 import { useUserStore } from '@/store/modules/user';
 import { LoginData, TenantVO } from '@/api/types';

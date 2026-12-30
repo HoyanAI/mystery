@@ -1,5 +1,8 @@
 import { LanguageEnum } from '@/enums/LanguageEnum';
 
+// 默认登录页和租户登录页共用，保留已选语言。
+export const showLoginLanguageSwitch = false;
+
 const setting: DefaultSettings = {
   /**
    * 网页标题

@@ -23,7 +23,7 @@
         </div>
 
         <div class="form-card">
-          <div class="login-language"><LangSelect /></div>
+          <div v-if="showLoginLanguageSwitch" class="login-language"><LangSelect /></div>
           <div class="card-brand-mark desktop-only">
             <div class="brand-logo card subtle">
               <img v-if="brand?.logoUrl" :src="brand.logoUrl" alt="logo" />
@@ -119,6 +119,7 @@ import { useTenantStore } from '@/store/modules/tenant';
 import type { LoginData } from '@/api/types';
 import SsoButtons from '@/views/tenant/_shared/SsoButtons.vue';
 import LangSelect from '@/components/LangSelect/index.vue';
+import { showLoginLanguageSwitch } from '@/settings';
 import { useI18n } from 'vue-i18n';
 
 const { t } = useI18n();
