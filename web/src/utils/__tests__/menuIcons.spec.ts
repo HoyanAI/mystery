@@ -116,17 +116,11 @@ describe('后台菜单显示', () => {
     expect(round.children![0].hidden).toBeFalsy();
   });
 
-  it('文件管理只对平台超管保留入口，仍尊重后端隐藏设置', () => {
-    const file = { path: 'oss', component, hidden: false, permissions: ['system:oss:list'] };
-    const system = { path: '/system', component, children: [file] };
-    for (const role of ['am', 'admin']) {
-      const [menu] = withMenuPresentation([system], [role]);
-      expect(menu.hidden).toBe(true);
-      expect(menu.children).toEqual([{ ...file, hidden: true }]);
-    }
-    expect(withMenuPresentation([system], ['superadmin'])).toEqual([system]);
-    const hidden = { ...system, children: [{ ...file, hidden: true }] };
-    expect(withMenuPresentation([hidden], ['superadmin'])).toEqual([hidden]);
+  it('即使下发完整权限也隐藏文件管理及空目录，保留原路由', () => {
+    const file = { path: 'oss', component, hidden: false, permissions: ['*:*:*'] };
+    const [menu] = withMenuPresentation([{ path: '/system', component, children: [file] }]);
+    expect(menu.hidden).toBe(true);
+    expect(menu.children).toEqual([{ ...file, hidden: true }]);
   });
 
   it('仅有缓存监控权限时隐藏空目录，仍保留其子路由', () => {
