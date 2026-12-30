@@ -17,7 +17,7 @@
           </el-form-item>
           <el-form-item label="门店编码" prop="storeCode"><el-input v-model="queryParams.storeCode" clearable /></el-form-item>
           <el-form-item>
-            <el-button icon="Search" native-type="submit">搜索</el-button>
+            <el-button type="primary" icon="Search" native-type="submit">搜索</el-button>
             <el-button @click="resetQuery">重置</el-button>
           </el-form-item>
         </el-form>

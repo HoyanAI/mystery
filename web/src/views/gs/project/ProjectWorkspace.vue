@@ -164,7 +164,7 @@
                     ><el-icon><Search /></el-icon
                   ></template>
                 </el-input>
-                <el-button native-type="submit">搜索</el-button>
+                <el-button type="primary" native-type="submit">搜索</el-button>
                 <el-button icon="Refresh" aria-label="刷新" title="刷新" @click="refreshRound" />
               </form>
             </div>

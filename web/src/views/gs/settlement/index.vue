@@ -38,7 +38,7 @@
               </el-select>
             </el-form-item>
             <ListFilterActions :values="[queryParams.kind]" :loading="loading">
-              <el-button icon="Search" @click="handleQuery">搜索</el-button>
+              <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
               <el-button @click="resetQuery">重置</el-button>
               <template #more>
                 <el-form-item label="类型" prop="kind">

@@ -13,7 +13,7 @@
           <el-form-item label="城市" prop="city"><el-input v-model="queryParams.city" clearable @keyup.enter="handleQuery" /></el-form-item>
           <el-form-item label="门店编码" prop="storeCode"><el-input v-model="queryParams.storeCode" clearable @keyup.enter="handleQuery" /></el-form-item>
           <ListFilterActions :values="[queryParams.region, queryParams.subRegion]" :loading="loading">
-            <el-button icon="Search" @click="handleQuery">搜索</el-button>
+            <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
             <el-button @click="resetQuery">重置</el-button>
             <template #more>
               <el-form-item label="大区" prop="region"><el-input v-model="queryParams.region" clearable @keyup.enter="handleQuery" /></el-form-item>

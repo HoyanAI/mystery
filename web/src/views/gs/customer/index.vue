@@ -16,7 +16,7 @@
               <el-input v-model="queryParams.phonenumber" placeholder="请输入手机号" clearable @keyup.enter="handleQuery" />
             </el-form-item>
             <ListFilterActions :values="[queryParams.status]" :loading="loading">
-              <el-button icon="Search" @click="handleQuery">搜索</el-button>
+              <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
               <el-button @click="resetQuery">重置</el-button>
               <template #more>
                 <el-form-item label="状态" prop="status">

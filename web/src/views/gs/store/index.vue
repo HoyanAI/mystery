@@ -15,7 +15,7 @@
             <el-input v-model="queryParams.city" placeholder="请输入城市" clearable />
           </el-form-item>
           <ListFilterActions :applied-count="appliedMoreCount">
-            <el-button icon="Search" native-type="submit">搜索</el-button>
+            <el-button type="primary" icon="Search" native-type="submit">搜索</el-button>
             <el-button @click="resetQuery">重置</el-button>
             <el-button icon="Refresh" @click="getList">刷新</el-button>
             <template #more>
