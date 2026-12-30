@@ -113,6 +113,10 @@
   --el-color-primary-light-5: var(--status-progress-border);
 }
 
+.el-tag.el-tag--info:not(.el-tag--dark) {
+  --el-tag-text-color: var(--status-info-tag-text);
+}
+
 // 深色主题用浅色状态字，反白实底控件需同步换成深色字。
 html.dark {
   .el-tag.el-tag--dark {

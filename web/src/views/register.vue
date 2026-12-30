@@ -227,7 +227,7 @@ onMounted(() => {
 .brand-pane {
   display: none;
   padding: 48px 56px;
-  background: linear-gradient(155deg, var(--color-brand-deep) 0%, var(--color-brand-primary) 55%, var(--color-brand-primary) 100%);
+  background: linear-gradient(155deg, var(--color-brand-deep) 0%, var(--color-brand-primary) 55%, var(--color-brand-accent) 100%);
   color: #fff;
   flex-direction: column;
   justify-content: space-between;
@@ -273,7 +273,7 @@ onMounted(() => {
   height: 48px;
   font-size: 18px;
   margin: 0 auto 16px;
-  background: linear-gradient(155deg, var(--color-brand-deep), var(--color-brand-primary));
+  background: linear-gradient(155deg, var(--color-brand-deep), var(--color-brand-accent));
   color: #fff;
   backdrop-filter: none;
 }

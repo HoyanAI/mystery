@@ -10,22 +10,23 @@
 
 html:root {
   // B 端统一配色
-  --color-brand-primary: #6D28D9;
-  --color-brand-accent: #C98EFF;
-  --color-brand-deep: #4C1D95;
-  --color-primary: var(--theme-custom-color, var(--color-brand-primary));
+  --color-brand-primary: #1A56DB;
+  --color-brand-accent: #3F78FF;
+  --color-brand-deep: #0B3AA8;
+  --color-primary: var(--theme-custom-color, #409EFF);
   --color-on-primary: #FFFFFF;
-  --color-primary-soft: var(--theme-custom-soft, #F4EEFF);
+  --color-primary-soft: var(--theme-custom-soft, #ECF5FF);
   --menu-icon-size: 20px;
   --menu-icon-color: color-mix(in srgb, var(--color-primary) 45%, var(--text-muted));
   --theme-tint-base: #FFFFFF;
   --theme-shade-base: #0B0C10;
 
-  @include status(success, #5B4190, #F2EDF9, #E1D6F6);
-  @include status(progress, #455B78, #EDF2F8, #D9E2EE);
-  @include status(warning, #966014, #FFF4E3, #F0DEB7);
-  @include status(danger, #B4234C, #FCEEF2, #F0CAD5);
-  @include status(info, #5F6876, #F1F3F6, #E2E6EB);
+  @include status(success, #2E7D32, #F0F9EB, #E1F3D8);
+  @include status(progress, #1A56DB, #ECF5FF, #D9ECFF);
+  @include status(warning, #AD3B00, #FDF6EC, #FAECD8);
+  @include status(danger, #B3261E, #FEF0F0, #FDE2E2);
+  @include status(info, #72787E, #F4F4F5, #E9E9EB);
+  --status-info-tag-text: #61676D;
 
   // Surface tiers
   --surface: #F8F9FC;
@@ -65,17 +66,18 @@ html:root {
 }
 
 html.dark:root {
-  --color-primary: var(--theme-custom-dark, var(--color-brand-accent));
+  --color-primary: var(--theme-custom-dark, #79BBFF);
   --color-primary-soft: color-mix(in srgb, var(--color-primary) 18%, var(--surface));
   --color-on-primary: #0B0C10;
   --theme-tint-base: var(--surface);
   --theme-shade-base: #FFFFFF;
 
-  @include status(success, #D6BFFF, #33284A, #54416F);
-  @include status(progress, #B7CDE9, #243044, #40526D);
-  @include status(warning, #F3CA86, #3D3020, #644D2D);
-  @include status(danger, #FFACC2, #462432, #723D50);
-  @include status(info, #C0C7D3, #2B2F38, #464D5B);
+  @include status(success, #95D475, #1D3021, #34553A);
+  @include status(progress, #79BBFF, #182C42, #2A4E74);
+  @include status(warning, #F3B27B, #3D291B, #674429);
+  @include status(danger, #FFABA4, #442422, #713A36);
+  @include status(info, #C8CCD0, #2C2F32, #494E53);
+  --status-info-tag-text: var(--status-info);
 
   --surface: #151518;
   --surface-container-lowest: #1E1E22;

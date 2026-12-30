@@ -112,7 +112,7 @@ const showSettings = ref(false);
 const theme = ref(settingsStore.theme);
 const sideTheme = ref(settingsStore.sideTheme);
 const storeSettings = computed(() => settingsStore);
-const predefineColors = ref([defaultSettings.theme, '#409EFF', '#ff4500', '#ff8c00', '#ffd700', '#1e90ff', '#c71585']);
+const predefineColors = ref([defaultSettings.theme, '#6D28D9', '#ff4500', '#ff8c00', '#ffd700', '#1e90ff', '#c71585']);
 
 // 是否暗黑模式
 const isDark = useDark({
@@ -168,7 +168,7 @@ const saveSetting = () => {
   settings.value.dynamicTitle = storeSettings.value.dynamicTitle;
   settings.value.sideTheme = storeSettings.value.sideTheme;
   settings.value.theme = storeSettings.value.theme;
-  settings.value.themeVersion = 1;
+  settings.value.themeVersion = defaultSettings.themeVersion;
   setTimeout(() => {
     proxy?.$modal.closeLoading();
   }, 1000);

@@ -1,7 +1,9 @@
+import defaultSettings from '@/settings';
+
 // 处理主题样式
 export const handleThemeStyle = (theme: string) => {
   const style = document.documentElement.style;
-  if (theme.toUpperCase() === '#6D28D9') {
+  if (theme.toUpperCase() === defaultSettings.theme.toUpperCase()) {
     style.removeProperty('--theme-custom-color');
     style.removeProperty('--theme-custom-soft');
     style.removeProperty('--theme-custom-dark');

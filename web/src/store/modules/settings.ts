@@ -14,14 +14,14 @@ export const useSettingsStore = defineStore('setting', () => {
     dynamicTitle: defaultSettings.dynamicTitle,
     sideTheme: defaultSettings.sideTheme,
     theme: defaultSettings.theme,
-    themeVersion: 1
+    themeVersion: defaultSettings.themeVersion
   });
-  // 旧版本自动缓存了蓝色默认值，首次升级迁移该值。
-  if (!storageSetting.value.themeVersion) {
-    if (storageSetting.value.theme?.toUpperCase() === '#409EFF') {
+  // v1 未区分手选和默认紫色，按色值迁移一次，保留其他自选颜色。
+  if (storageSetting.value.themeVersion === 1) {
+    if (storageSetting.value.theme?.toUpperCase() === '#6D28D9') {
       storageSetting.value.theme = defaultSettings.theme;
     }
-    storageSetting.value.themeVersion = 1;
+    storageSetting.value.themeVersion = defaultSettings.themeVersion;
   }
   const title = ref<string>(defaultSettings.title);
   const theme = ref<string>(storageSetting.value.theme || defaultSettings.theme);
