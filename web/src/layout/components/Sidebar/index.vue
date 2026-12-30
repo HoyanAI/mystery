@@ -88,7 +88,7 @@
         </div>
         <template #dropdown>
           <el-dropdown-menu>
-            <el-dropdown-item command="language">
+            <el-dropdown-item v-if="showLanguageSwitch" command="language">
               <svg-icon :icon-class="solarMenuIcon('global')" class="menu-route-icon" />
               <span>切换语言</span>
             </el-dropdown-item>
@@ -141,6 +141,7 @@ const userStore = useUserStore();
 const dynamicTenantStore = useDynamicTenantStore();
 const appStoreForLang = useAppStoreForLang();
 const { locale } = useI18n();
+const showLanguageSwitch = false;
 
 // 租户相关
 // 超管判定：兼容后端可能序列化为 string 的情况（Jackson 默认是 number，但保险点）

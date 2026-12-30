@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RouteRecordRaw } from 'vue-router';
-import { joinMenuPath, resolveMenuIcon, solarMenuIcon, withMenuIcons } from '../menuIcons';
+import { joinMenuPath, resolveMenuIcon, solarMenuIcon, withMenuPresentation } from '../menuIcons';
 
 const component = { template: '<div />' };
 const localAssets = new Set(Object.keys(import.meta.glob('/src/assets/icons/svg/solar-*-bold-duotone.svg')).map((path) => path.split('/').pop()));
@@ -58,7 +58,7 @@ describe('Solar 菜单图标', () => {
     expect(joinMenuPath('/system', 'https://example.com/menu')).toBe('https://example.com/menu');
   });
 
-  it('递归转换只调整图标，保留路由路径、权限、隐藏状态与其它元数据', () => {
+  it('普通菜单只调整图标，保留路由路径、权限、隐藏状态与其它元数据', () => {
     const original: RouteRecordRaw[] = [
       {
         path: '/system',
@@ -86,11 +86,39 @@ describe('Solar 菜单图标', () => {
         ]
       }
     ];
-    const converted = withMenuIcons(original);
+    const converted = withMenuPresentation(original);
     const originalChild = original[0].children![0].children![0];
     const convertedChild = converted[0].children![0].children![0];
     expect(originalChild.meta?.icon).toBe('form');
     expect(convertedChild).toEqual({ ...originalChild, meta: { ...originalChild.meta, icon: solarMenuIcon('clipboard-list') } });
     expect(converted[0].children![0].children![1].hidden).toBe(true);
+  });
+});
+
+describe('后台菜单显示', () => {
+  it('只隐藏指定完整路径，保留路由、权限和其他分组的同名菜单', () => {
+    const children = ['menu', 'dict', 'config', 'notice', 'user'].map((path) => ({
+      path,
+      component,
+      hidden: false,
+      permissions: [`system:${path}:list`]
+    }));
+    const [system, monitor, round] = withMenuPresentation([
+      { path: '/system', component, children },
+      { path: '/monitor', component, children: [{ path: 'cache', component }, { path: 'online', component }] },
+      { path: '/gs-round', component, children: [{ path: 'config', component }] }
+    ]);
+    expect(system.children).toEqual(children.map((child) => ({ ...child, hidden: child.path !== 'user' })));
+    expect(children.every((child) => !child.hidden)).toBe(true);
+    expect(monitor.children).toEqual([{ path: 'cache', component, hidden: true }, { path: 'online', component }]);
+    expect(system.hidden).toBeFalsy();
+    expect(monitor.hidden).toBeFalsy();
+    expect(round.children![0].hidden).toBeFalsy();
+  });
+
+  it('仅有缓存监控权限时隐藏空目录，仍保留其子路由', () => {
+    const [monitor] = withMenuPresentation([{ path: '/monitor', component, alwaysShow: true, children: [{ path: 'cache', component }] }]);
+    expect(monitor.hidden).toBe(true);
+    expect(monitor.children).toEqual([{ path: 'cache', component, hidden: true }]);
   });
 });

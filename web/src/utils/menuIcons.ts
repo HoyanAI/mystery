@@ -110,16 +110,23 @@ export function joinMenuPath(parentPath: string, path: string): string {
   return `/${fullPath}`.replace(/\/{2,}/g, '/').replace(/\/$/, '') || '/';
 }
 
-/** 只修改展示元数据，保留后端路由、菜单权限、顺序和父子关系。 */
-export function withMenuIcons(routes: RouteRecordRaw[], parentPath = ''): RouteRecordRaw[] {
+// 只隐藏后台导航入口，保留已授权的页面路由和直接访问能力。
+const hiddenMenuPaths = new Set(['/system/menu', '/system/dict', '/system/config', '/system/notice', '/monitor/cache']);
+
+export function withMenuPresentation(routes: RouteRecordRaw[], parentPath = ''): RouteRecordRaw[] {
   return routes.map((route) => {
     const path = joinMenuPath(parentPath, route.path);
     const normalized: RouteRecordRaw = { ...route };
+    if (hiddenMenuPaths.has(path)) normalized.hidden = true;
     if (route.meta) {
       normalized.meta = { ...route.meta, icon: resolveMenuIcon(path, route.meta.icon, Boolean(route.children?.length)) };
     }
     if (route.children) {
-      normalized.children = withMenuIcons(route.children as RouteRecordRaw[], path);
+      normalized.children = withMenuPresentation(route.children as RouteRecordRaw[], path);
+      // 部分角色只获授权访问上述页面，避免展示因此变空的目录。
+      if (route.children.some((child) => !child.hidden) && normalized.children.every((child) => child.hidden)) {
+        normalized.hidden = true;
+      }
     }
     return normalized;
   });
