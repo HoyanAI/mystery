@@ -15,7 +15,7 @@
             </el-select>
           </el-form-item>
           <ListFilterActions :values="[dateRange]" :loading="loading">
-            <el-button icon="Search" @click="handleQuery">搜索</el-button>
+            <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
             <el-button @click="resetQuery">重置</el-button>
             <template #more>
               <el-form-item label="创建时间">

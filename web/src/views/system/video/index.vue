@@ -14,7 +14,7 @@
               <el-input v-model="queryParams.fileSuffix" placeholder="请输入视频格式" clearable @keyup.enter="handleQuery" />
             </el-form-item>
             <ListFilterActions :values="[dateRangeCreateTime, queryParams.service]" :loading="loading">
-              <el-button icon="Search" @click="handleQuery">搜索</el-button>
+              <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
               <el-button @click="resetQuery">重置</el-button>
               <template #more>
                 <el-form-item label="创建时间">

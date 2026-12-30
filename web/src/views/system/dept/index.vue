@@ -15,7 +15,7 @@
               </el-select>
             </el-form-item>
             <el-form-item>
-              <el-button icon="Search" @click="handleQuery">{{ proxy.$t('dept.search') }}</el-button>
+              <el-button type="primary" icon="Search" @click="handleQuery">{{ proxy.$t('dept.search') }}</el-button>
               <el-button @click="resetQuery">{{ proxy.$t('dept.reset') }}</el-button>
             </el-form-item>
         </el-form>

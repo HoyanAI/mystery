@@ -15,7 +15,7 @@
             </el-select>
           </el-form-item>
           <ListFilterActions :values="[dateRange]" :loading="loading">
-            <el-button icon="Search" @click="handleQuery">{{ proxy.$t('role.search') }}</el-button>
+            <el-button type="primary" icon="Search" @click="handleQuery">{{ proxy.$t('role.search') }}</el-button>
             <el-button @click="resetQuery">{{ proxy.$t('role.reset') }}</el-button>
             <template #more>
               <el-form-item :label="proxy.$t('role.createTime')">

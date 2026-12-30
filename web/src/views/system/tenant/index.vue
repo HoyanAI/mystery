@@ -13,7 +13,7 @@
             <el-input v-model="queryParams.companyName" placeholder="请输入企业名称" clearable @keyup.enter="handleQuery" />
           </el-form-item>
           <ListFilterActions :values="[queryParams.contactPhone]" :loading="loading">
-            <el-button icon="Search" @click="handleQuery">搜索</el-button>
+            <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
             <el-button @click="resetQuery">重置</el-button>
             <template #more>
               <el-form-item label="联系电话" prop="contactPhone">

@@ -10,7 +10,7 @@
             <el-input v-model="queryParams.phonenumber" :placeholder="proxy.$t('user.searchPlaceholder.phonenumber')" clearable @keyup.enter="handleQuery" />
           </el-form-item>
           <el-form-item>
-            <el-button icon="Search" @click="handleQuery">{{ proxy.$t('role.search') }}</el-button>
+            <el-button type="primary" icon="Search" @click="handleQuery">{{ proxy.$t('role.search') }}</el-button>
             <el-button @click="resetQuery">{{ proxy.$t('role.reset') }}</el-button>
           </el-form-item>
         </el-form>
